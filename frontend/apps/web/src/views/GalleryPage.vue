@@ -17,7 +17,7 @@ import { gallerySnapshot, saveGallerySnapshot, clearGallerySnapshot } from '../c
 import { appendInspirationToProject } from '../projects/attachInspiration'
 import { originalExportFormat } from '../images/exportImage'
 import { exportFile, FileExportError } from '../platform'
-import { localOriginalZip } from '../delivery/localZip'
+import { imageSaveFailureReasonKey } from '../fileExportFeedback'
 import { useI18n } from 'vue-i18n'
 import { ArrowDown, Check, Close, Delete, Download, PictureFilled, Plus, Search, Sort } from '@element-plus/icons-vue'
 import CreateFab from '../components/CreateFab.vue'
@@ -260,22 +260,65 @@ function toggleManagedImage(id: string): void {
     : [...selectedImageIDs.value, id]
 }
 
-/** 批量下载生成一个 ZIP，避免连续浏览器下载被拦截，也便于移动端一次保存。 */
+/** 网络下载失败只用于批量保存内部汇总；界面展示稳定分类，不泄露服务端正文。 */
+function managedImageDownloadFailure(cause: unknown): string {
+  if (cause instanceof ApiError) {
+    if (cause.code === 'network') return t('common.errors.network')
+    if (cause.code === 'unauthorized') return t('common.errors.unauthorized')
+    if (cause.code === 'not_found') return t('common.errors.not_found')
+    return t('gallery.management.imageDownloadFailed', { status: cause.status })
+  }
+  return t('gallery.management.imageSaveFailed')
+}
+
+/**
+ * 逐张读取并交给平台导出，Android 图片会直接写入相册，不再生成触发系统文件面板的 ZIP。
+ * 所有文件按顺序处理，避免多张大图同时占用内存；全部成功后关闭管理栏并回到普通列表。
+ */
 async function downloadManagedImages(): Promise<void> {
   if (!selectedImages.value.length || managementBusy.value) return
   managementBusy.value = true
+  const targets = [...selectedImages.value]
+  const failures: { id: string; reason: string }[] = []
+  let saved = 0
   try {
-    const files = await Promise.all(selectedImages.value.map(async item => {
-      const blob = await api.download(item.image_key)
+    for (const item of targets) {
+      let blob: Blob
+      try {
+        blob = await api.download(item.image_key)
+      } catch (cause) {
+        failures.push({ id: item.business_id, reason: managedImageDownloadFailure(cause) })
+        continue
+      }
       const format = originalExportFormat(blob, item.file_name)
       const stem = item.file_name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'image'
       const name = `${stem}-${item.business_id.slice(0, 6)}.${format.extension}`
-      return { name, file: new File([blob], name, { type: format.mime }) }
-    }))
-    const archive = await localOriginalZip(files)
-    await exportFile(archive, `lightnote-selection-${Date.now()}.zip`, { successMessage: t('gallery.management.downloaded') })
-  } catch (cause) {
-    if (!(cause instanceof FileExportError)) ElMessage.error(t('gallery.management.downloadFailed'))
+      try {
+        const result = await exportFile(blob.slice(0, blob.size, format.mime), name, {
+          suppressSuccessMessage: true,
+          suppressFailureMessage: true,
+        })
+        if (result === 'saved' || result === 'accepted') saved += 1
+        else failures.push({ id: item.business_id, reason: t('gallery.management.imageSaveCancelled') })
+      } catch (cause) {
+        const message = cause instanceof FileExportError
+          ? t(imageSaveFailureReasonKey(cause.platformReason))
+          : t('gallery.management.imageSaveFailed')
+        failures.push({ id: item.business_id, reason: message })
+      }
+    }
+
+    if (!failures.length) {
+      managementBusy.value = false
+      exitManagement()
+      ElMessage.success(t('gallery.management.saved', { count: saved }))
+      return
+    }
+
+    selectedImageIDs.value = failures.map(item => item.id)
+    const reasons = [...new Set(failures.map(item => item.reason))].join(locale.value.startsWith('zh') ? '；' : '; ')
+    if (saved) ElMessage.warning({ message: t('gallery.management.savePartial', { saved, failed: failures.length, reasons }), duration: 8_000, showClose: true })
+    else ElMessage.error({ message: t('gallery.management.saveFailed', { reasons }), duration: 8_000, showClose: true })
   } finally {
     managementBusy.value = false
   }

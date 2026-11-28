@@ -7,10 +7,19 @@ import { fileExportFeedbackKey } from './fileExportFeedback'
 
 let exporting = false
 /** 标记已向用户反馈的导出错误，业务页只补充自己的加载错误，避免双重提示。 */
-export class FileExportError extends Error {}
+export class FileExportError extends Error {
+  constructor(public readonly platformReason: string) {
+    super('export_failed')
+    this.name = 'FileExportError'
+  }
+}
 export interface FileExportOptions {
   /** 业务页可提供更明确的成功文案；未提供时沿用平台默认提示。 */
   successMessage?: string
+  /** 批量保存由业务层统一汇总结果，避免每个文件重复弹成功提示。 */
+  suppressSuccessMessage?: boolean
+  /** 批量保存由业务层汇总失败原因，避免每个文件重复弹错误提示。 */
+  suppressFailureMessage?: boolean
   /** Android 图片交给 Activity 后立即返回，最终结果由原生 Toast 通知。 */
   androidImageHandoff?: boolean
 }
@@ -25,7 +34,7 @@ export async function exportFile(blob: Blob, filename: string, options: FileExpo
       title: t('common.fileExport.title'), save: t('common.fileExport.save'),
       share: t('common.fileExport.share'), cancel: t('common.fileExport.cancel'),
     }, { androidImageHandoff: options.androidImageHandoff })
-    if (result === 'saved' && (options.successMessage || isAndroid())) {
+    if (result === 'saved' && !options.suppressSuccessMessage && (options.successMessage || isAndroid())) {
       ElMessage.success(options.successMessage
         || t(blob.type.toLowerCase().startsWith('image/') ? 'common.fileExport.savedToAlbum' : 'common.fileExport.saved'))
     }
@@ -34,8 +43,8 @@ export async function exportFile(blob: Blob, filename: string, options: FileExpo
     const message = error instanceof Error ? error.message : ''
     const key = fileExportFeedbackKey(message)
     // 只有文件过大和权限拒绝可以明确归因并指导用户；未知竞态不能误报保存失败。
-    if (key) ElMessage.error(t(key))
-    throw new FileExportError('export_failed')
+    if (key && !options.suppressFailureMessage) ElMessage.error(t(key))
+    throw new FileExportError(message)
   } finally { exporting = false }
 }
 

@@ -82,7 +82,10 @@
     "busy": "请先完成当前导出",
     "failed": "文件导出失败，请重试",
     "tooLarge": "文件超过安卓单次导出上限 32 MB，请降低图片尺寸后重试",
-    "albumPermissionDenied": "没有相册写入权限，无法保存照片"
+    "albumPermissionDenied": "没有相册写入权限，无法保存照片",
+    "readFailed": "图片读取失败",
+    "timedOut": "系统保存响应超时",
+    "unavailable": "当前版本不支持直接保存到相册"
   },
   "inspirationGoal": {
     "title": "今日存图目标尚未完成",
