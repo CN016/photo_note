@@ -114,6 +114,7 @@ func checkSchema(ctx context.Context, connection *gorm.DB) error {
 		"delivery_photos":             &model.DeliveryPhoto{},
 		"delivery_rounds":             &model.DeliveryRound{},
 		"delivery_events":             &model.DeliveryEvent{},
+		"delivery_preloads":           &model.DeliveryPreload{},
 		"portfolios":                  &model.Portfolio{},
 		"portfolio_photos":            &model.PortfolioPhoto{},
 		"portfolio_projects":          &model.PortfolioProject{},

@@ -52,7 +52,10 @@ func (s *DeliveryService) CreateExport(ctx context.Context, id uuid.UUID, kind s
 		return DeliveryExportView{}, fault.NotFound()
 	}
 	chosen := map[string]bool{}
-	if kind == "proof" && !public {
+	subsetProvided := len(subset) > 0 && len(subset[0]) > 0
+	// 管理端不带子集时仍只导出客户已正式提交的选片；带子集时允许导出本任务任意底片，
+	// 用于低星清理前备份和摄影师预下载，但仍由下方授权清单逐项校验。
+	if kind == "proof" && !public && !subsetProvided {
 		for _, r := range detail.Rounds {
 			if r.Number == detail.Task.CurrentRound && (r.Status == "submitted" || r.Status == "confirmed") {
 				for _, v := range r.SelectedIDs {
@@ -69,7 +72,7 @@ func (s *DeliveryService) CreateExport(ctx context.Context, id uuid.UUID, kind s
 		if p.Kind != kind {
 			continue
 		}
-		if kind == "proof" && !public && !chosen[p.BusinessID.String()] {
+		if kind == "proof" && !public && !subsetProvided && !chosen[p.BusinessID.String()] {
 			continue
 		}
 		if kind == "final" && p.PublishedBatch == 0 {

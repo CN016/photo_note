@@ -39,7 +39,8 @@ func deliveryTestService(t *testing.T) (*DeliveryService, *gorm.DB) {
 		t.Fatal(err)
 	}
 	sqlDB, _ := db.DB()
-	sqlDB.SetMaxOpenConns(1)
+	// 清理事务内会经文件服务再次校验归属，需要额外连接；任务行锁仍保证业务串行。
+	sqlDB.SetMaxOpenConns(4)
 	schema := "delivery_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	if err = db.Exec(`CREATE SCHEMA "` + schema + `"`).Error; err != nil {
 		t.Fatal(err)
@@ -260,6 +261,107 @@ func TestDeliveryLifecyclePostgres(t *testing.T) {
 	encoded, _ := json.Marshal(detail)
 	if strings.Contains(string(encoded), "original_key") || strings.Contains(string(encoded), "share_hash") || strings.Contains(string(encoded), "\"id\":") {
 		t.Fatal("DTO 泄漏内部字段")
+	}
+}
+
+// TestDeliveryRatingPreloadPurgePostgres 验证星级发布过滤、双方预下载版本、导出子集和一星物理删除边界。
+func TestDeliveryRatingPreloadPurgePostgres(t *testing.T) {
+	s, _ := deliveryTestService(t)
+	user := uuid.New()
+	ctx := tenant.WithScope(context.Background(), tenant.Scope{OrgID: 101, UserID: user})
+	task, err := s.Create(ctx, DeliveryInput{Title: "星级与预下载", LimitMode: "unlimited", SelectionLimit: 0, PublishMinRating: 2, AllowOriginal: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := task.BusinessID
+	makeJPEG := func(red, green uint8) []byte {
+		img := image.NewRGBA(image.Rect(0, 0, 60, 40))
+		img.SetRGBA(10, 10, color.RGBA{red, green, 40, 255})
+		var buf bytes.Buffer
+		_ = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 90})
+		return buf.Bytes()
+	}
+	upload := func(name string, red, green uint8) uuid.UUID {
+		detail, getErr := s.Get(ctx, id, false)
+		if getErr != nil {
+			t.Fatal(getErr)
+		}
+		photo, uploadErr := s.Upload(ctx, id, detail.Task.Version, "proof", name, "", bytes.NewReader(makeJPEG(red, green)))
+		if uploadErr != nil {
+			t.Fatal(uploadErr)
+		}
+		return photo
+	}
+	a := upload("A.JPG", 200, 20)
+	b := upload("B.JPG", 20, 200)
+	c := upload("C.JPG", 120, 120)
+	if _, err = s.Rate(ctx, id, []uuid.UUID{a}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Rate(ctx, id, []uuid.UUID{b}, 5); err != nil {
+		t.Fatal(err)
+	}
+	detail, _ := s.Get(ctx, id, false)
+	if len(detail.Photos) != 3 {
+		t.Fatal("标星不应改变照片数量或任务版本", len(detail.Photos))
+	}
+	// 一星照片被发布规则排除，未评星 C 仍可发布。
+	if _, err = s.Command(ctx, id, DeliveryCommand{Version: detail.Task.Version, Action: "publish"}); err != nil {
+		t.Fatal(err)
+	}
+	detail, _ = s.Get(ctx, id, false)
+	if detail.Task.CurrentRound != 1 || len(detail.Rounds) != 1 || len(detail.Rounds[0].PhotoIDs) != 2 {
+		t.Fatal("星级发布清单错误", detail.Rounds)
+	}
+	// 客户预下载独立保存版本，旧版本不能覆盖新清单。
+	publicCtx, publicID, err := s.Resolve(context.Background(), func() string {
+		d, _ := s.Get(ctx, id, false)
+		token, tokenErr := s.Command(ctx, id, DeliveryCommand{Version: d.Task.Version, Action: "share"})
+		if tokenErr != nil {
+			t.Fatal(tokenErr)
+		}
+		return token
+	}(), "")
+	if err != nil || publicID != id {
+		t.Fatal(err)
+	}
+	version, err := s.SavePreload(publicCtx, id, "customer", DeliveryPreloadInput{Round: 1, Version: 0, WantedIDs: []string{b.String()}, SkippedIDs: []string{c.String()}})
+	if err != nil || version != 1 {
+		t.Fatal(version, err)
+	}
+	if _, err = s.SavePreload(publicCtx, id, "customer", DeliveryPreloadInput{Round: 1, Version: 0, WantedIDs: []string{c.String()}}); !fault.Is(err, 409, "conflict") {
+		t.Fatal("旧预下载版本可覆盖", err)
+	}
+	if _, err = s.SavePreload(ctx, id, "owner", DeliveryPreloadInput{Version: 0, WantedIDs: []string{a.String()}}); err != nil {
+		t.Fatal("摄影师预下载应允许未发布一星照片", err)
+	}
+	publicDetail, err := s.Get(publicCtx, id, true)
+	if err != nil || len(publicDetail.Preloads) != 1 || len(publicDetail.Preloads[0].WantedIDs) != 1 || publicDetail.Preloads[0].WantedIDs[0] != b.String() {
+		t.Fatal("客户预下载未保存", publicDetail.Preloads, err)
+	}
+	// 管理端可按任意底片子集导出，不再要求客户已提交选片。
+	if _, err = s.CreateExport(ctx, id, "proof", false, []string{b.String()}); err != nil {
+		t.Fatal("预下载子集导出失败", err)
+	}
+	if _, err = s.Purge(ctx, id, []uuid.UUID{a}); err != nil {
+		t.Fatal("一星未发布照片应可清理", err)
+	}
+	detail, _ = s.Get(ctx, id, false)
+	if len(detail.Photos) != 2 {
+		t.Fatal("清理后照片数量错误", len(detail.Photos))
+	}
+	if _, err = s.Purge(ctx, id, []uuid.UUID{b}); !fault.Is(err, 409, "conflict") {
+		t.Fatal("已发布照片被清理", err)
+	}
+	if _, err = s.Purge(ctx, id, []uuid.UUID{a}); !fault.Is(err, 404, "not_found") {
+		t.Fatal("已删除照片未隐藏", err)
+	}
+	other := tenant.WithScope(context.Background(), tenant.Scope{OrgID: 101, UserID: uuid.New()})
+	if _, err = s.Rate(other, id, []uuid.UUID{c}, 3); !fault.Is(err, 404, "not_found") {
+		t.Fatal("跨用户标星未拒绝", err)
+	}
+	if _, err = s.Rate(context.Background(), id, []uuid.UUID{c}, 3); !fault.Is(err, 401, "unauthorized") {
+		t.Fatal("缺租户标星未拒绝", err)
 	}
 }
 

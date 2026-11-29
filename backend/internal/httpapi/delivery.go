@@ -87,6 +87,9 @@ func registerDeliveryRoutes(api, protected *gin.RouterGroup, s *service.Delivery
 		writeData(c, 201, gin.H{"business_id": photo})
 	})
 	protected.GET("/deliveries/:business_id/photos/:photo_id/file", deliveryFile(s, false))
+	protected.POST("/deliveries/:business_id/ratings", deliveryRatings(s))
+	protected.POST("/deliveries/:business_id/purges", deliveryPurge(s))
+	protected.PUT("/deliveries/:business_id/preloads", deliveryPreload(s, false))
 	protected.POST("/deliveries/:business_id/exports", deliveryCreateExport(s, false))
 	protected.GET("/deliveries/:business_id/exports/:job_id", deliveryExportStatus(s, false, false))
 	protected.GET("/deliveries/:business_id/exports/:job_id/file", deliveryExportStatus(s, false, true))
@@ -137,9 +140,111 @@ func registerDeliveryRoutes(api, protected *gin.RouterGroup, s *service.Delivery
 		writeData(c, 200, gin.H{"received": true})
 	})
 	public.GET("/photos/:photo_id/file", deliveryFile(s, true))
+	public.PUT("/preload", deliveryPreload(s, true))
 	public.POST("/exports", deliveryCreateExport(s, true))
 	public.GET("/exports/:job_id", deliveryExportStatus(s, true, false))
 	public.GET("/exports/:job_id/file", deliveryExportStatus(s, true, true))
+}
+
+// deliveryRatings 批量设置底片星级，不接受客户端指定任务归属。
+func deliveryRatings(s *service.DeliveryService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := parseBusinessID(c)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		var in struct {
+			PhotoIDs []string `json:"photo_ids"`
+			Rating   int      `json:"rating"`
+		}
+		if err = decodeJSON(c, &in); err != nil {
+			writeError(c, err)
+			return
+		}
+		ids, err := deliveryPhotoIDs(in.PhotoIDs)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		updated, err := s.Rate(c.Request.Context(), id, ids, in.Rating)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		writeData(c, 200, gin.H{"updated": updated})
+	}
+}
+
+// deliveryPurge 物理删除一星底片；调用方必须已确认不可恢复。
+func deliveryPurge(s *service.DeliveryService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := parseBusinessID(c)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		var in struct {
+			PhotoIDs []string `json:"photo_ids"`
+		}
+		if err = decodeJSON(c, &in); err != nil {
+			writeError(c, err)
+			return
+		}
+		ids, err := deliveryPhotoIDs(in.PhotoIDs)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		deleted, err := s.Purge(c.Request.Context(), id, ids)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		writeData(c, 200, gin.H{"deleted": deleted})
+	}
+}
+
+// deliveryPreload 保存预下载清单；客户路径使用中间件解析出的可信任务，管理端要求登录态。
+func deliveryPreload(s *service.DeliveryService, public bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := deliveryID(c, public)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		var in service.DeliveryPreloadInput
+		if err = decodeJSON(c, &in); err != nil {
+			writeError(c, err)
+			return
+		}
+		audience := "owner"
+		if public {
+			audience = "customer"
+		}
+		version, err := s.SavePreload(c.Request.Context(), id, audience, in)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		writeData(c, 200, gin.H{"version": version})
+	}
+}
+
+// deliveryPhotoIDs 将字符串 UUID 转成服务层参数，统一拒绝无效值和空清单。
+func deliveryPhotoIDs(values []string) ([]uuid.UUID, error) {
+	if len(values) == 0 || len(values) > 10000 {
+		return nil, fault.InvalidRequest("请选择照片")
+	}
+	ids := make([]uuid.UUID, 0, len(values))
+	for _, v := range values {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			return nil, fault.InvalidRequest("照片清单包含无效 UUID")
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
 }
 
 // deliveryCreateExport 返回 202 和作业 UUID，客户端应查询状态后下载。

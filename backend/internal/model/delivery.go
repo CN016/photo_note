@@ -9,24 +9,25 @@ import (
 // DeliveryTask 是创建者私有的交付任务；分享摘要、内部备注和归属不直接序列化。
 type DeliveryTask struct {
 	BaseModel
-	UserID         uuid.UUID  `json:"-"`
-	Title          string     `json:"title"`
-	Customer       string     `json:"customer"`
-	Description    string     `json:"description"`
-	InternalNote   string     `json:"-"`
-	Stage          string     `json:"stage"`
-	Status         string     `json:"status"`
-	Version        int        `json:"version"`
-	LimitMode      string     `json:"limit_mode"`
-	SelectionLimit int        `json:"selection_limit"`
-	Deadline       *time.Time `json:"deadline"`
-	ExpiresAt      *time.Time `json:"expires_at"`
-	AllowOriginal  bool       `json:"allow_original"`
-	AllowDownload  bool       `json:"allow_download"`
-	ShareHash      *string    `json:"-"`
-	AccessHash     string     `json:"-"`
-	CurrentRound   int        `json:"current_round"`
-	ReceivedAt     *time.Time `json:"received_at"`
+	UserID           uuid.UUID  `json:"-"`
+	Title            string     `json:"title"`
+	Customer         string     `json:"customer"`
+	Description      string     `json:"description"`
+	InternalNote     string     `json:"-"`
+	Stage            string     `json:"stage"`
+	Status           string     `json:"status"`
+	Version          int        `json:"version"`
+	LimitMode        string     `json:"limit_mode"`
+	SelectionLimit   int        `json:"selection_limit"`
+	PublishMinRating int        `json:"publish_min_rating"`
+	Deadline         *time.Time `json:"deadline"`
+	ExpiresAt        *time.Time `json:"expires_at"`
+	AllowOriginal    bool       `json:"allow_original"`
+	AllowDownload    bool       `json:"allow_download"`
+	ShareHash        *string    `json:"-"`
+	AccessHash       string     `json:"-"`
+	CurrentRound     int        `json:"current_round"`
+	ReceivedAt       *time.Time `json:"received_at"`
 }
 
 // TableName 对应交付任务版本化迁移。
@@ -45,13 +46,29 @@ type DeliveryPhoto struct {
 	Digest         string     `json:"-"`
 	Bytes          int64      `json:"bytes"`
 	PreviewBytes   int        `json:"preview_bytes"`
-	Mark           string     `json:"mark"`
+	Mark           string     `json:"-"`
+	Rating         int        `json:"rating"`
 	SourceID       *uuid.UUID `json:"source_id"`
 	PublishedBatch int        `json:"published_batch"`
 }
 
 // TableName 对应交付资产表。
 func (DeliveryPhoto) TableName() string { return "delivery_photos" }
+
+// DeliveryPreload 按客户轮次或摄影师任务级保存预下载勾选；与选片草稿独立并发。
+type DeliveryPreload struct {
+	BaseModel
+	UserID      uuid.UUID      `json:"-"`
+	TaskID      uuid.UUID      `json:"-"`
+	Audience    string         `json:"audience"`
+	RoundNumber int            `json:"round_number"`
+	Version     int            `json:"version"`
+	WantedIDs   pq.StringArray `gorm:"type:uuid[]" json:"wanted_ids"`
+	SkippedIDs  pq.StringArray `gorm:"type:uuid[]" json:"skipped_ids"`
+}
+
+// TableName 对应预下载清单表。
+func (DeliveryPreload) TableName() string { return "delivery_preloads" }
 
 // DeliveryRound 持有当轮发布清单和规则快照，正式提交后不能直接覆盖选择；退回创建新轮次。
 type DeliveryRound struct {

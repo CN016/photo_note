@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"path"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 	"github.com/photo-nini/backend/internal/domain/fault"
+	"github.com/photo-nini/backend/internal/filestore"
 	"github.com/photo-nini/backend/internal/imagecompress"
 	"github.com/photo-nini/backend/internal/model"
 	"github.com/photo-nini/backend/internal/security"
@@ -30,6 +32,7 @@ type DeliveryRepository interface {
 	CreateDelivery(context.Context, *model.DeliveryTask) error
 	ResolveDelivery(context.Context, string) (model.DeliveryTask, error)
 	DeliveryTransaction(context.Context, uuid.UUID, bool, func(*store.DeliveryBundle) error) error
+	RateDeliveryPhotos(context.Context, uuid.UUID, []uuid.UUID, int) (int, error)
 }
 
 // DeliveryService 管理私有交付资源；压缩并发槽限制图片解码的内存峰值。
@@ -71,10 +74,11 @@ type DeliveryPhotoView struct {
 
 // DeliveryDetail 返回当前任务的受控工作集；公开响应经裁剪，不暴露历史轮次和操作记录。
 type DeliveryDetail struct {
-	Task   DeliveryTaskView      `json:"task"`
-	Photos []DeliveryPhotoView   `json:"photos"`
-	Rounds []model.DeliveryRound `json:"rounds"`
-	Events []DeliveryEventView   `json:"events"`
+	Task     DeliveryTaskView      `json:"task"`
+	Photos   []DeliveryPhotoView   `json:"photos"`
+	Rounds   []model.DeliveryRound `json:"rounds"`
+	Events   []DeliveryEventView   `json:"events"`
+	Preloads []DeliveryPreloadView `json:"preloads"`
 }
 type DeliveryEventView struct {
 	Action string    `json:"action"`
@@ -82,20 +86,30 @@ type DeliveryEventView struct {
 	At     time.Time `json:"at"`
 }
 
+// DeliveryPreloadView 只提供清单内容和版本；内部主键、用户和任务归属不进入响应。
+type DeliveryPreloadView struct {
+	Audience    string   `json:"audience"`
+	RoundNumber int      `json:"round_number"`
+	Version     int      `json:"version"`
+	WantedIDs   []string `json:"wanted_ids"`
+	SkippedIDs  []string `json:"skipped_ids"`
+}
+
 // DeliveryInput 是全量任务设置，归属始终从服务端上下文取得。
 type DeliveryInput struct {
-	Title           string     `json:"title"`
-	Customer        string     `json:"customer"`
-	Description     string     `json:"description"`
-	InternalNote    string     `json:"internal_note"`
-	LimitMode       string     `json:"limit_mode"`
-	SelectionLimit  int        `json:"selection_limit"`
-	Deadline        *time.Time `json:"deadline"`
-	ExpiresAt       *time.Time `json:"expires_at"`
-	AllowOriginal   bool       `json:"allow_original"`
-	AllowDownload   bool       `json:"allow_download"`
-	AccessCode      string     `json:"access_code"`
-	ClearAccessCode bool       `json:"clear_access_code"`
+	Title            string     `json:"title"`
+	Customer         string     `json:"customer"`
+	Description      string     `json:"description"`
+	InternalNote     string     `json:"internal_note"`
+	LimitMode        string     `json:"limit_mode"`
+	SelectionLimit   int        `json:"selection_limit"`
+	PublishMinRating int        `json:"publish_min_rating"`
+	Deadline         *time.Time `json:"deadline"`
+	ExpiresAt        *time.Time `json:"expires_at"`
+	AllowOriginal    bool       `json:"allow_original"`
+	AllowDownload    bool       `json:"allow_download"`
+	AccessCode       string     `json:"access_code"`
+	ClearAccessCode  bool       `json:"clear_access_code"`
 }
 
 // validateDeliveryInput 限制用户可控文本和数量，避免不可提交的选片规则。
@@ -108,6 +122,10 @@ func validateDeliveryInput(in DeliveryInput) error {
 	}
 	if in.SelectionLimit < 0 || in.SelectionLimit > 10000 || (in.LimitMode != "unlimited" && in.SelectionLimit < 1) {
 		return fault.InvalidField("selection_limit", "选片数量不在允许范围")
+	}
+	// 旧客户端不发送该字段时按 0 处理，由 assignSettings 回落默认值；显式值只允许 1—5。
+	if in.PublishMinRating < 0 || in.PublishMinRating > 5 {
+		return fault.InvalidField("publish_min_rating", "最低发布星级不在允许范围")
 	}
 	return nil
 }
@@ -150,6 +168,11 @@ func (s *DeliveryService) assignSettings(t *model.DeliveryTask, in DeliveryInput
 	t.InternalNote = in.InternalNote
 	t.LimitMode = in.LimitMode
 	t.SelectionLimit = in.SelectionLimit
+	// 旧客户端未发送最低星级时保持默认 2，避免把一星废片发布给客户。
+	t.PublishMinRating = in.PublishMinRating
+	if t.PublishMinRating == 0 {
+		t.PublishMinRating = 2
+	}
 	t.Deadline = in.Deadline
 	t.ExpiresAt = in.ExpiresAt
 	t.AllowOriginal = in.AllowOriginal
@@ -169,11 +192,13 @@ func (s *DeliveryService) assignSettings(t *model.DeliveryTask, in DeliveryInput
 
 // Get 的 public 参数仅供已验证分享授权的内部路径使用。
 func (s *DeliveryService) Get(ctx context.Context, id uuid.UUID, public bool) (DeliveryDetail, error) {
-	out := DeliveryDetail{Photos: []DeliveryPhotoView{}, Rounds: []model.DeliveryRound{}, Events: []DeliveryEventView{}}
+	out := DeliveryDetail{Photos: []DeliveryPhotoView{}, Rounds: []model.DeliveryRound{}, Events: []DeliveryEventView{}, Preloads: []DeliveryPreloadView{}}
 	err := s.repository.DeliveryTransaction(ctx, id, false, func(b *store.DeliveryBundle) error {
 		out.Task = taskView(b.Task)
 		allowed := map[string]bool{}
+		roundPhotos := map[int][]string{}
 		for _, r := range b.Rounds {
+			roundPhotos[r.Number] = r.PhotoIDs
 			if !public || r.Number == b.Task.CurrentRound {
 				out.Rounds = append(out.Rounds, r)
 			}
@@ -198,9 +223,42 @@ func (s *DeliveryService) Get(ctx context.Context, id uuid.UUID, public bool) (D
 				out.Events = append(out.Events, DeliveryEventView{e.Action, e.Stage, e.CreatedAt})
 			}
 		}
+		// 预下载清单只保留仍存在的照片；公开路径只返回当前轮的客户清单，不暴露摄影师清单。
+		proofIDs := map[string]bool{}
+		for _, p := range b.Photos {
+			if p.Kind == "proof" {
+				proofIDs[p.BusinessID.String()] = true
+			}
+		}
+		for _, p := range b.Preloads {
+			if public && (p.Audience != "customer" || p.RoundNumber != b.Task.CurrentRound) {
+				continue
+			}
+			valid := proofIDs
+			if p.Audience == "customer" {
+				valid = map[string]bool{}
+				for _, v := range roundPhotos[p.RoundNumber] {
+					valid[v] = true
+				}
+			}
+			out.Preloads = append(out.Preloads, DeliveryPreloadView{Audience: p.Audience, RoundNumber: p.RoundNumber, Version: p.Version, WantedIDs: filterIDs(p.WantedIDs, valid), SkippedIDs: filterIDs(p.SkippedIDs, valid)})
+		}
 		return nil
 	})
 	return out, err
+}
+
+// filterIDs 去重并只保留当前有效照片，旧轮次或已清理照片不会重新出现在预下载清单。
+func filterIDs(ids []string, valid map[string]bool) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, v := range ids {
+		if valid[v] && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // DeliveryCommand 为每次管理操作携带乐观版本，避免旧页面覆盖新状态。
@@ -266,7 +324,7 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 			default:
 				return fault.InvalidRequest("请通过发布或确认操作推进此阶段")
 			}
-		case "mark", "group", "link":
+		case "group", "link":
 			if t.Status != "active" {
 				return fault.Conflict("请先恢复任务")
 			}
@@ -274,9 +332,6 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 				return fault.InvalidRequest("请选择照片")
 			}
 			found := 0
-			if in.Action == "mark" && in.Value != "pending" && in.Value != "keep" && in.Value != "exclude" {
-				return fault.InvalidRequest("无效的筛选标记")
-			}
 			if in.Action == "group" && len([]rune(in.Value)) > 120 {
 				return fault.InvalidRequest("分组名称过长")
 			}
@@ -296,11 +351,6 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 				if containsUUID(in.PhotoIDs, p.BusinessID) {
 					found++
 					switch in.Action {
-					case "mark":
-						if p.Kind != "proof" {
-							return fault.InvalidRequest("精修文件不能筛片")
-						}
-						p.Mark = in.Value
 					case "group":
 						p.GroupName = in.Value
 					case "link":
@@ -324,7 +374,8 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 			}
 			ids := pq.StringArray{}
 			for _, p := range b.Photos {
-				if p.Kind == "proof" && p.Mark != "exclude" {
+				// 未评星照片保持可发布；已评星照片必须达到任务最低星级，一星废片默认不进客户选片。
+				if p.Kind == "proof" && (p.Rating == 0 || p.Rating >= t.PublishMinRating) {
 					ids = append(ids, p.BusinessID.String())
 				}
 			}
@@ -348,6 +399,26 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 					if available[v] {
 						r.SelectedIDs = append(r.SelectedIDs, v)
 					}
+				}
+				// 客户预下载只带入仍在新清单内的照片，已移除或已清理的照片不复活。
+				for _, p := range b.Preloads {
+					if p.Audience != "customer" || p.RoundNumber != old.Number {
+						continue
+					}
+					wanted := pq.StringArray{}
+					skipped := pq.StringArray{}
+					for _, v := range p.WantedIDs {
+						if available[v] {
+							wanted = append(wanted, v)
+						}
+					}
+					for _, v := range p.SkippedIDs {
+						if available[v] {
+							skipped = append(skipped, v)
+						}
+					}
+					b.Preloads = append(b.Preloads, model.DeliveryPreload{BaseModel: model.BaseModel{BusinessID: uuid.New()}, UserID: t.UserID, TaskID: id, Audience: "customer", RoundNumber: t.CurrentRound, Version: 1, WantedIDs: wanted, SkippedIDs: skipped})
+					break
 				}
 				old.Status = "superseded"
 			}
@@ -392,6 +463,140 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 		return nil
 	})
 	return token, err
+}
+
+// Rate 批量设置底片星级；不改变任务版本和操作记录，避免快速筛片产生大量历史与大范围重写。
+func (s *DeliveryService) Rate(ctx context.Context, id uuid.UUID, photoIDs []uuid.UUID, rating int) (int, error) {
+	if rating < 0 || rating > 5 {
+		return 0, fault.InvalidField("rating", "星级必须在 0—5 之间")
+	}
+	if len(photoIDs) == 0 || len(photoIDs) > 10000 {
+		return 0, fault.InvalidRequest("请选择照片")
+	}
+	return s.repository.RateDeliveryPhotos(ctx, id, photoIDs, rating)
+}
+
+// Purge 物理删除一星底片；资格校验、文件清理和记录删除在同一任务锁内完成。
+func (s *DeliveryService) Purge(ctx context.Context, id uuid.UUID, photoIDs []uuid.UUID) (int, error) {
+	repository, ok := s.repository.(interface {
+		PurgeDeliveryPhotos(context.Context, uuid.UUID, []uuid.UUID, func(string) error) (int, error)
+	})
+	if !ok {
+		return 0, fault.Unavailable(nil)
+	}
+	return repository.PurgeDeliveryPhotos(ctx, id, photoIDs, func(key string) error {
+		err := s.files.Delete(ctx, key)
+		// 文件已不存在视为清理成功，允许事务失败后的重试继续完成记录删除。
+		if errors.Is(err, filestore.ErrFileNotFound) {
+			return nil
+		}
+		return err
+	})
+}
+
+// DeliveryPreloadInput 是预下载清单的全量保存请求；版本 0 表示尚未建立服务器记录。
+type DeliveryPreloadInput struct {
+	Round      int      `json:"round"`
+	Version    int      `json:"version"`
+	WantedIDs  []string `json:"wanted_ids"`
+	SkippedIDs []string `json:"skipped_ids"`
+}
+
+// SavePreload 保存客户当前轮或摄影师任务级预下载清单；照片范围由服务端按受众计算。
+func (s *DeliveryService) SavePreload(ctx context.Context, id uuid.UUID, audience string, in DeliveryPreloadInput) (int, error) {
+	if audience != "customer" && audience != "owner" {
+		return 0, fault.InvalidRequest("无效的预下载清单类型")
+	}
+	if len(in.WantedIDs) > 10000 || len(in.SkippedIDs) > 10000 {
+		return 0, fault.InvalidRequest("预下载清单照片过多")
+	}
+	roundNumber := in.Round
+	if audience == "owner" {
+		roundNumber = 0
+	}
+	version := 0
+	err := s.repository.DeliveryTransaction(ctx, id, true, func(b *store.DeliveryBundle) error {
+		if audience == "owner" && b.Task.Status != "active" {
+			return fault.Conflict("任务当前不可修改预下载")
+		}
+		if audience == "customer" {
+			r := currentRound(b)
+			if r == nil || r.Number != roundNumber {
+				return fault.Conflict("选片轮次已变化，请刷新")
+			}
+			if b.Task.Status != "active" && b.Task.Status != "completed" {
+				return fault.Conflict("当前不能保存预下载")
+			}
+		}
+		valid := map[string]bool{}
+		if audience == "owner" {
+			for _, p := range b.Photos {
+				if p.Kind == "proof" {
+					valid[p.BusinessID.String()] = true
+				}
+			}
+		} else {
+			r := currentRound(b)
+			for _, v := range r.PhotoIDs {
+				valid[v] = true
+			}
+		}
+		wanted, err := preloadIDs(in.WantedIDs, valid, "wanted_ids")
+		if err != nil {
+			return err
+		}
+		skipped, err := preloadIDs(in.SkippedIDs, valid, "skipped_ids")
+		if err != nil {
+			return err
+		}
+		if audience == "customer" {
+			skippedSet := map[string]bool{}
+			for _, v := range skipped {
+				skippedSet[v] = true
+			}
+			for _, v := range wanted {
+				if skippedSet[v] {
+					return fault.InvalidRequest("同一张照片不能同时勾选和跳过")
+				}
+			}
+		}
+		for i := range b.Preloads {
+			p := &b.Preloads[i]
+			if p.Audience != audience || p.RoundNumber != roundNumber {
+				continue
+			}
+			if p.Version != in.Version {
+				return fault.Conflict("预下载清单已在其他设备更新，请刷新")
+			}
+			p.WantedIDs = pq.StringArray(wanted)
+			p.SkippedIDs = pq.StringArray(skipped)
+			p.Version++
+			version = p.Version
+			return nil
+		}
+		if in.Version != 0 {
+			return fault.Conflict("预下载清单已在其他设备更新，请刷新")
+		}
+		item := model.DeliveryPreload{BaseModel: model.BaseModel{BusinessID: uuid.New()}, UserID: b.Task.UserID, TaskID: id, Audience: audience, RoundNumber: roundNumber, Version: 1, WantedIDs: pq.StringArray(wanted), SkippedIDs: pq.StringArray(skipped)}
+		b.Preloads = append(b.Preloads, item)
+		version = 1
+		return nil
+	})
+	return version, err
+}
+
+// preloadIDs 校验照片 UUID、去重并限制在服务端计算出的有效清单内。
+func preloadIDs(ids []string, valid map[string]bool, field string) ([]string, error) {
+	out := make([]string, 0, len(ids))
+	seen := map[string]bool{}
+	for _, v := range ids {
+		if _, err := uuid.Parse(v); err != nil || !valid[v] || seen[v] {
+			return nil, fault.InvalidField(field, "预下载清单包含无效、重复或未发布照片")
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out, nil
 }
 
 // Upload 在有限解码并发中生成预览；成功落库之前检查任务版本，迟到上传不会写入新业务代次。
