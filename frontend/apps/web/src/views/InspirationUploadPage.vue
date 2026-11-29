@@ -11,7 +11,7 @@ import { createEditorDocument } from '../../../../packages/editor-core/src'
 import {
   analyzeImageColors, decodeImagePreview, makeWorkingJpeg, previewObjectUrl, readInspirationImageMetadata, releaseCanvas,
 } from '../../../../packages/image-processing/src'
-import { createUploadItem, isUploadItemRetryable, type InspirationUploadItem } from '../inspiration-upload/uploadQueue'
+import { createUploadItem, isUploadItemRetryable, runWithConcurrency, INSPIRATION_UPLOAD_CONCURRENCY, type InspirationUploadItem } from '../inspiration-upload/uploadQueue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -151,14 +151,14 @@ async function uploadItem(item: InspirationUploadItem): Promise<void> {
   }
 }
 
-/** 顺序提交可重试图片；可只处理刚新增的条目，已成功项保持 done，已完成步骤复用其 key。 */
+/** 最多 5 张同时处理；顺序仅影响启动先后，单项失败不会阻塞其它图片。 */
 async function uploadAll(targets?: InspirationUploadItem[]): Promise<void> {
   if (uploading.value || preparing.value) return
   const pending = (targets ?? items.value).filter(isUploadItemRetryable)
   if (!pending.length) return
   uploading.value = true
   try {
-    for (const item of pending) await uploadItem(item)
+    await runWithConcurrency(pending, INSPIRATION_UPLOAD_CONCURRENCY, uploadItem)
   } finally {
     uploading.value = false
   }
