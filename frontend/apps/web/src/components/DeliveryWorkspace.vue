@@ -6,6 +6,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Upload, Download, Search, Setting, Share, Check, Close, Picture, ZoomIn, Delete } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
 import { api } from '../api/client'
+import { ApiError } from '../api/types'
 import type { DeliveryTask, DeliveryDetail, DeliveryPhoto, DeliverySettings } from '../api/delivery'
 import { exportFile } from '../platform'
 import { isAndroid, MAX_NATIVE_EXPORT_BYTES } from '../../../../packages/platform-adapters'
@@ -13,6 +14,7 @@ import { portfolioPublicBase } from '../views/portfolioPublicBase'
 import { matchOriginals, selectionCSV } from '../delivery/matching'
 import { localOriginalZip } from '../delivery/localZip'
 import { matchesPreload, matchesRating, ratingCounts, type RatingFilter } from '../delivery/rating'
+import { DEFAULT_UPLOAD_CONCURRENCY, runUploadPool } from '../delivery/uploadQueue'
 import DeliveryImage from './DeliveryImage.vue'
 import DeliveryStars from './DeliveryStars.vue'
 import DeliveryCleanupDialog from './DeliveryCleanupDialog.vue'
@@ -32,7 +34,7 @@ const batchRating=ref<number|''>('');const cleanupOpen=ref(false);const pendingR
 const exportProgress=ref('');
 const settingsOpen=ref(false);const shareOpen=ref(false);const historyOpen=ref(false);const link=ref('');const qr=ref('');const createMode=ref(false)
 const directoryPicker=ref<HTMLInputElement>();const picker=ref<HTMLInputElement>();const localPicker=ref<HTMLInputElement>();const uploadKind=ref<'proof'|'final'>('proof')
-const queue=ref<{file:File;status:string;kind:'proof'|'final';group:string}[]>([]);const cancelled=ref(false);const uploading=ref(false)
+const queue=ref<{file:File;status:string;kind:'proof'|'final';group:string;error?:string}[]>([]);const cancelled=ref(false);const uploading=ref(false)
 const viewer=ref<DeliveryPhoto>();const matchOpen=ref(false);const matches=ref<ReturnType<typeof matchOriginals>>([])
 const form=ref<DeliverySettings>(defaults())
 let draftKey='';let generation=0;let timer:ReturnType<typeof setTimeout>|undefined;let preloadTimer:ReturnType<typeof setTimeout>|undefined;let ratingTimer:ReturnType<typeof setTimeout>|undefined;let disposed=false
@@ -286,15 +288,48 @@ function addFiles(event:Event){const input=event.target as HTMLInputElement;enqu
 function dropFiles(event:DragEvent){if(props.public)return;event.preventDefault();uploadKind.value=tab.value==='retouch'?'final':'proof';enqueueFiles(Array.from(event.dataTransfer?.files||[]))}
 function chooseDirectory(){uploadKind.value=tab.value==='retouch'?'final':'proof';directoryPicker.value?.click()}
 
-/** 顺序上传释放每张文件的请求内存；失败单独保留，刷新后通过资产列表恢复已成功文件。 */
-async function runQueue(){
- if(uploading.value||!task.value)return;uploading.value=true;cancelled.value=false
- try{for(const item of queue.value){if(cancelled.value||disposed)break;if(item.status!=='queued')continue;item.status='uploading'
-  const body=new FormData();body.append('file',item.file,item.file.name);body.append('kind',item.kind);body.append('version',String(task.value.version));body.append('group_name',item.group)
-  try{await api.deliveryUpload(id.value,body);item.status='done';await load(false)}catch{item.status='failed';await load(false)}
- }}finally{uploading.value=false}
+/** 上传失败原因优先展示服务端业务说明；网络和登录问题使用本地化提示。 */
+function uploadErrorMessage(error:unknown){
+ if(error instanceof ApiError){
+  if(error.code==='network')return tr('uploadErrorNetwork')
+  if(error.status===401)return tr('uploadErrorSession')
+  if(error.message)return error.message
+ }
+ return tr('uploadErrorGeneric')
 }
-function retryQueue(){for(const item of queue.value){if(item.status==='failed')item.status='queued'};void runQueue()}
+/**
+ * 最多同时上传 10 张。并发只共享开始时的当前轮次快照，服务端按轮次识别发布后的迟到上传，
+ * 因此不再因每次上传递增任务版本互相冲突；全部结束后只刷新一次资产列表，避免移动端重复重载。
+ */
+async function runQueue(){
+ if(uploading.value||!task.value)return
+ uploading.value=true;cancelled.value=false
+ try{
+  const pending=queue.value.filter(item=>item.status==='queued')
+  const round=String(task.value.current_round||0)
+  await runUploadPool(pending,DEFAULT_UPLOAD_CONCURRENCY,async item=>{
+   if(cancelled.value||item.status!=='queued')return
+   item.status='uploading';item.error=''
+   const body=new FormData()
+   body.append('file',item.file,item.file.name)
+   body.append('kind',item.kind)
+   body.append('round',round)
+   body.append('group_name',item.group)
+   try{await api.deliveryUpload(id.value,body);item.status='done'}
+   catch(error){item.status='failed';item.error=uploadErrorMessage(error)}
+  },()=>cancelled.value)
+ }finally{
+  uploading.value=false
+  if(!disposed)await load(false)
+ }
+}
+function retryQueue(){
+ for(const item of queue.value)if(item.status==='failed'){item.status='queued';item.error=''}
+ void runQueue()
+}
+function clearFailed(){
+ queue.value=queue.value.filter(item=>item.status!=='failed')
+}
 function toggle(photo:DeliveryPhoto){
  if(!canSelect.value)return
  const idx=selected.value.indexOf(photo.business_id)
@@ -412,7 +447,7 @@ function selectionLabel(){return round.value?.limit_mode==='unlimited'?tr('selec
       <p v-if="tab==='preload'" class="select-hint">{{ preloadDirty?tr('saving'):(preloadError?tr('preloadError'):tr('preloadHint')) }}</p>
       <div v-if="tab==='retouch'" class="action-bar"><el-button v-if="task.allow_download" type="primary" :disabled="busy" :icon="Download" @click="downloadZip('final')">{{ tr('downloadFinals') }}</el-button><el-button :disabled="busy||!!task.received_at" @click="receive">{{ task.received_at?tr('received'):tr('confirmReceive') }}</el-button></div>
      </template>
-     <div v-if="queue.length&&!props.public" class="upload-queue"><div class="inline-actions"><strong>{{ tr('uploadProgress',{done:number(queue.filter(q=>q.status==='done').length),total:number(queue.length)}) }}</strong><el-button v-if="uploading" @click="cancelled=true">{{ tr('stopQueue') }}</el-button><el-button v-else @click="retryQueue">{{ tr('retryFailed') }}</el-button></div><ul><li v-for="(q,i) in queue.filter(q=>q.status!=='done')" :key="i"><span>{{ q.file.name }}</span><span>{{ tr(`upload_${q.status}`) }}</span></li></ul></div>
+     <div v-if="queue.length&&!props.public" class="upload-queue"><div class="inline-actions"><strong>{{ tr('uploadProgress',{done:number(queue.filter(q=>q.status==='done').length),total:number(queue.length)}) }}</strong><span class="upload-concurrency">{{ tr('uploadConcurrency') }}</span><el-button v-if="uploading" @click="cancelled=true">{{ tr('stopQueue') }}</el-button><template v-else><el-button @click="retryQueue">{{ tr('retryFailed') }}</el-button><el-button v-if="queue.some(q=>q.status==='failed')" @click="clearFailed">{{ tr('clearFailed') }}</el-button></template></div><ul><li v-for="(q,i) in queue.filter(q=>q.status!=='done')" :key="i"><span>{{ q.file.name }}</span><span>{{ tr(`upload_${q.status}`) }}</span><small v-if="q.error" class="upload-error">{{ q.error }}</small></li></ul></div>
      <div class="toolbar"><el-input v-model="search" :prefix-icon="Search" clearable :placeholder="tr('searchPhotos')" :aria-label="tr('searchPhotos')"/><el-select v-model="photoFilter" clearable :placeholder="tr('allPhotos')" :aria-label="tr('allPhotos')"><template v-if="props.public&&tab==='select'"><el-option value="selected" :label="tr('selectedOnly')"/></template><template v-else-if="props.public&&tab==='preload'"><el-option value="wanted" :label="tr('preloadWanted')"/><el-option value="skipped" :label="tr('preloadSkipped')"/><el-option value="unseen" :label="tr('preloadUnseen')"/></template><template v-else-if="!props.public&&tab!=='retouch'"><el-option value="0" :label="tr('ratingUnrated')"/><el-option v-for="n in [5,4,3,2,1]" :key="n" :value="String(n)" :label="tr('ratingStars',{count:n})"/><el-option value="wanted" :label="tr('preload')"/></template></el-select><el-select v-model="group" allow-create filterable clearable :placeholder="tr('group')" :aria-label="tr('group')"><el-option v-for="g in groups" :key="g" :value="g" :label="g"/></el-select><el-button v-if="!props.public&&checked.length" :disabled="busy||uploading" @click="action('group',group,{photo_ids:checked})">{{ tr('applyGroup') }}</el-button></div>
      <el-empty v-if="!photos.length&&!loading" :description="tr('noPhotos')"/>
      <div class="photo-grid"><article v-for="photo in visible" :key="photo.business_id" class="photo-card" :class="{selected:props.public&&tab==='select'&&selected.includes(photo.business_id),preload:preloadWanted.includes(photo.business_id),skipped:preloadSkipped.includes(photo.business_id)}" :role="props.public&&(tab==='select'||tab==='preload')?'checkbox':undefined" :aria-checked="props.public&&(tab==='select'||tab==='preload')?selected.includes(photo.business_id)||preloadWanted.includes(photo.business_id):undefined" :aria-label="props.public&&(tab==='select'||tab==='preload')?tr('choosePhoto',{name:photo.filename}):undefined" :tabindex="props.public&&(tab==='select'||tab==='preload')?0:undefined" @click="cardClick(photo)" @keydown.enter.prevent="cardClick(photo)" @keydown.space.prevent="cardClick(photo)"><div class="photo-media"><DeliveryImage :task="task.business_id" :photo="photo.business_id" :filename="photo.filename" :token="props.public?token:undefined" :code="code" :retry-label="tr('retry')"/><button type="button" class="photo-view" :aria-label="tr('viewPhoto',{name:photo.filename})" @click.stop="viewer=photo"><el-icon><ZoomIn/></el-icon></button><span v-if="props.public&&tab==='select'&&selected.includes(photo.business_id)" class="photo-mark"><el-icon><Check/></el-icon></span><span v-if="props.public&&tab==='preload'&&preloadState(photo)==='wanted'" class="photo-mark"><el-icon><Check/></el-icon></span><span v-if="props.public&&tab==='preload'&&preloadState(photo)==='skipped'" class="photo-mark skipped"><el-icon><Close/></el-icon></span></div><div class="photo-info"><span :title="photo.filename">{{ photo.filename }}</span><el-checkbox v-if="!props.public" v-model="checked" :value="photo.business_id" :aria-label="tr('choosePhoto',{name:photo.filename})" @click.stop/></div><div v-if="!props.public&&photo.kind==='proof'" class="photo-rating" @click.stop><DeliveryStars :model-value="photo.rating" size="small" :disabled="busy||uploading" @change="setPhotoRating(photo,$event)"/></div><div v-if="!props.public&&photo.kind==='proof'" class="preload-actions"><el-button size="small" :type="preloadState(photo)==='wanted'?'warning':'default'" @click.stop="togglePreloadWanted(photo)">{{ preloadState(photo)==='wanted'?tr('preloadWanted'):tr('preload') }}</el-button></div><div class="photo-meta"><span v-if="!props.public&&photo.kind==='proof'">{{ photo.rating?tr('ratingStars',{count:photo.rating}):tr('ratingUnrated') }}</span><span v-if="props.public&&tab==='preload'">{{ preloadState(photo)==='wanted'?tr('preloadWanted'):preloadState(photo)==='skipped'?tr('preloadSkipped'):tr('preloadUnseen') }}</span><span v-if="photo.kind==='final'">{{ photo.published_batch?tr('batch',{batch:photo.published_batch}):tr('draft') }}<template v-if="!props.public"> · {{ photo.source_id?tr('linked'):tr('unlinked') }}</template></span><span>{{ photo.group_name }}</span></div><div v-if="props.public&&tab==='preload'" class="preload-actions"><el-button size="small" :type="preloadState(photo)==='wanted'?'primary':'default'" @click.stop="togglePreloadWanted(photo)">{{ tr('preloadWanted') }}</el-button><el-button size="small" :type="preloadState(photo)==='skipped'?'warning':'default'" @click.stop="togglePreloadSkipped(photo)">{{ tr('preloadSkipped') }}</el-button></div></article></div>
@@ -440,5 +475,8 @@ function selectionLabel(){return round.value?.limit_mode==='unlimited'?tr('selec
 
 <style scoped>
 .delivery-top.has-navigation-drawer { padding-left: 68px; }
-@media(max-width:768px){.photo-view{opacity:1}.preload-actions{gap:4px;padding:0 7px 8px}.preload-actions .el-button{margin-left:0;padding:6px 8px}.cull-summary{gap:8px;margin:0 0 10px}.photo-rating{padding:2px 7px 0}}
+.upload-concurrency{color:var(--el-text-color-secondary);font-size:12px}
+.upload-queue li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px}
+.upload-error{grid-column:1/-1;color:var(--el-color-danger);font-size:12px;overflow-wrap:anywhere}
+@media(max-width:768px){.photo-view{opacity:1}.preload-actions{gap:4px;padding:0 7px 8px}.preload-actions .el-button{margin-left:0;padding:6px 8px}.cull-summary{gap:8px;margin:0 0 10px}.photo-rating{padding:2px 7px 0}.upload-concurrency{width:100%}}
 </style>

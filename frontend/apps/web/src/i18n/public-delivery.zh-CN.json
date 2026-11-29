@@ -232,5 +232,10 @@
   "viewLarge": "查看大图",
   "event_purge": "清理一星照片",
   "purgeError": "删除未完成，照片仍保留；请检查照片是否已发布或已关联精修",
-  "localOnlyHint": "仅桌面 Chrome / Edge 支持直接删除本机文件"
+  "localOnlyHint": "仅桌面 Chrome / Edge 支持直接删除本机文件",
+  "uploadConcurrency": "最多同时上传 10 张",
+  "uploadErrorNetwork": "网络中断，请检查网络后重试",
+  "uploadErrorSession": "登录状态已变化，请重新登录后继续",
+  "uploadErrorGeneric": "上传失败，请重试",
+  "clearFailed": "移除失败项"
 }

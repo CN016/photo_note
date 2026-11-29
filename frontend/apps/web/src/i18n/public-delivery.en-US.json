@@ -232,5 +232,10 @@
   "viewLarge": "View larger",
   "event_purge": "Cleaned up 1-star photos",
   "purgeError": "Deletion did not finish; photos are kept. Check whether they are published or linked to finals.",
-  "localOnlyHint": "Direct local deletion is available in desktop Chrome/Edge only"
+  "localOnlyHint": "Direct local deletion is available in desktop Chrome/Edge only",
+  "uploadConcurrency": "Up to 10 uploads at once",
+  "uploadErrorNetwork": "Network interrupted. Check your connection and retry.",
+  "uploadErrorSession": "Your session changed. Sign in again to continue.",
+  "uploadErrorGeneric": "Upload failed. Please retry.",
+  "clearFailed": "Remove failed items"
 }
