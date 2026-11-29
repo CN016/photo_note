@@ -121,6 +121,11 @@ func Router(dependencies Dependencies) *gin.Engine {
 	}
 	api.GET("/book/:share_token/slots", publicScheduleSlotsHandler(dependencies.Schedule))
 	api.POST("/book/:share_token/requests", scheduleBookingHandler(dependencies.Schedule))
+	// 客户问卷只凭高熵摘要令牌访问，不使用登录态；公开页不返回策划正文或参考图。
+	if dependencies.ProjectWorkflow != nil {
+		api.GET("/shoot-plans/questionnaire/:token", publicShootPlanQuestionnaireHandler(dependencies.ProjectWorkflow))
+		api.POST("/shoot-plans/questionnaire/:token", publicShootPlanQuestionnaireSubmitHandler(dependencies.ProjectWorkflow))
+	}
 	v2 := router.Group("/api/v2")
 	v2.POST("/auth/register", registerV2Handler(dependencies))
 
@@ -208,6 +213,7 @@ func Router(dependencies Dependencies) *gin.Engine {
 	protected.DELETE("/projects/:business_id", deleteProjectHandler(dependencies.Projects))
 	protected.GET("/projects/:business_id/attachments/content", projectAttachmentHandler(dependencies.Projects))
 	registerProjectWorkflow(protected, dependencies.ProjectWorkflow)
+	registerShootPlanRoutes(protected, dependencies.ProjectWorkflow)
 	protected.GET("/notifications", listNotificationsHandler(dependencies.Notices))
 	protected.GET("/notifications/unread-count", unreadNotificationCountHandler(dependencies.Notices))
 	protected.PATCH("/notifications/:business_id/read", markNotificationReadHandler(dependencies.Notices))

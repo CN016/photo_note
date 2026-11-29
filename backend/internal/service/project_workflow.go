@@ -24,6 +24,14 @@ type ProjectWorkflowRepository interface {
 	UpdateProjectReview(context.Context, uuid.UUID, uuid.UUID, int64, string, string) (model.ProjectReview, error)
 	ListProjectPortfolios(context.Context, uuid.UUID, uuid.UUID) ([]model.Portfolio, error)
 	SetProjectPortfolios(context.Context, uuid.UUID, uuid.UUID, []uuid.UUID) error
+	// 拍摄策划附属数据、标签解析和参考图匹配都在同一 repository 中完成，事务边界留在 store。
+	FindProjectShootPlan(context.Context, uuid.UUID, uuid.UUID) (*model.ProjectShootPlan, error)
+	SaveProjectShootPlan(context.Context, uuid.UUID, uuid.UUID, model.ProjectShootPlan) (model.ProjectShootPlan, error)
+	FindPublicShootPlanQuestionnaire(context.Context, string) (model.ProjectShootPlan, model.Project, error)
+	SubmitPublicShootPlanQuestionnaire(context.Context, uuid.UUID, model.JSONB, model.JSONB, model.JSONB, time.Time) (model.ProjectShootPlan, error)
+	EnsureUserTags(context.Context, uuid.UUID, []string) ([]model.Tag, error)
+	MatchInspirationsByTags(context.Context, uuid.UUID, []string, int, int) ([]model.InspirationMatch, error)
+	FindInspirationPreviews(context.Context, uuid.UUID, []uuid.UUID) ([]model.InspirationPreview, error)
 }
 
 // ProjectWorkflowService 协调策划外部关联；业务副作用不与编辑器自动保存混为一次 HTTP 请求。

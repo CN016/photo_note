@@ -94,3 +94,7 @@
 - 每项仅包含 `business_id`、`title`、`updated_at`；按 `updated_at DESC, business_id ASC` 稳定排序。
 - 无引用返回空数组；图片不存在或无权读取返回现有 404 语义，缺失会话返回 401，UUID 或分页非法返回 400。
 - 沿用现有引用表、组织及用户索引，不新增数据库迁移。联查各表显式限定 `orgid`、`user_id`，组织管理员也不能借此入口枚举其他创建者的私有策划。
+
+## AI 拍摄策划与客户问卷
+
+项目级拍摄策划附属数据、AI 生成、标签匹配和公开客户问卷见 [shoot-plan-api-v1.md](shoot-plan-api-v1.md)。该能力新增 `project_shoot_plans` 表（`000031`）与 AI 拍摄策划系统配置（`000032`），不改变现有项目正文、复盘和档期接口。

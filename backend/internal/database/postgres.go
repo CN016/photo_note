@@ -101,6 +101,7 @@ func checkSchema(ctx context.Context, connection *gorm.DB) error {
 		"error_logs":                  &model.ErrorLog{},
 		"projects":                    &model.Project{},
 		"project_reviews":             &model.ProjectReview{},
+		"project_shoot_plans":         &model.ProjectShootPlan{},
 		"plans":                       &model.Plan{},
 		"plan_reminders":              &model.PlanReminder{},
 		"project_inspiration_usages":  &model.ProjectInspirationUsage{},
@@ -148,6 +149,14 @@ func checkSchema(ctx context.Context, connection *gorm.DB) error {
 			for _, column := range []string{"status", "shoot_start_at", "shoot_end_at", "shoot_location", "shoot_person", "shoot_kind", "schedule_id", "schedule_owned", "schedule_fingerprint", "ai_analysis"} {
 				if !connection.WithContext(ctx).Migrator().HasColumn(table, column) {
 					return fmt.Errorf("PostgreSQL schema 缺少策划流程字段，请先执行 backend/migrations/000028_project_workflow.sql")
+				}
+			}
+		}
+		// 新表可能只执行了部分迁移；缺列时立即拒绝启动，避免生成接口运行到一半才失败。
+		if name == "project_shoot_plans" {
+			for _, column := range []string{"Revision", "Questionnaire", "QuestionnaireTokenHash", "PlanContent", "Tags", "ReferenceImages"} {
+				if !connection.WithContext(ctx).Migrator().HasColumn(table, column) {
+					return fmt.Errorf("PostgreSQL schema 缺少拍摄策划字段，请先执行 backend/migrations/000031_project_shoot_plans.sql")
 				}
 			}
 		}
