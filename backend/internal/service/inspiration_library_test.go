@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -11,8 +12,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/photo-nini/backend/internal/domain/fault"
 	"github.com/photo-nini/backend/internal/model"
 )
+
+// TestInspirationProcessingFailure 验证已删除/丢失的图片按永久失败取消，不按 500 反复记录；临时故障仍可重试。
+func TestInspirationProcessingFailure(t *testing.T) {
+	stage, code, retry := inspirationProcessingFailure(fault.NotFound())
+	if stage != "failed" || code != "source_file_missing" || retry {
+		t.Fatalf("资源不存在结果错误: %s %s %v", stage, code, retry)
+	}
+	stage, code, retry = inspirationProcessingFailure(errors.New("ai_inference_unavailable"))
+	if stage != "failed" || code != "image_processing_failed" || !retry {
+		t.Fatalf("临时故障结果错误: %s %s %v", stage, code, retry)
+	}
+}
 
 // TestLibraryFiltersValidation 确保查询白名单拒绝伪日期、SQL 片段和不支持的分类。
 func TestLibraryFiltersValidation(t *testing.T) {

@@ -378,6 +378,15 @@ func (s *InspirationLibraryService) monitorAI(ctx context.Context, cmd *exec.Cmd
 	}
 }
 
+// inspirationProcessingFailure 区分资源已不存在的永久失败与可重试的临时故障。
+// 图片删除、文件丢失或文件归属失效不应按 500 反复记录；可重试错误仍按原重试次数处理。
+func inspirationProcessingFailure(err error) (stage, code string, retry bool) {
+	if fault.Is(err, 404, "not_found") {
+		return "failed", "source_file_missing", false
+	}
+	return "failed", "image_processing_failed", true
+}
+
 // worker 根据阶段单条领取；配置暂停时保留任务，不把模型不可用误记为图片内容错误。
 func (s *InspirationLibraryService) worker(ctx context.Context, kind string, index int) {
 	for ctx.Err() == nil {
@@ -431,16 +440,18 @@ func (s *InspirationLibraryService) worker(ctx context.Context, kind string, ind
 			if ctx.Err() != nil {
 				return
 			}
-			stage = "failed"
-			code = "image_processing_failed"
-			if job.Attempts <= len(c.RetrySeconds) {
-				stage = "pending_analysis"
-				if kind == "compression" {
-					stage = "pending_compression"
+			var retry bool
+			stage, code, retry = inspirationProcessingFailure(err)
+			if retry {
+				if job.Attempts <= len(c.RetrySeconds) {
+					stage = "pending_analysis"
+					if kind == "compression" {
+						stage = "pending_compression"
+					}
+					next = next.Add(time.Duration(c.RetrySeconds[job.Attempts-1]) * time.Second)
 				}
-				next = next.Add(time.Duration(c.RetrySeconds[job.Attempts-1]) * time.Second)
+				s.capture("inspiration_processing_failed", err)
 			}
-			s.capture("inspiration_processing_failed", err)
 		}
 		if err := s.repository.FinishInspirationProcessing(scoped, *job, stage, code, next, analysis); err != nil {
 			s.capture("inspiration_processing_save", err)
