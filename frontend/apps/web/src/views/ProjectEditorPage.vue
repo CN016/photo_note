@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, shallowReactive,
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import type { Editor } from '@tiptap/core'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft } from '@element-plus/icons-vue'
+import { ArrowLeft, MagicStick } from '@element-plus/icons-vue'
 import ProjectDocumentEditor from '../projects/views/ProjectDocumentEditor.vue'
 import ProjectShootingFields from '../projects/views/ProjectShootingFields.vue'
 import ProjectWorkflowPanel from '../projects/views/ProjectWorkflowPanel.vue'
@@ -157,6 +157,8 @@ function switchMode() {
   scheduleSave()
 }
 
+/** 从项目正文进入附属拍摄策划页；离开前由路由守卫排空自动保存。 */
+function openShootPlan() { void router.push(`/projects/${encodeURIComponent(projectID.value)}/shoot-plan`) }
 function insertInspiration(item: InspirationRecord) {
   editor.value?.chain().focus().insertContent({ type: 'inspirationImage', attrs: { src: `inspiration://${item.business_id}`, width: 100, layout: 'original' } }).run()
 }
@@ -338,6 +340,7 @@ onBeforeRouteLeave(async () => {
           <ProjectCoverImage :storekey="coverImageKey" :emoji="coverEmoji" :label="title" />
           <div class="project-title-copy"><el-input v-model="title" :disabled="documentIncompatible || readOnly" class="project-title-input" maxlength="120" :placeholder="t('projects.editorTitlePlaceholder')" /><small v-if="projectHeaderMeta">{{ projectHeaderMeta }}</small></div>
         </div>
+        <el-button class="project-plan-button" :icon="MagicStick" :disabled="documentIncompatible" @click="openShootPlan">{{ t('projects.shootPlan') }}</el-button>
         <el-button :disabled="documentIncompatible || uploadingAttachments > 0 || uploadJobs.size > 0" @click="switchMode">{{ readOnly ? t('projects.switchToEdit') : t('projects.switchToRead') }}</el-button>
         <span class="project-save-status" :class="`is-${savingState}`" role="status">{{ saveLabel }}</span>
         <span class="project-execution-status" :class="`status-${project.status}`">{{ t(`projects.status.${project.status}`) }}</span>
@@ -393,8 +396,9 @@ onBeforeRouteLeave(async () => {
   .project-editor-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; margin-bottom: 16px; }
   .project-back { order: 0; grid-area: 1 / 1 / 2 / 4; width: 100%; justify-content: flex-start; font-size: 12px; }
   .project-title-area { order: 0; grid-area: 2 / 1 / 3 / 4; }
-  .project-editor-header > .el-button:not(.project-back) { grid-area: 3 / 1 / 4 / 2; }
-  .project-execution-status { grid-area: 3 / 2 / 4 / 3; }
+  .project-editor-header > .project-plan-button { grid-area: 3 / 1 / 4 / 2; }
+  .project-editor-header > .el-button:not(.project-back):not(.project-plan-button) { grid-area: 3 / 2 / 4 / 3; }
+  .project-execution-status { grid-area: 4 / 1 / 5 / 4; justify-self: start; }
   .project-title-area :deep(.project-cover-image) { width: 38px; height: 38px; flex-basis: 38px; font-size: 22px; }
   .project-title-input :deep(input) { height: 38px; font-size: 20px; }
   .project-save-status { order: 0; grid-area: 3 / 3 / 4 / 4; margin-left: auto; font-size: 12px; }

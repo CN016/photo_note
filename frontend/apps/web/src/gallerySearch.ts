@@ -41,6 +41,13 @@ export function createGallerySearchState(kind: GallerySearchKind = 'text'): Gall
   }
 }
 
+/** 拍摄策划标签跳转只接受逗号分隔的合法标签 UUID，忽略重复和非法值。 */
+export function galleryTagIDsFromQuery(value: unknown): string[] {
+  if (typeof value !== 'string' || !value.trim()) return []
+  const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  return [...new Set(value.split(',').map(part => part.trim()).filter(part => pattern.test(part)))]
+}
+
 /** 切换搜索条件时清空其他条件，确保界面只显示且只提交当前一个搜索维度。 */
 export function switchGallerySearchKind(current: GallerySearchState, kind: GallerySearchKind): GallerySearchState {
   if (current.kind === kind) return current

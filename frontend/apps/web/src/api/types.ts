@@ -368,6 +368,86 @@ export interface ProjectSaveInput {
   revision: number
 }
 
+/** 客户问卷答案；风格为固定枚举，人数 0 表示未填写。 */
+export interface ShootPlanQuestionnaire {
+  people: string
+  people_count: number
+  baby_age: string
+  baby_gender: '' | 'boy' | 'girl'
+  location: string
+  time: string
+  styles: ShootPlanStyle[]
+  dislikes: string
+  focus: string[]
+  props: string
+  notes: string
+}
+export type ShootPlanStyle = 'documentary' | 'fresh' | 'atmospheric' | 'ancient' | 'relaxed' | 'film'
+export type ShootPlanTagCategory = 'scene' | 'people' | 'shot' | 'style' | 'light' | 'prop'
+/** 标签的 tag_id 由服务端按名称解析；未保存过的新标签可能暂时没有 tag_id。 */
+export interface ShootPlanTag {
+  name: string
+  category: ShootPlanTagCategory
+  source: 'ai' | 'manual'
+  tag_id?: string
+}
+export interface ShootPlanShotSize { key: 'wide' | 'full' | 'medium' | 'close' | 'detail'; count: number; note: string }
+export interface ShootPlanComposition { name: string; note: string }
+export interface ShootPlanLighting { direction: string; mood: string; tips: string[] }
+export interface ShootPlanAction { group: string; ideas: string[] }
+export interface ShootPlanContent {
+  summary: string
+  shot_sizes: ShootPlanShotSize[]
+  compositions: ShootPlanComposition[]
+  lighting: ShootPlanLighting
+  actions: ShootPlanAction[]
+}
+/** 参考灵感图只携带业务 UUID 和展示字段，不包含私有磁盘路径。 */
+export interface ShootPlanReference {
+  inspiration_id: string
+  reason: string
+  tag_names: string[]
+  image_key?: string
+  file_name?: string
+  file_hash?: string | null
+}
+/** 拍摄策划页完整快照；revision 为 0 表示尚未生成或保存。 */
+export interface ShootPlanRecord {
+  business_id: string
+  project_id: string
+  title: string
+  shooting: ProjectShooting
+  revision: number
+  generated_by: '' | 'rules' | 'ai'
+  ai_fallback: boolean
+  questionnaire: ShootPlanQuestionnaire
+  questionnaire_status: 'pending' | 'submitted'
+  questionnaire_shared: boolean
+  questionnaire_submitted_at?: string
+  plan: ShootPlanContent
+  tags: ShootPlanTag[]
+  references: ShootPlanReference[]
+  updated_at: string
+}
+export interface ShootPlanSaveInput {
+  revision: number
+  questionnaire?: ShootPlanQuestionnaire
+  plan?: ShootPlanContent
+  tags?: ShootPlanTag[]
+  references?: ShootPlanReference[]
+}
+export interface ShootPlanMatchInput { tags: ShootPlanTag[]; people_count: number; locale: string }
+export interface ShootPlanShare { token: string; path: string; revision: number }
+/** 公开问卷页只返回项目标题、拍摄信息和问卷状态。 */
+export interface PublicShootPlanQuestionnaire {
+  title: string
+  shooting: ProjectShooting
+  questionnaire: ShootPlanQuestionnaire
+  submitted: boolean
+  questionnaire_submitted_at?: string
+}
+
+
 /** webhook 单渠道的异步投递状态；错误码不含远端响应正文或连接地址。 */
 export interface NoticeDelivery {
   business_id: string

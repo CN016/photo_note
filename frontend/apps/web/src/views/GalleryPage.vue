@@ -28,7 +28,7 @@ import { useAuthStore } from '../stores/auth'
 import type { InspirationLibraryFilters, InspirationProjectSummary, ProjectSummary } from '../api/types'
 import { api } from '../api/client'
 import { ApiError, type InspirationRecord, type TagRecord } from '../api/types'
-import { createGallerySearchState, gallerySearchHasValue, inspirationRequestOptions, type GallerySort, type GallerySearchState } from '../gallerySearch'
+import { createGallerySearchState, gallerySearchHasValue, galleryTagIDsFromQuery, inspirationRequestOptions, type GallerySort, type GallerySearchState } from '../gallerySearch'
 import {
   DEFAULT_GALLERY_COLUMNS, GALLERY_GRID_GAP, GALLERY_MOBILE_GRID_GAP, GALLERY_THUMBNAIL_RADIUS,
   nearestGalleryColumnCount,
@@ -46,6 +46,8 @@ onDeactivated(() => { active.value = false; openVersion += 1; menuVersion += 1; 
 onActivated(() => {
   active.value = true
   window.scrollTo({ top: savedScroll, behavior: 'instant' as ScrollBehavior })
+  // 拍摄策划标签通过查询参数进入图库时优先应用标签筛选，不恢复旧列表快照。
+  if (applyRouteTagFilter()) { void loadPage(); return }
   // 详情可能保存了图片或标签，只更新对应记录；不清空列表、不重置分页或重新下载未变化的缩略图。
   if (openedImageID) {
     const id = openedImageID, scope = scopeKey()
@@ -90,6 +92,18 @@ let gridTouchZoom = 1
 let gridBaseColumns = DEFAULT_GALLERY_COLUMNS
 let gridNavDragging = false
 const scopeKey = () => `${auth.sessionID}:${auth.orgid}:${auth.sessionVersion}:${auth.user?.business_id ?? ''}`
+let appliedRouteTagQuery = ''
+/** 读取策划页标签跳转参数，只接受合法标签 UUID，并立即清理地址避免误导后续导航。 */
+function applyRouteTagFilter(): boolean {
+  const raw = typeof route.query.tags === 'string' ? route.query.tags : ''
+  if (!raw || raw === appliedRouteTagQuery) return false
+  appliedRouteTagQuery = raw
+  const ids = galleryTagIDsFromQuery(raw)
+  if (!ids.length) return false
+  gallerySearch.value = { ...createGallerySearchState('tags'), tagIds: ids }
+  void router.replace({ name: 'gallery' })
+  return true
+}
 let restoring = false
 let alive = true
 let disposeMenu: (() => void) | undefined
@@ -705,6 +719,7 @@ onMounted(async () => {
   window.addEventListener('scroll', updateGridNavigation, { passive: true })
   updateGridNavigation()
   void loadTags()
+  if (applyRouteTagFilter()) { void loadPage(); return }
   const saved = gallerySnapshot(scopeKey(), history.state.galleryReturnKey)
   if (!saved || saved.key !== history.state.galleryReturnKey || saved.position !== history.state.position) { void loadPage(); return }
   restoring = true

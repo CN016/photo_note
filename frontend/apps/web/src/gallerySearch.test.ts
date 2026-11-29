@@ -4,11 +4,20 @@ import {
   createGallerySearchState,
   galleryPeoplePreset,
   gallerySearchHasValue,
+  galleryTagIDsFromQuery,
   inspirationRequestOptions,
   switchGallerySearchKind,
 } from './gallerySearch'
 
 describe('gallery search criteria', () => {
+  it('标签跳转参数只接受合法 UUID 并去重', () => {
+    const first = '11111111-1111-4111-8111-111111111111'
+    const second = '22222222-2222-4222-8222-222222222222'
+    expect(galleryTagIDsFromQuery(`${first}, ${first},bad,${second}`)).toEqual([first, second])
+    expect(galleryTagIDsFromQuery('')).toEqual([])
+    expect(galleryTagIDsFromQuery(['not-a-string'])).toEqual([])
+  })
+
   it('切换条件时清除上一种搜索输入', () => {
     const text = { ...createGallerySearchState('text'), query: '海边' }
     const tags = switchGallerySearchKind(text, 'tags')

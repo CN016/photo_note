@@ -1,4 +1,4 @@
-import { ApiError, type ApiEnvelope, type ApiErrorEnvelope, type AuthResponse, type ConsoleConfigRecord, type ConsoleFeedbackRecord, type ConsoleInspirationRecord, type ConsoleUserRecord, type InspirationImageMetadata, type InspirationRecord, type InspirationStatistics, type LedgerFields, type LedgerImportItem, type LedgerImportResult, type LedgerRecord, type NoticeConfig, type NoticeConfigList, type NoticeDelivery, type NotificationPage, type PageResult, type PlanFields, type PlanRecord, type ProjectRecord, type ProjectSaveInput, type ProjectSummary, type ScheduleBooking, type ScheduleBookingReceipt, type ScheduleFields, type ScheduleOccurrence, type SchedulePublicSlot, type ScheduleShare, type TagRecord, type TokenPair, type UserProfile } from './types'
+import { ApiError, type ApiEnvelope, type ApiErrorEnvelope, type AuthResponse, type ConsoleConfigRecord, type ConsoleFeedbackRecord, type ConsoleInspirationRecord, type ConsoleUserRecord, type InspirationImageMetadata, type InspirationRecord, type InspirationStatistics, type LedgerFields, type LedgerImportItem, type LedgerImportResult, type LedgerRecord, type NoticeConfig, type NoticeConfigList, type NoticeDelivery, type NotificationPage, type PageResult, type PlanFields, type PlanRecord, type ProjectRecord, type ProjectSaveInput, type ProjectSummary, type PublicShootPlanQuestionnaire, type ScheduleBooking, type ScheduleBookingReceipt, type ScheduleFields, type ScheduleOccurrence, type SchedulePublicSlot, type ScheduleShare, type ShootPlanMatchInput, type ShootPlanQuestionnaire, type ShootPlanRecord, type ShootPlanReference, type ShootPlanSaveInput, type ShootPlanShare, type TagRecord, type TokenPair, type UserProfile } from './types'
 import { API_REQUEST_ORIGIN } from './config'
 import type { DeliveryTask, DeliveryDetail, DeliverySettings, DeliveryCommand, DeliverySelection } from './delivery'
 import { nativeShell, supportsNotificationMonitor } from '../../../../packages/platform-adapters'
@@ -539,6 +539,22 @@ export const api = {
   createProject(input: ProjectSaveInput) { return request<ProjectRecord>('/projects', { method: 'POST', body: JSON.stringify(input) }) },
   /** 保存项目完整快照，revision 防止较旧的自动保存覆盖较新编辑。 */
   saveProject(id: string, input: ProjectSaveInput) { return request<ProjectRecord>(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }) },
+  /** 读取项目拍摄策划；尚未生成时 revision 为 0。 */
+  projectShootPlan(id: string) { return request<ShootPlanRecord>(`/projects/${encodeURIComponent(id)}/shoot-plan`) },
+  /** 保存摄影师编辑的问卷、策划、标签和参考图。 */
+  saveProjectShootPlan(id: string, input: ShootPlanSaveInput) { return request<ShootPlanRecord>(`/projects/${encodeURIComponent(id)}/shoot-plan`, { method: 'PATCH', body: JSON.stringify(input) }) },
+  /** 一键生成拍摄策划；AI 未配置或失败时服务端仍返回规则结果。 */
+  generateProjectShootPlan(id: string, input: { revision: number; locale: string; questionnaire?: ShootPlanQuestionnaire }) { return request<ShootPlanRecord>(`/projects/${encodeURIComponent(id)}/shoot-plan/generate`, { method: 'POST', body: JSON.stringify(input) }) },
+  /** 按当前标签重新匹配参考图，不直接保存。 */
+  matchProjectShootPlanReferences(id: string, input: ShootPlanMatchInput) { return request<{ items: ShootPlanReference[] }>(`/projects/${encodeURIComponent(id)}/shoot-plan/references`, { method: 'POST', body: JSON.stringify(input) }) },
+  /** 生成或轮换客户端问卷链接，明文令牌仅在本次响应返回。 */
+  shareProjectShootPlanQuestionnaire(id: string, revision: number) { return request<ShootPlanShare>(`/projects/${encodeURIComponent(id)}/shoot-plan/share`, { method: 'POST', body: JSON.stringify({ revision }) }) },
+  /** 撤销问卷链接，旧地址立即失效。 */
+  revokeProjectShootPlanQuestionnaire(id: string, revision: number) { return request<{ enabled: false; revision: number }>(`/projects/${encodeURIComponent(id)}/shoot-plan/share`, { method: 'DELETE', body: JSON.stringify({ revision }) }) },
+  /** 公开问卷页读取项目标题和已提交状态。 */
+  publicShootPlanQuestionnaire(token: string) { return request<PublicShootPlanQuestionnaire>(`/shoot-plans/questionnaire/${encodeURIComponent(token)}`, {}, false) },
+  /** 客户提交问卷答案。 */
+  submitPublicShootPlanQuestionnaire(token: string, questionnaire: ShootPlanQuestionnaire) { return request<PublicShootPlanQuestionnaire>(`/shoot-plans/questionnaire/${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify(questionnaire) }, false) },
   /** 软删除项目并保留其灵感图和附件引用关系。 */
   deleteProject(id: string) { return request<void>(`/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }) },
   /** 通过专用入口压缩项目封面并登记为项目资源。 */
