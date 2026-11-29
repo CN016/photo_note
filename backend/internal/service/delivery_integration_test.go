@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -88,7 +90,7 @@ func TestDeliveryLifecyclePostgres(t *testing.T) {
 	img.SetRGBA(40, 40, color.RGBA{200, 100, 80, 255})
 	var src bytes.Buffer
 	_ = jpeg.Encode(&src, img, &jpeg.Options{Quality: 95})
-	p1, err := s.Upload(ctx, id, 1, "proof", "A.JPG", "", bytes.NewReader(src.Bytes()))
+	p1, err := s.Upload(ctx, id, 1, nil, "proof", "A.JPG", "", bytes.NewReader(src.Bytes()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +122,7 @@ func TestDeliveryLifecyclePostgres(t *testing.T) {
 	img.SetRGBA(0, 0, color.RGBA{255, 0, 0, 255})
 	src.Reset()
 	_ = jpeg.Encode(&src, img, nil)
-	p2, err := s.Upload(ctx, id, version, "proof", "B.JPG", "", bytes.NewReader(src.Bytes()))
+	p2, err := s.Upload(ctx, id, version, nil, "proof", "B.JPG", "", bytes.NewReader(src.Bytes()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +166,7 @@ func TestDeliveryLifecyclePostgres(t *testing.T) {
 	}
 	command("confirm")
 	detail, _ = s.Get(ctx, id, false)
-	final, err := s.Upload(ctx, id, detail.Task.Version, "final", "A.jpg", "", bytes.NewReader(src.Bytes()))
+	final, err := s.Upload(ctx, id, detail.Task.Version, nil, "final", "A.jpg", "", bytes.NewReader(src.Bytes()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +288,7 @@ func TestDeliveryRatingPreloadPurgePostgres(t *testing.T) {
 		if getErr != nil {
 			t.Fatal(getErr)
 		}
-		photo, uploadErr := s.Upload(ctx, id, detail.Task.Version, "proof", name, "", bytes.NewReader(makeJPEG(red, green)))
+		photo, uploadErr := s.Upload(ctx, id, detail.Task.Version, nil, "proof", name, "", bytes.NewReader(makeJPEG(red, green)))
 		if uploadErr != nil {
 			t.Fatal(uploadErr)
 		}
@@ -362,6 +364,64 @@ func TestDeliveryRatingPreloadPurgePostgres(t *testing.T) {
 	}
 	if _, err = s.Rate(context.Background(), id, []uuid.UUID{c}, 3); !fault.Is(err, 401, "unauthorized") {
 		t.Fatal("缺租户标星未拒绝", err)
+	}
+}
+
+// TestDeliveryConcurrentUploadsPostgres 验证同一轮次并发上传不因版本递增互相冲突，发布后的迟到上传被轮次校验拒绝。
+func TestDeliveryConcurrentUploadsPostgres(t *testing.T) {
+	s, _ := deliveryTestService(t)
+	ctx := tenant.WithScope(context.Background(), tenant.Scope{OrgID: 101, UserID: uuid.New()})
+	task, err := s.Create(ctx, DeliveryInput{Title: "并发上传", LimitMode: "unlimited", SelectionLimit: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := task.BusinessID
+	round := 0
+	const total = 8
+	encode := func(red, green uint8) []byte {
+		img := image.NewRGBA(image.Rect(0, 0, 80, 60))
+		img.SetRGBA(10, 10, color.RGBA{red, green, 120, 255})
+		var buf bytes.Buffer
+		if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 88}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	errs := make(chan error, total)
+	var wg sync.WaitGroup
+	for i := 0; i < total; i++ {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			_, uploadErr := s.Upload(ctx, id, 0, &round, "proof", fmt.Sprintf("C%02d.JPG", index), "并发", bytes.NewReader(encode(uint8(20+index*20), 80)))
+			errs <- uploadErr
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for uploadErr := range errs {
+		if uploadErr != nil {
+			t.Fatal(uploadErr)
+		}
+	}
+	detail, err := s.Get(ctx, id, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Photos) != total {
+		t.Fatalf("并发上传丢失照片: %d", len(detail.Photos))
+	}
+	if _, err = s.Command(ctx, id, DeliveryCommand{Version: detail.Task.Version, Action: "publish"}); err != nil {
+		t.Fatal(err)
+	}
+	stale := 0
+	if _, err = s.Upload(ctx, id, 0, &stale, "proof", "STALE.JPG", "", bytes.NewReader(encode(200, 30))); !fault.Is(err, 409, "conflict") {
+		t.Fatalf("发布后的旧轮次上传未拒绝: %v", err)
+	}
+	detail, _ = s.Get(ctx, id, false)
+	current := detail.Task.CurrentRound
+	if _, err = s.Upload(ctx, id, 0, &current, "proof", "LATE.JPG", "", bytes.NewReader(encode(30, 200))); err != nil {
+		t.Fatalf("当前轮次补传失败: %v", err)
 	}
 }
 

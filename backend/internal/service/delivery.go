@@ -599,8 +599,9 @@ func preloadIDs(ids []string, valid map[string]bool, field string) ([]string, er
 	return out, nil
 }
 
-// Upload 在有限解码并发中生成预览；成功落库之前检查任务版本，迟到上传不会写入新业务代次。
-func (s *DeliveryService) Upload(ctx context.Context, id uuid.UUID, version int, kind, name, group string, source io.Reader) (uuid.UUID, error) {
+// Upload 在有限解码并发中生成预览。新客户端传入当前轮次用于识别发布后的迟到上传；
+// 未传轮次的旧客户端仍按任务版本校验，兼容旧页面但会限制并发上传。
+func (s *DeliveryService) Upload(ctx context.Context, id uuid.UUID, version int, round *int, kind, name, group string, source io.Reader) (uuid.UUID, error) {
 	if kind != "proof" && kind != "final" {
 		return uuid.Nil, fault.InvalidRequest("无效的照片类型")
 	}
@@ -648,7 +649,13 @@ func (s *DeliveryService) Upload(ctx context.Context, id uuid.UUID, version int,
 	photoID := uuid.New()
 	digest := sha256.Sum256(raw)
 	err = s.repository.DeliveryTransaction(ctx, id, true, func(b *store.DeliveryBundle) error {
-		if b.Task.Version != version {
+		if round != nil {
+			// 同一轮次内的并发上传共享轮次快照，不因每次上传递增的任务版本互相冲突；
+			// 发布/退回会递增 CurrentRound，迟到上传仍会被拒绝。
+			if b.Task.CurrentRound != *round {
+				return fault.Conflict("任务已更新，请刷新后重试")
+			}
+		} else if b.Task.Version != version {
 			return fault.Conflict("任务已更新，请刷新后重试")
 		}
 		if b.Task.Status != "active" {

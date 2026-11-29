@@ -105,7 +105,7 @@ func main() {
 		must(jpeg.Encode(&raw, img, &jpeg.Options{Quality: 95}))
 		detail, e := deliveries.Get(ctx, task.BusinessID, false)
 		must(e)
-		_, e = deliveries.Upload(ctx, task.BusinessID, detail.Task.Version, "proof", fmt.Sprintf("DSC_%04d.JPG", i+1), "人像", bytes.NewReader(raw.Bytes()))
+		_, e = deliveries.Upload(ctx, task.BusinessID, detail.Task.Version, nil, "proof", fmt.Sprintf("DSC_%04d.JPG", i+1), "人像", bytes.NewReader(raw.Bytes()))
 		must(e)
 	}
 	detail, err := deliveries.Get(ctx, task.BusinessID, false)

@@ -74,12 +74,25 @@ func registerDeliveryRoutes(api, protected *gin.RouterGroup, s *service.Delivery
 			return
 		}
 		defer f.Close()
-		version, err := strconv.Atoi(c.PostForm("version"))
-		if err != nil {
-			writeError(c, fault.InvalidRequest("缺少任务版本"))
-			return
+		// 新客户端发送 round 快照以支持同轮次并发上传；旧客户端未发送时继续使用 version。
+		var round *int
+		if raw := c.PostForm("round"); raw != "" {
+			value, parseErr := strconv.Atoi(raw)
+			if parseErr != nil || value < 0 {
+				writeError(c, fault.InvalidRequest("缺少有效的选片轮次"))
+				return
+			}
+			round = &value
 		}
-		photo, err := s.Upload(c.Request.Context(), id, version, c.PostForm("kind"), header.Filename, c.PostForm("group_name"), f)
+		version := 0
+		if round == nil {
+			version, err = strconv.Atoi(c.PostForm("version"))
+			if err != nil {
+				writeError(c, fault.InvalidRequest("缺少任务版本"))
+				return
+			}
+		}
+		photo, err := s.Upload(c.Request.Context(), id, version, round, c.PostForm("kind"), header.Filename, c.PostForm("group_name"), f)
 		if err != nil {
 			writeError(c, err)
 			return
