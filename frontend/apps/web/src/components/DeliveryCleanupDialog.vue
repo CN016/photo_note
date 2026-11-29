@@ -1,0 +1,171 @@
+<script setup lang="ts">
+import { computed, ref, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Download, FolderOpened, Delete } from '@element-plus/icons-vue'
+import { api } from '../api/client'
+import type { DeliveryPhoto, DeliveryRound } from '../api/delivery'
+import { exportFile } from '../platform'
+import { lowStarCSV, lowStarPhotos } from '../delivery/rating'
+import { pickLocalDirectory, planLocalCleanup, removeLocalFiles, scanLocalDirectory, supportsLocalCleanup, type CleanupPlan, type LocalDirectoryHandle, type LocalFileEntry } from '../delivery/localCleanup'
+
+/** 一星清理窗口：平台删除和本机删除彼此独立，任何一步都要用户明确确认。 */
+const props = defineProps<{ taskId: string; photos: DeliveryPhoto[]; rounds: DeliveryRound[] }>()
+const emit = defineEmits<{ exportZip: [ids: string[]]; purged: [count: number] }>()
+const open = defineModel<boolean>('modelValue', { default: false })
+const { t, locale } = useI18n()
+const tr = (key: string, args: Record<string, string | number> = {}) => t(`delivery.${key}`, args)
+
+const supported = supportsLocalCleanup()
+const exportMax = ref<1 | 2>(1)
+const localDir = shallowRef<LocalDirectoryHandle>()
+const entries = ref<LocalFileEntry[]>([])
+const truncated = ref(false)
+const scanning = ref(false)
+const localBusy = ref(false)
+const platformBusy = ref(false)
+const deleteRaw = ref(true)
+
+const inRound = computed(() => new Set((props.rounds || []).flatMap(round => round.photo_ids)))
+const linked = computed(() => new Set((props.photos || []).filter(photo => photo.kind === 'final' && photo.source_id).map(photo => photo.source_id!)))
+const oneStar = computed(() => (props.photos || []).filter(photo => photo.kind === 'proof' && (Number(photo.rating) || 0) === 1))
+const eligible = computed(() => oneStar.value.filter(photo => !inRound.value.has(photo.business_id) && !linked.value.has(photo.business_id)))
+const blocked = computed(() => oneStar.value.length - eligible.value.length)
+const eligibleBytes = computed(() => eligible.value.reduce((sum, photo) => sum + (Number(photo.bytes) || 0), 0))
+const lowPhotos = computed(() => lowStarPhotos(props.photos || [], exportMax.value))
+const plan = computed<CleanupPlan>(() => planLocalCleanup(eligible.value, entries.value))
+const rawCount = computed(() => plan.value.items.reduce((sum, item) => sum + item.raws.length, 0))
+const targetFiles = computed(() => plan.value.matched + (deleteRaw.value ? rawCount.value : 0))
+
+watch(open, value => {
+  if (!value) return
+  exportMax.value = 1
+  entries.value = []
+  truncated.value = false
+  deleteRaw.value = true
+  localDir.value = undefined
+})
+
+/** 字节数只用于本地提示，使用当前语言格式化。 */
+function formatSize(bytes: number) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let value = Number(bytes) || 0
+  let index = 0
+  while (value >= 1024 && index < units.length - 1) { value /= 1024; index++ }
+  return `${new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(value)} ${units[index]}`
+}
+
+async function chooseFolder() {
+  if (!supported) return
+  try {
+    const handle = localDir.value || await pickLocalDirectory()
+    if (!handle) return
+    localDir.value = handle
+    scanning.value = true
+    const result = await scanLocalDirectory(handle)
+    entries.value = result.entries
+    truncated.value = result.truncated
+    if (!result.entries.length) ElMessage.info(tr('cleanupMissing', { count: eligible.value.length }))
+  } catch {
+    ElMessage.error(tr('cleanupLocalError'))
+  } finally {
+    scanning.value = false
+  }
+}
+
+/** 本机删除只处理已授权目录中匹配到的一星原片和同名 RAW，不触碰其他星级。 */
+async function deleteLocal() {
+  if (!localDir.value || !plan.value.matched || localBusy.value) return
+  const count = targetFiles.value
+  if (!count) return
+  try {
+    await ElMessageBox.confirm(tr('cleanupConfirmLocal', { count }), tr('confirm'), { confirmButtonText: tr('confirm'), cancelButtonText: tr('cancel'), type: 'warning' })
+  } catch { return }
+  localBusy.value = true
+  try {
+    const result = await removeLocalFiles(localDir.value, plan.value, { deleteOriginals: true, deleteRaw: deleteRaw.value })
+    ElMessage.success(tr('cleanupLocalDone', { originals: result.originals, raws: result.raws }))
+    if (result.failed.length) ElMessage.error(tr('cleanupLocalFailed', { count: result.failed.length }))
+    await chooseFolder()
+  } catch {
+    ElMessage.error(tr('cleanupLocalError'))
+  } finally {
+    localBusy.value = false
+  }
+}
+
+/** 平台删除不可恢复，成功后才通知父组件刷新，避免页面继续显示已删除缩略图。 */
+async function purgePlatform() {
+  const ids = eligible.value.map(photo => photo.business_id)
+  if (!ids.length || platformBusy.value) return
+  try {
+    await ElMessageBox.confirm(tr('cleanupConfirmPlatform', { count: ids.length }), tr('confirm'), { confirmButtonText: tr('confirm'), cancelButtonText: tr('cancel'), type: 'warning' })
+  } catch { return }
+  platformBusy.value = true
+  try {
+    const result = await api.deliveryPurge(props.taskId, ids)
+    ElMessage.success(tr('cleanupPlatformDone', { count: result.deleted }))
+    emit('purged', result.deleted)
+  } catch {
+    ElMessage.error(tr('purgeError'))
+  } finally {
+    platformBusy.value = false
+  }
+}
+
+async function exportList() {
+  try { await exportFile(new Blob([lowStarCSV(lowPhotos.value)], { type: 'text/csv;charset=utf-8' }), 'low-rated.csv') } catch { ElMessage.error(tr('downloadError')) }
+}
+
+function exportZip() {
+  const ids = lowPhotos.value.map(photo => photo.business_id)
+  if (!ids.length) return
+  emit('exportZip', ids)
+}
+</script>
+
+<template>
+  <el-dialog v-model="open" :title="tr('cleanupTitle')" width="min(760px,95vw)" :close-on-click-modal="false">
+    <p class="cleanup-hint">{{ tr('cleanupHint') }}</p>
+    <div class="cleanup-summary">
+      <strong>{{ tr('cleanupEligible', { count: eligible.length }) }}</strong>
+      <span v-if="blocked">{{ tr('cleanupBlocked', { count: blocked }) }}</span>
+      <span>{{ tr('cleanupPlatformCount', { count: eligible.length, size: formatSize(eligibleBytes) }) }}</span>
+    </div>
+    <el-empty v-if="!oneStar.length" :description="tr('cleanupNoPhotos')" />
+    <template v-else>
+      <div class="cleanup-export">
+        <el-select v-model="exportMax" :aria-label="tr('cleanupExportRange')">
+          <el-option :value="1" :label="tr('cleanupOnlyOne')" />
+          <el-option :value="2" :label="tr('cleanupOneAndTwo')" />
+        </el-select>
+        <el-button :icon="Download" @click="exportList">{{ tr('cleanupExportList') }}</el-button>
+        <el-button :icon="Download" :disabled="!lowPhotos.length" @click="exportZip">{{ tr('cleanupExportZip') }}</el-button>
+      </div>
+      <div class="cleanup-platform">
+        <el-button type="danger" plain :icon="Delete" :loading="platformBusy" :disabled="!eligible.length" @click="purgePlatform">{{ tr('cleanupPlatform') }}</el-button>
+      </div>
+      <section class="cleanup-local">
+        <h3>{{ tr('cleanupLocal') }}</h3>
+        <p v-if="!supported" class="cleanup-note">{{ tr('cleanupUnsupported') }}</p>
+        <template v-else>
+          <div class="cleanup-local-actions">
+            <el-button :icon="FolderOpened" :loading="scanning" @click="chooseFolder">{{ localDir ? tr('cleanupRescan') : tr('cleanupPickFolder') }}</el-button>
+            <el-checkbox v-model="deleteRaw">{{ tr('cleanupDeleteRaw') }}</el-checkbox>
+          </div>
+          <p v-if="localDir && plan" class="cleanup-note">{{ tr('cleanupLocalSummary', { matched: plan.matched, raws: rawCount }) }}</p>
+          <p v-if="localDir && plan" class="cleanup-note">{{ tr('cleanupLocalBytes', { original: formatSize(plan.originalBytes), raw: formatSize(plan.rawBytes) }) }}</p>
+          <p v-if="localDir && plan.missing" class="cleanup-note">{{ tr('cleanupMissing', { count: plan.missing }) }}</p>
+          <p v-if="localDir && plan.ambiguous" class="cleanup-note">{{ tr('cleanupAmbiguous', { count: plan.ambiguous }) }}</p>
+          <p v-if="truncated" class="cleanup-note">{{ tr('cleanupScanLimit', { count: entries.length }) }}</p>
+          <el-button type="warning" plain :icon="Delete" :loading="localBusy" :disabled="!plan.matched" @click="deleteLocal">{{ tr('cleanupDeleteLocal') }}</el-button>
+        </template>
+      </section>
+    </template>
+    <template #footer><el-button @click="open = false">{{ tr('cleanupClose') }}</el-button></template>
+  </el-dialog>
+</template>
+
+<style scoped>
+.cleanup-hint,.cleanup-note{color:var(--el-text-color-secondary);font-size:13px;line-height:1.55;overflow-wrap:anywhere}.cleanup-summary{display:flex;gap:14px;flex-wrap:wrap;padding:12px 0;font-size:14px}.cleanup-summary span{color:var(--el-text-color-secondary)}.cleanup-export,.cleanup-local-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}.cleanup-export .el-select{width:160px}.cleanup-platform{margin:14px 0;padding:14px 0;border-top:1px solid var(--el-border-color-lighter);border-bottom:1px solid var(--el-border-color-lighter)}.cleanup-local h3{margin:8px 0;font-size:16px}.cleanup-local .el-button{margin-top:8px}
+</style>

@@ -12,7 +12,11 @@ export function matchOriginals(photos: (Pick<DeliveryPhoto,'business_id'|'filena
 }
 
 /** 导出清单使用 RFC4180 引号并防止表格公式执行，不把文件名当作命令行参数。 */
+export function csvCell(value: string) {
+ return '"'+(/^[=+\-@\t\r]/.test(value)?"'"+value:value).replaceAll('"','""')+'"'
+}
+
+/** 客户选片清单保留业务 UUID、文件名和分组，便于本地工具继续处理。 */
 export function selectionCSV(photos: Pick<DeliveryPhoto,'business_id'|'filename'|'group_name'>[]) {
- const cell=(s:string)=>'"'+(/^[=+\-@\t\r]/.test(s)?"'"+s:s).replaceAll('"','""')+'"'
- return '\ufeff'+['business_id,filename,group',...photos.map(p=>[p.business_id,p.filename,p.group_name].map(cell).join(','))].join('\r\n')
+ return '\ufeff'+['business_id,filename,group',...photos.map(p=>[p.business_id,p.filename,p.group_name].map(csvCell).join(','))].join('\r\n')
 }

@@ -1,7 +1,7 @@
 /** 交付 DTO 不包含内部数据库主键、物理文件 key 或分享摘要。 */
 export interface DeliverySettings {
  title: string; customer: string; description: string; internal_note: string
- limit_mode: 'unlimited' | 'max' | 'exact'; selection_limit: number
+ limit_mode: 'unlimited' | 'max' | 'exact'; selection_limit: number; publish_min_rating: number
  deadline: string | null; expires_at: string | null
  allow_original: boolean; allow_download: boolean; access_code?: string; clear_access_code?: boolean
 }
@@ -11,14 +11,18 @@ export interface DeliveryTask extends DeliverySettings {
 }
 export interface DeliveryPhoto {
  business_id: string; task_id: string; kind: 'proof' | 'final'; filename: string; group_name: string
- bytes: number; preview_bytes: number; mark: 'pending' | 'keep' | 'exclude'; source_id: string | null; published_batch: number
+ bytes: number; preview_bytes: number; rating: number; source_id: string | null; published_batch: number
 }
 export interface DeliveryRound {
  number: number; version: number; status: string; photo_ids: string[]; selected_ids: string[]
  notes: Record<string, string> | null; limit_mode: string; selection_limit: number; deadline: string | null; submitted_at: string | null
 }
+export interface DeliveryPreload {
+ audience: 'customer' | 'owner'; round_number: number; version: number; wanted_ids: string[]; skipped_ids: string[]
+}
+export interface DeliveryPreloadInput { round: number; version: number; wanted_ids: string[]; skipped_ids: string[] }
 export interface DeliveryDetail {
- task: DeliveryTask; photos: DeliveryPhoto[]; rounds: DeliveryRound[]
+ task: DeliveryTask; photos: DeliveryPhoto[]; rounds: DeliveryRound[]; preloads: DeliveryPreload[]
  events: { action: string; stage: string; at: string }[]
 }
 export interface DeliveryCommand { version: number; action: string; value?: string; photo_ids?: string[]; source_id?: string | null; settings?: DeliverySettings }

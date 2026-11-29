@@ -1,6 +1,6 @@
 import { ApiError, type ApiEnvelope, type ApiErrorEnvelope, type AuthResponse, type ConsoleConfigRecord, type ConsoleFeedbackRecord, type ConsoleInspirationRecord, type ConsoleUserRecord, type InspirationImageMetadata, type InspirationRecord, type InspirationStatistics, type LedgerFields, type LedgerImportItem, type LedgerImportResult, type LedgerRecord, type NoticeConfig, type NoticeConfigList, type NoticeDelivery, type NotificationPage, type PageResult, type PlanFields, type PlanRecord, type ProjectRecord, type ProjectSaveInput, type ProjectSummary, type PublicShootPlanQuestionnaire, type ScheduleBooking, type ScheduleBookingReceipt, type ScheduleFields, type ScheduleOccurrence, type SchedulePublicSlot, type ScheduleShare, type ShootPlanMatchInput, type ShootPlanQuestionnaire, type ShootPlanRecord, type ShootPlanReference, type ShootPlanSaveInput, type ShootPlanShare, type TagRecord, type TokenPair, type UserProfile } from './types'
 import { API_REQUEST_ORIGIN } from './config'
-import type { DeliveryTask, DeliveryDetail, DeliverySettings, DeliveryCommand, DeliverySelection } from './delivery'
+import type { DeliveryTask, DeliveryDetail, DeliverySettings, DeliveryCommand, DeliverySelection, DeliveryPreloadInput } from './delivery'
 import { nativeShell, supportsNotificationMonitor } from '../../../../packages/platform-adapters'
 import type { InspirationProjectSummary, Environment, Organization, OrganizationMember, PortfolioRecord, PortfolioPhoto, PortfolioInput } from './types'
 import type { InspirationLibraryFilters, InspirationGoalStatus, InspirationFacet } from './types'
@@ -259,6 +259,9 @@ export const api = {
   deliveryCreate: (input: DeliverySettings) => request<DeliveryTask>('/deliveries', { method: 'POST', body: JSON.stringify(input) }),
   deliveryGet: (id: string) => request<DeliveryDetail>(`/deliveries/${encodeURIComponent(id)}`),
   deliveryAction: (id: string, input: DeliveryCommand) => request<{token: string}>(`/deliveries/${encodeURIComponent(id)}/actions`, {method:'POST',body:JSON.stringify(input)}),
+  deliveryRate: (id: string, photo_ids: string[], rating: number) => request<{updated:number}>(`/deliveries/${encodeURIComponent(id)}/ratings`, {method:'POST',body:JSON.stringify({photo_ids,rating})}),
+  deliveryPurge: (id: string, photo_ids: string[]) => request<{deleted:number}>(`/deliveries/${encodeURIComponent(id)}/purges`, {method:'POST',body:JSON.stringify({photo_ids})}),
+  deliverySaveOwnerPreload: (id: string, input: DeliveryPreloadInput) => request<{version:number}>(`/deliveries/${encodeURIComponent(id)}/preloads`, {method:'PUT',body:JSON.stringify(input)}),
   deliveryUpload: (id: string, body: FormData) => request<{business_id:string}>(`/deliveries/${encodeURIComponent(id)}/photos`,{method:'POST',body}),
   deliveryFile: (id: string, photo: string, original = false, thumbnail = false) => requestBlob(`/deliveries/${encodeURIComponent(id)}/photos/${encodeURIComponent(photo)}/file?original=${original ? 1 : 0}&thumbnail=${thumbnail ? 1 : 0}`, true, 'no-store'),
   deliveryCreateExport: (id: string, kind: string, token = '', code = '', photo_ids: string[] = []) => request<import('./delivery').DeliveryExport>(token ? `/delivery-shares/${encodeURIComponent(token)}/exports` : `/deliveries/${encodeURIComponent(id)}/exports`,{method:'POST',headers:token?{'X-Delivery-Code':code}:{},body:JSON.stringify({kind,photo_ids})},!token),
@@ -266,6 +269,7 @@ export const api = {
   deliveryExportFile: (id: string, job: string, token = '', code = '') => token ? deliveryPublicBlob(`/delivery-shares/${encodeURIComponent(token)}/exports/${job}/file`,code) : requestBlob(`/deliveries/${encodeURIComponent(id)}/exports/${job}/file`,true,'no-store'),
   deliveryPublicGet: (token: string, code: string) => request<DeliveryDetail>(`/delivery-shares/${encodeURIComponent(token)}`, {headers:{'X-Delivery-Code':code}}, false),
   deliverySelect: (token: string, code: string, input: DeliverySelection) => request(`/delivery-shares/${encodeURIComponent(token)}/selection`, {method:'PUT',headers:{'X-Delivery-Code':code},body:JSON.stringify(input)}, false),
+  deliverySavePublicPreload: (token: string, code: string, input: DeliveryPreloadInput) => request<{version:number}>(`/delivery-shares/${encodeURIComponent(token)}/preload`, {method:'PUT',headers:{'X-Delivery-Code':code},body:JSON.stringify(input)}, false),
   deliveryReceive: (token: string, code: string) => request(`/delivery-shares/${encodeURIComponent(token)}/receive`, {method:'POST',headers:{'X-Delivery-Code':code}}, false),
   deliveryPublicFile: (token: string, code: string, photo: string, original = false, thumbnail = false) => deliveryPublicBlob(`/delivery-shares/${encodeURIComponent(token)}/photos/${encodeURIComponent(photo)}/file?original=${original?1:0}&thumbnail=${thumbnail?1:0}`, code),
   /** 作品集接口与灵感图库独立；归属由会话确定。 */
