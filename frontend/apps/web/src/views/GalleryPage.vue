@@ -48,6 +48,8 @@ onActivated(() => {
   window.scrollTo({ top: savedScroll, behavior: 'instant' as ScrollBehavior })
   // 拍摄策划标签通过查询参数进入图库时优先应用标签筛选，不恢复旧列表快照。
   if (applyRouteTagFilter()) { void loadPage(); return }
+  // 批量上传完成返回图库时强制刷新，避免缓存列表看不到刚保存的图片。
+  if (applyUploadedRefresh()) return
   // 详情可能保存了图片或标签，只更新对应记录；不清空列表、不重置分页或重新下载未变化的缩略图。
   if (openedImageID) {
     const id = openedImageID, scope = scopeKey()
@@ -93,6 +95,16 @@ let gridBaseColumns = DEFAULT_GALLERY_COLUMNS
 let gridNavDragging = false
 const scopeKey = () => `${auth.sessionID}:${auth.orgid}:${auth.sessionVersion}:${auth.user?.business_id ?? ''}`
 let appliedRouteTagQuery = ''
+let appliedUploadedQuery = ''
+/** 上传页完成保存后带回一次性标记，刷新列表并清理地址，避免后续导航重复刷新。 */
+function applyUploadedRefresh(): boolean {
+  const raw = typeof route.query.uploaded === 'string' ? route.query.uploaded : ''
+  if (!raw || raw === appliedUploadedQuery) return false
+  appliedUploadedQuery = raw
+  void router.replace({ name: 'gallery' })
+  void loadPage()
+  return true
+}
 /** 读取策划页标签跳转参数，只接受合法标签 UUID，并立即清理地址避免误导后续导航。 */
 function applyRouteTagFilter(): boolean {
   const raw = typeof route.query.tags === 'string' ? route.query.tags : ''
@@ -720,6 +732,7 @@ onMounted(async () => {
   updateGridNavigation()
   void loadTags()
   if (applyRouteTagFilter()) { void loadPage(); return }
+  if (applyUploadedRefresh()) return
   const saved = gallerySnapshot(scopeKey(), history.state.galleryReturnKey)
   if (!saved || saved.key !== history.state.galleryReturnKey || saved.position !== history.state.position) { void loadPage(); return }
   restoring = true

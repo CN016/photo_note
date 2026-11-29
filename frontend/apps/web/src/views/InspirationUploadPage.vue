@@ -5,31 +5,13 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { onBeforeRouteLeave, RouterLink, useRouter } from 'vue-router'
 import { ArrowLeft, Check, Delete, Picture, Plus, UploadFilled } from '@element-plus/icons-vue'
-import { ApiError, type InspirationImageMetadata } from '../api/types'
+import { ApiError } from '../api/types'
 import { api } from '../api/client'
 import { createEditorDocument } from '../../../../packages/editor-core/src'
 import {
   analyzeImageColors, decodeImagePreview, makeWorkingJpeg, previewObjectUrl, readInspirationImageMetadata, releaseCanvas,
-  type ColorAnalysis,
 } from '../../../../packages/image-processing/src'
-
-/** 单张图片在批次中的处理阶段，用于区分预览准备、上传和失败重试。 */
-type UploadStage = 'preparing' | 'ready' | 'uploading' | 'done' | 'failed'
-
-/** 单张图片在批次中的前端状态；上传分阶段保存 key，以便失败后只重试未完成步骤。 */
-interface InspirationUploadItem {
-  id: number
-  file: File
-  stage: UploadStage
-  previewUrl: string
-  previewFailed: boolean
-  imageMetadata: InspirationImageMetadata | null
-  colorAnalysis: ColorAnalysis | null
-  sourceImageKey: string
-  workingImageKey: string
-  progressLabel: string
-  error: string
-}
+import { createUploadItem, isUploadItemRetryable, type InspirationUploadItem } from '../inspiration-upload/uploadQueue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -42,7 +24,7 @@ let disposed = false
 
 const completedCount = computed(() => items.value.filter(item => item.stage === 'done').length)
 const selectedCount = computed(() => items.value.length)
-const hasRetryableItems = computed(() => items.value.some(item => !item.previewFailed && item.previewUrl && (item.stage === 'ready' || item.stage === 'failed')))
+const hasRetryableItems = computed(() => items.value.some(isUploadItemRetryable))
 const canChooseFiles = computed(() => !preparing.value && !uploading.value)
 
 /** 将单个文件错误映射到当前语言，服务端原始文本可能包含路径等不宜直接展示的细节。 */
@@ -79,28 +61,33 @@ function onDrop(event: DragEvent): void {
 async function addFiles(files: File[]): Promise<void> {
   if (!files.length || !canChooseFiles.value) return
   preparing.value = true
-  for (const file of files) {
-    const item: InspirationUploadItem = {
-      id: nextItemID++, file, stage: 'preparing', previewUrl: '', previewFailed: false,
-      imageMetadata: null, colorAnalysis: null, sourceImageKey: '', workingImageKey: '', progressLabel: '', error: '',
+  const added: InspirationUploadItem[] = []
+  try {
+    for (const file of files) {
+      // 条目必须保持响应式，否则预览完成后的 ready 状态不会重新计算上传按钮可用性。
+      const item = createUploadItem(nextItemID++, file)
+      items.value.push(item)
+      added.push(item)
+      try {
+        item.imageMetadata = await readInspirationImageMetadata(file)
+        if (disposed) return
+        item.previewUrl = await previewObjectUrl(file, 720)
+        item.stage = 'ready'
+      } catch {
+        item.stage = 'failed'
+        item.previewFailed = true
+        item.error = t('inspirationUpload.previewFailed')
+      }
+      if (disposed) {
+        releaseItemPreview(item)
+        return
+      }
     }
-    items.value.push(item)
-    try {
-      item.imageMetadata = await readInspirationImageMetadata(file)
-      if (disposed) return
-      item.previewUrl = await previewObjectUrl(file, 720)
-      item.stage = 'ready'
-    } catch {
-      item.stage = 'failed'
-      item.previewFailed = true
-      item.error = t('inspirationUpload.previewFailed')
-    }
-    if (disposed) {
-      releaseItemPreview(item)
-      return
-    }
+  } finally {
+    if (!disposed) preparing.value = false
   }
-  preparing.value = false
+  // 选图完成后立即上传本次新增的可上传图片，不再要求用户额外确认；失败项仍保留重试按钮。
+  if (!disposed) void uploadAll(added)
 }
 
 /** 释放缩略图对象地址，避免移除文件或离开页面后继续占用浏览器资源。 */
@@ -115,7 +102,7 @@ function removeItem(item: InspirationUploadItem): void {
   if (uploading.value || item.stage === 'done') return
   releaseItemPreview(item)
   items.value = items.value.filter(candidate => candidate.id !== item.id)
-  if (items.value.length > 0 && items.value.every(candidate => candidate.stage === 'done')) void router.replace({ name: 'gallery' })
+  if (items.value.length > 0 && items.value.every(candidate => candidate.stage === 'done')) void router.replace({ name: 'gallery', query: { uploaded: String(Date.now()) } })
 }
 
 /** 按当前语言显示文件大小；原始字节数仍完整保留在 File 属性和元数据中。 */
@@ -164,15 +151,20 @@ async function uploadItem(item: InspirationUploadItem): Promise<void> {
   }
 }
 
-/** 顺序提交可重试图片；已成功项保持 done，原图和工作图已完成的步骤会复用其 key。 */
-async function uploadAll(): Promise<void> {
-  if (uploading.value || preparing.value || !hasRetryableItems.value) return
+/** 顺序提交可重试图片；可只处理刚新增的条目，已成功项保持 done，已完成步骤复用其 key。 */
+async function uploadAll(targets?: InspirationUploadItem[]): Promise<void> {
+  if (uploading.value || preparing.value) return
+  const pending = (targets ?? items.value).filter(isUploadItemRetryable)
+  if (!pending.length) return
   uploading.value = true
-  const pending = items.value.filter(item => !item.previewFailed && item.previewUrl && (item.stage === 'ready' || item.stage === 'failed'))
-  for (const item of pending) await uploadItem(item)
-  uploading.value = false
-  if (items.value.length > 0 && items.value.every(item => item.stage === 'done')) {
-    await router.replace({ name: 'gallery' })
+  try {
+    for (const item of pending) await uploadItem(item)
+  } finally {
+    uploading.value = false
+  }
+  if (!disposed && items.value.length > 0 && items.value.every(item => item.stage === 'done')) {
+    // 带刷新标记返回图库，让缓存中的列表重新读取刚保存的图片。
+    await router.replace({ name: 'gallery', query: { uploaded: String(Date.now()) } })
   }
 }
 
