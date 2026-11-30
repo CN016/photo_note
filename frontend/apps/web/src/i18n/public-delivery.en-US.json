@@ -237,5 +237,12 @@
   "uploadErrorNetwork": "Network interrupted. Check your connection and retry.",
   "uploadErrorSession": "Your session changed. Sign in again to continue.",
   "uploadErrorGeneric": "Upload failed. Please retry.",
-  "clearFailed": "Remove failed items"
+  "clearFailed": "Remove failed items",
+  "newSelectionProject": "New selection project",
+  "selectionSync": "Auto-sync client selection",
+  "selectionSyncing": "Syncing client selection…",
+  "selectionSyncedAt": "Client selection synced at {time}",
+  "selectionSyncError": "Sync failed; will retry automatically",
+  "selectionSubmittedNotice": "The client submitted their selection. Please confirm.",
+  "clientSelected": "Client selected"
 }

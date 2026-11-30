@@ -237,5 +237,12 @@
   "uploadErrorNetwork": "网络中断，请检查网络后重试",
   "uploadErrorSession": "登录状态已变化，请重新登录后继续",
   "uploadErrorGeneric": "上传失败，请重试",
-  "clearFailed": "移除失败项"
+  "clearFailed": "移除失败项",
+  "newSelectionProject": "新建选片项目",
+  "selectionSync": "自动同步客户选择",
+  "selectionSyncing": "正在同步客户选择…",
+  "selectionSyncedAt": "已同步客户选择 {time}",
+  "selectionSyncError": "同步失败，稍后自动重试",
+  "selectionSubmittedNotice": "客户已提交选片，请确认",
+  "clientSelected": "客户已选"
 }
