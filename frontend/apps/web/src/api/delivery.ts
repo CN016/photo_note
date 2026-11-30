@@ -15,6 +15,7 @@ export interface DeliveryPhoto {
 }
 export interface DeliveryRound {
  number: number; version: number; status: string; photo_ids: string[]; selected_ids: string[]
+ client_ratings: Record<string, number>
  notes: Record<string, string> | null; limit_mode: string; selection_limit: number; deadline: string | null; submitted_at: string | null
 }
 export interface DeliveryPreload {
@@ -26,7 +27,7 @@ export interface DeliveryDetail {
  events: { action: string; stage: string; at: string }[]
 }
 export interface DeliveryCommand { version: number; action: string; value?: string; photo_ids?: string[]; source_id?: string | null; settings?: DeliverySettings }
-export interface DeliverySelection { round: number; version: number; selected_ids: string[]; notes: Record<string,string>; submit: boolean }
+export interface DeliverySelection { round: number; version: number; selected_ids: string[]; ratings?: Record<string, number>; notes: Record<string,string>; submit: boolean }
 
 /** 打包接受与完成分离，状态轮询展示实际文件进度。 */
 export interface DeliveryExport {business_id:string;status:string;progress:number;total:number;bytes:number;error_code:string}

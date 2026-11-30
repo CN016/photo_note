@@ -1,4 +1,4 @@
-import type { DeliveryPhoto } from '../api/delivery'
+﻿import type { DeliveryPhoto } from '../api/delivery'
 
 /** 常见相机 RAW 扩展名；只在同一目录、同一主名下随原片删除，不猜测跨目录文件。 */
 export const RAW_EXTENSIONS = new Set(['3fr','arw','cr2','cr3','dng','erf','iiq','mef','mos','nef','orf','pef','raf','raw','rwl','sr2','srf','srw','x3f'])
@@ -96,7 +96,7 @@ export async function scanLocalDirectory(root: LocalDirectoryHandle, limit = 200
 }
 
 /** 规划一星照片的本地原片与同名 RAW；同名有歧义时不自动选择，交回界面提示。 */
-export function planLocalCleanup(photos: CleanupItem['photo'][], entries: LocalFileEntry[]): CleanupPlan {
+export function planLocalCleanup(photos: CleanupItem['photo'][], entries: LocalFileEntry[], maxRating = 1): CleanupPlan {
   const byName = new Map<string, LocalFileEntry[]>()
   const byParent = new Map<string, LocalFileEntry[]>()
   for (const entry of entries) {
@@ -110,7 +110,7 @@ export function planLocalCleanup(photos: CleanupItem['photo'][], entries: LocalF
   const claimed = new Set<string>()
   const items: CleanupItem[] = []
   for (const photo of photos) {
-    if (photo.kind !== 'proof' || (Number(photo.rating) || 0) !== 1) continue
+    if (photo.kind !== 'proof' || (Number(photo.rating) || 0) < 1 || (Number(photo.rating) || 0) > maxRating) continue
     const matches = byName.get(normalize(photo.filename)) || []
     const group = photo.group_name ? normalize(photo.group_name) : ''
     const preferred = group && matches.length > 1 ? matches.filter(entry => normalize(parent(entry.path)).endsWith(group)) : []

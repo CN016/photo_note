@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -28,12 +28,12 @@ const deleteRaw = ref(true)
 
 const inRound = computed(() => new Set((props.rounds || []).flatMap(round => round.photo_ids)))
 const linked = computed(() => new Set((props.photos || []).filter(photo => photo.kind === 'final' && photo.source_id).map(photo => photo.source_id!)))
-const oneStar = computed(() => (props.photos || []).filter(photo => photo.kind === 'proof' && (Number(photo.rating) || 0) === 1))
-const eligible = computed(() => oneStar.value.filter(photo => !inRound.value.has(photo.business_id) && !linked.value.has(photo.business_id)))
-const blocked = computed(() => oneStar.value.length - eligible.value.length)
+const lowStar = computed(() => (props.photos || []).filter(photo => photo.kind === 'proof' && (Number(photo.rating) || 0) >= 1 && (Number(photo.rating) || 0) <= exportMax.value))
+const eligible = computed(() => lowStar.value.filter(photo => !inRound.value.has(photo.business_id) && !linked.value.has(photo.business_id)))
+const blocked = computed(() => lowStar.value.length - eligible.value.length)
 const eligibleBytes = computed(() => eligible.value.reduce((sum, photo) => sum + (Number(photo.bytes) || 0), 0))
 const lowPhotos = computed(() => lowStarPhotos(props.photos || [], exportMax.value))
-const plan = computed<CleanupPlan>(() => planLocalCleanup(eligible.value, entries.value))
+const plan = computed<CleanupPlan>(() => planLocalCleanup(eligible.value, entries.value, exportMax.value))
 const rawCount = computed(() => plan.value.items.reduce((sum, item) => sum + item.raws.length, 0))
 const targetFiles = computed(() => plan.value.matched + (deleteRaw.value ? rawCount.value : 0))
 
@@ -103,7 +103,7 @@ async function purgePlatform() {
   } catch { return }
   platformBusy.value = true
   try {
-    const result = await api.deliveryPurge(props.taskId, ids)
+    const result = await api.deliveryPurge(props.taskId, ids, exportMax.value)
     ElMessage.success(tr('cleanupPlatformDone', { count: result.deleted }))
     emit('purged', result.deleted)
   } catch {
@@ -132,7 +132,7 @@ function exportZip() {
       <span v-if="blocked">{{ tr('cleanupBlocked', { count: blocked }) }}</span>
       <span>{{ tr('cleanupPlatformCount', { count: eligible.length, size: formatSize(eligibleBytes) }) }}</span>
     </div>
-    <el-empty v-if="!oneStar.length" :description="tr('cleanupNoPhotos')" />
+    <el-empty v-if="!lowStar.length" :description="tr('cleanupNoPhotos')" />
     <template v-else>
       <div class="cleanup-export">
         <el-select v-model="exportMax" :aria-label="tr('cleanupExportRange')">

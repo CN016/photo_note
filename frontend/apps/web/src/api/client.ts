@@ -260,7 +260,7 @@ export const api = {
   deliveryGet: (id: string) => request<DeliveryDetail>(`/deliveries/${encodeURIComponent(id)}`),
   deliveryAction: (id: string, input: DeliveryCommand) => request<{token: string}>(`/deliveries/${encodeURIComponent(id)}/actions`, {method:'POST',body:JSON.stringify(input)}),
   deliveryRate: (id: string, photo_ids: string[], rating: number) => request<{updated:number}>(`/deliveries/${encodeURIComponent(id)}/ratings`, {method:'POST',body:JSON.stringify({photo_ids,rating})}),
-  deliveryPurge: (id: string, photo_ids: string[]) => request<{deleted:number}>(`/deliveries/${encodeURIComponent(id)}/purges`, {method:'POST',body:JSON.stringify({photo_ids})}),
+  deliveryPurge: (id: string, photo_ids: string[], max_rating = 1) => request<{deleted:number}>(`/deliveries/${encodeURIComponent(id)}/purges`, {method:'POST',body:JSON.stringify({photo_ids,max_rating})}),
   deliverySaveOwnerPreload: (id: string, input: DeliveryPreloadInput) => request<{version:number}>(`/deliveries/${encodeURIComponent(id)}/preloads`, {method:'PUT',body:JSON.stringify(input)}),
   deliveryUpload: (id: string, body: FormData) => request<{business_id:string}>(`/deliveries/${encodeURIComponent(id)}/photos`,{method:'POST',body}),
   deliveryFile: (id: string, photo: string, original = false, thumbnail = false) => requestBlob(`/deliveries/${encodeURIComponent(id)}/photos/${encodeURIComponent(photo)}/file?original=${original ? 1 : 0}&thumbnail=${thumbnail ? 1 : 0}`, true, 'no-store'),

@@ -45,9 +45,11 @@ describe('交付一星照片本机清理', () => {
     expect(plan.items[0]!.original?.path).toBe('外景/C.JPG')
     expect(plan.items[0]!.raws).toHaveLength(0)
   })
-  it('只规划一星照片，不误删其他星级或精修', () => {
-    const plan = planLocalCleanup([photo('A.JPG', { rating: 2 }), { ...photo('B.JPG'), kind: 'final' as const }], [entry('A.JPG'), entry('B.JPG')])
-    expect(plan.items).toHaveLength(0)
+  it('只规划低星照片，默认只清理一星，可扩展到二星', () => {
+    const photos = [photo('A.JPG', { rating: 2 }), photo('B.JPG', { rating: 3 }), { ...photo('C.JPG'), kind: 'final' as const }]
+    const entries = [entry('A.JPG'), entry('B.JPG'), entry('C.JPG')]
+    expect(planLocalCleanup(photos, entries).items).toHaveLength(0)
+    expect(planLocalCleanup(photos, entries, 2).matched).toBe(1)
   })
   it('可选同时删除原片和 RAW，并报告失败项', async () => {
     const plan = planLocalCleanup([photo('A.JPG')], [entry('图/A.JPG', 100), entry('图/A.CR3', 900)])
