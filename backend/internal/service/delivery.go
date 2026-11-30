@@ -210,7 +210,12 @@ func (s *DeliveryService) Get(ctx context.Context, id uuid.UUID, public bool) (D
 		}
 		for _, p := range b.Photos {
 			if !public || (p.Kind == "proof" && allowed[p.BusinessID.String()]) || (p.Kind == "final" && p.PublishedBatch > 0) {
-				out.Photos = append(out.Photos, DeliveryPhotoView{p, p.BusinessID})
+				view := p
+				if public {
+					// 摄影师星级是内部筛片依据，不对客户返回；客户使用轮次里的 client_ratings。
+					view.Rating = 0
+				}
+				out.Photos = append(out.Photos, DeliveryPhotoView{view, p.BusinessID})
 			}
 		}
 		if public {
@@ -389,17 +394,30 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 				return fault.Conflict("选片截止时间已过，请调整设置")
 			}
 			t.CurrentRound++
-			r := model.DeliveryRound{BaseModel: model.BaseModel{BusinessID: uuid.New()}, UserID: t.UserID, TaskID: id, Number: t.CurrentRound, Version: 1, Status: "open", PhotoIDs: ids, SelectedIDs: pq.StringArray{}, Notes: model.JSONB(`{}`), LimitMode: t.LimitMode, SelectionLimit: t.SelectionLimit, Deadline: t.Deadline}
+			r := model.DeliveryRound{BaseModel: model.BaseModel{BusinessID: uuid.New()}, UserID: t.UserID, TaskID: id, Number: t.CurrentRound, Version: 1, Status: "open", PhotoIDs: ids, SelectedIDs: pq.StringArray{}, ClientRatings: model.JSONB(`{}`), Notes: model.JSONB(`{}`), LimitMode: t.LimitMode, SelectionLimit: t.SelectionLimit, Deadline: t.Deadline}
 			if old != nil {
 				available := map[string]bool{}
 				for _, v := range ids {
 					available[v] = true
 				}
-				for _, v := range old.SelectedIDs {
-					if available[v] {
-						r.SelectedIDs = append(r.SelectedIDs, v)
+				carried := parseClientRatings(old.ClientRatings)
+				if len(carried) == 0 {
+					for _, v := range old.SelectedIDs {
+						carried[v] = 5
 					}
 				}
+				filteredRatings := map[string]int{}
+				for k, v := range carried {
+					if available[k] && v >= 1 && v <= 5 {
+						filteredRatings[k] = v
+					}
+				}
+				ratingBytes, err := json.Marshal(filteredRatings)
+				if err != nil {
+					return err
+				}
+				r.ClientRatings = model.JSONB(ratingBytes)
+				r.SelectedIDs = ratingSelectionIDs(ids, filteredRatings)
 				// 客户预下载只带入仍在新清单内的照片，已移除或已清理的照片不复活。
 				for _, p := range b.Preloads {
 					if p.Audience != "customer" || p.RoundNumber != old.Number {
@@ -477,14 +495,17 @@ func (s *DeliveryService) Rate(ctx context.Context, id uuid.UUID, photoIDs []uui
 }
 
 // Purge 物理删除一星底片；资格校验、文件清理和记录删除在同一任务锁内完成。
-func (s *DeliveryService) Purge(ctx context.Context, id uuid.UUID, photoIDs []uuid.UUID) (int, error) {
+func (s *DeliveryService) Purge(ctx context.Context, id uuid.UUID, photoIDs []uuid.UUID, maxRating int) (int, error) {
+	if maxRating < 1 || maxRating > 2 {
+		return 0, fault.InvalidField("max_rating", "只能清理一星或二星底片")
+	}
 	repository, ok := s.repository.(interface {
-		PurgeDeliveryPhotos(context.Context, uuid.UUID, []uuid.UUID, func(string) error) (int, error)
+		PurgeDeliveryPhotos(context.Context, uuid.UUID, []uuid.UUID, int, func(string) error) (int, error)
 	})
 	if !ok {
 		return 0, fault.Unavailable(nil)
 	}
-	return repository.PurgeDeliveryPhotos(ctx, id, photoIDs, func(key string) error {
+	return repository.PurgeDeliveryPhotos(ctx, id, photoIDs, maxRating, func(key string) error {
 		err := s.files.Delete(ctx, key)
 		// 文件已不存在视为清理成功，允许事务失败后的重试继续完成记录删除。
 		if errors.Is(err, filestore.ErrFileNotFound) {
@@ -777,10 +798,12 @@ func (s *DeliveryService) AllowPublic(ctx context.Context, client string) (bool,
 }
 
 // DeliverySelection 使用轮次和版本防止旧页面覆盖新轮次或多设备修改；仅最终提交检查精确数量。
+// Ratings 是客户 1—5 星映射；新客户端用它派生 5 星精修清单，未传时兼容旧版 selected_ids。
 type DeliverySelection struct {
 	Round       int               `json:"round"`
 	Version     int               `json:"version"`
 	SelectedIDs []string          `json:"selected_ids"`
+	Ratings     map[string]int    `json:"ratings"`
 	Notes       map[string]string `json:"notes"`
 	Submit      bool              `json:"submit"`
 }
@@ -793,7 +816,11 @@ func (s *DeliveryService) Select(ctx context.Context, id uuid.UUID, in DeliveryS
 			return fault.Conflict("选片轮次已变化，请刷新")
 		}
 		if r.Status == "submitted" || r.Status == "confirmed" {
-			if in.Submit && sameIDs(r.SelectedIDs, in.SelectedIDs) {
+			candidate := in.SelectedIDs
+			if in.Ratings != nil {
+				candidate = ratingSelectionIDs(r.PhotoIDs, in.Ratings)
+			}
+			if in.Submit && sameIDs(r.SelectedIDs, candidate) {
 				return nil
 			}
 			return fault.Conflict("选片已锁定")
@@ -811,17 +838,32 @@ func (s *DeliveryService) Select(ctx context.Context, id uuid.UUID, in DeliveryS
 		for _, v := range r.PhotoIDs {
 			allowed[v] = true
 		}
-		seen := map[string]bool{}
-		for _, v := range in.SelectedIDs {
-			if !allowed[v] || seen[v] {
-				return fault.InvalidRequest("选片包含重复或未发布照片")
+		ratings := map[string]int{}
+		selectedIDs := []string{}
+		if in.Ratings != nil {
+			// 新客户端以客户星级为准；5 星自动进入精修选片清单。
+			for k, v := range in.Ratings {
+				if !allowed[k] || v < 1 || v > 5 {
+					return fault.InvalidRequest("星级选择包含未发布照片或无效星级")
+				}
+				ratings[k] = v
 			}
-			seen[v] = true
+			selectedIDs = ratingSelectionIDs(r.PhotoIDs, ratings)
+		} else {
+			seen := map[string]bool{}
+			for _, v := range in.SelectedIDs {
+				if !allowed[v] || seen[v] {
+					return fault.InvalidRequest("选片包含重复或未发布照片")
+				}
+				seen[v] = true
+				ratings[v] = 5
+			}
+			selectedIDs = append(selectedIDs, in.SelectedIDs...)
 		}
-		if r.LimitMode != "unlimited" && len(in.SelectedIDs) > r.SelectionLimit {
+		if r.LimitMode != "unlimited" && len(selectedIDs) > r.SelectionLimit {
 			return fault.InvalidRequest("已超过可选张数")
 		}
-		if in.Submit && r.LimitMode == "exact" && len(in.SelectedIDs) != r.SelectionLimit {
+		if in.Submit && r.LimitMode == "exact" && len(selectedIDs) != r.SelectionLimit {
 			return fault.InvalidRequest("请选满要求张数后提交")
 		}
 		if len(in.Notes) > len(allowed)+1 {
@@ -839,10 +881,15 @@ func (s *DeliveryService) Select(ctx context.Context, id uuid.UUID, in DeliveryS
 		if err != nil {
 			return err
 		}
-		r.SelectedIDs = pq.StringArray(in.SelectedIDs)
+		ratingBytes, err := json.Marshal(ratings)
+		if err != nil {
+			return err
+		}
+		r.SelectedIDs = pq.StringArray(selectedIDs)
 		if r.SelectedIDs == nil {
 			r.SelectedIDs = pq.StringArray{}
 		}
+		r.ClientRatings = model.JSONB(ratingBytes)
 		r.Notes = model.JSONB(notes)
 		r.Version++
 		if in.Submit {
@@ -855,6 +902,30 @@ func (s *DeliveryService) Select(ctx context.Context, id uuid.UUID, in DeliveryS
 		return nil
 	})
 }
+
+// parseClientRatings 读取客户星级 JSON；空值或损坏数据按没有星级处理。
+func parseClientRatings(raw model.JSONB) map[string]int {
+	ratings := map[string]int{}
+	if len(raw) == 0 {
+		return ratings
+	}
+	if err := json.Unmarshal(raw, &ratings); err != nil {
+		return map[string]int{}
+	}
+	return ratings
+}
+
+// ratingSelectionIDs 按发布照片顺序提取客户 5 星照片，作为精修选片清单。
+func ratingSelectionIDs(photoIDs []string, ratings map[string]int) []string {
+	selected := []string{}
+	for _, id := range photoIDs {
+		if ratings[id] == 5 {
+			selected = append(selected, id)
+		}
+	}
+	return selected
+}
+
 func sameIDs(a, b []string) bool {
 	if len(a) != len(b) {
 		return false

@@ -80,6 +80,7 @@ type DeliveryRound struct {
 	Status         string         `json:"status"`
 	PhotoIDs       pq.StringArray `gorm:"type:uuid[]" json:"photo_ids"`
 	SelectedIDs    pq.StringArray `gorm:"type:uuid[]" json:"selected_ids"`
+	ClientRatings  JSONB          `gorm:"type:jsonb" json:"client_ratings"`
 	Notes          JSONB          `gorm:"type:jsonb" json:"notes"`
 	LimitMode      string         `json:"limit_mode"`
 	SelectionLimit int            `json:"selection_limit"`

@@ -327,6 +327,18 @@ func TestDeliveryRatingPreloadPurgePostgres(t *testing.T) {
 	if err != nil || publicID != id {
 		t.Fatal(err)
 	}
+	// 客户星级：只有 5 星进入精修清单，4 星保存在轮次里供下载模块使用。
+	if err = s.Select(publicCtx, id, DeliverySelection{Round: 1, Version: 1, Ratings: map[string]int{b.String(): 5, c.String(): 4}, Notes: map[string]string{}}); err != nil {
+		t.Fatal(err)
+	}
+	selectedDetail, err := s.Get(publicCtx, id, true)
+	if err != nil || len(selectedDetail.Rounds) != 1 || len(selectedDetail.Rounds[0].SelectedIDs) != 1 || selectedDetail.Rounds[0].SelectedIDs[0] != b.String() {
+		t.Fatal("客户 5 星未派生精修清单", selectedDetail.Rounds, err)
+	}
+	ratingMap := map[string]int{}
+	if json.Unmarshal(selectedDetail.Rounds[0].ClientRatings, &ratingMap) != nil || ratingMap[b.String()] != 5 || ratingMap[c.String()] != 4 {
+		t.Fatal("客户星级未保存", string(selectedDetail.Rounds[0].ClientRatings))
+	}
 	version, err := s.SavePreload(publicCtx, id, "customer", DeliveryPreloadInput{Round: 1, Version: 0, WantedIDs: []string{b.String()}, SkippedIDs: []string{c.String()}})
 	if err != nil || version != 1 {
 		t.Fatal(version, err)
@@ -345,17 +357,17 @@ func TestDeliveryRatingPreloadPurgePostgres(t *testing.T) {
 	if _, err = s.CreateExport(ctx, id, "proof", false, []string{b.String()}); err != nil {
 		t.Fatal("预下载子集导出失败", err)
 	}
-	if _, err = s.Purge(ctx, id, []uuid.UUID{a}); err != nil {
+	if _, err = s.Purge(ctx, id, []uuid.UUID{a}, 1); err != nil {
 		t.Fatal("一星未发布照片应可清理", err)
 	}
 	detail, _ = s.Get(ctx, id, false)
 	if len(detail.Photos) != 2 {
 		t.Fatal("清理后照片数量错误", len(detail.Photos))
 	}
-	if _, err = s.Purge(ctx, id, []uuid.UUID{b}); !fault.Is(err, 409, "conflict") {
+	if _, err = s.Purge(ctx, id, []uuid.UUID{b}, 1); !fault.Is(err, 409, "conflict") {
 		t.Fatal("已发布照片被清理", err)
 	}
-	if _, err = s.Purge(ctx, id, []uuid.UUID{a}); !fault.Is(err, 404, "not_found") {
+	if _, err = s.Purge(ctx, id, []uuid.UUID{a}, 1); !fault.Is(err, 404, "not_found") {
 		t.Fatal("已删除照片未隐藏", err)
 	}
 	other := tenant.WithScope(context.Background(), tenant.Scope{OrgID: 101, UserID: uuid.New()})

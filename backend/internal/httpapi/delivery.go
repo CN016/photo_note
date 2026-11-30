@@ -198,7 +198,8 @@ func deliveryPurge(s *service.DeliveryService) gin.HandlerFunc {
 			return
 		}
 		var in struct {
-			PhotoIDs []string `json:"photo_ids"`
+			PhotoIDs  []string `json:"photo_ids"`
+			MaxRating int      `json:"max_rating"`
 		}
 		if err = decodeJSON(c, &in); err != nil {
 			writeError(c, err)
@@ -209,7 +210,10 @@ func deliveryPurge(s *service.DeliveryService) gin.HandlerFunc {
 			writeError(c, err)
 			return
 		}
-		deleted, err := s.Purge(c.Request.Context(), id, ids)
+		if in.MaxRating == 0 {
+			in.MaxRating = 1
+		}
+		deleted, err := s.Purge(c.Request.Context(), id, ids, in.MaxRating)
 		if err != nil {
 			writeError(c, err)
 			return

@@ -129,7 +129,7 @@ func (s *PostgresStore) DeliveryTransaction(ctx context.Context, id uuid.UUID, w
 				if err := tx.Create(&r).Error; err != nil {
 					return err
 				}
-			} else if err := tx.Model(&model.DeliveryRound{}).Where("business_id = ? AND task_id = ? AND user_id = ?", r.BusinessID, id, scope.UserID).Updates(map[string]any{"version": r.Version, "status": r.Status, "selected_ids": r.SelectedIDs, "notes": r.Notes, "submitted_at": r.SubmittedAt}).Error; err != nil {
+			} else if err := tx.Model(&model.DeliveryRound{}).Where("business_id = ? AND task_id = ? AND user_id = ?", r.BusinessID, id, scope.UserID).Updates(map[string]any{"version": r.Version, "status": r.Status, "selected_ids": r.SelectedIDs, "client_ratings": r.ClientRatings, "notes": r.Notes, "submitted_at": r.SubmittedAt}).Error; err != nil {
 				return err
 			}
 		}
@@ -213,10 +213,13 @@ func (s *PostgresStore) RateDeliveryPhotos(ctx context.Context, id uuid.UUID, id
 
 // PurgeDeliveryPhotos 在任务行锁内校验一星、未发布、未关联精修后删除物理文件与照片记录；
 // 任一文件清理失败都会回滚记录，保留可重试的照片条目。返回实际删除数量。
-func (s *PostgresStore) PurgeDeliveryPhotos(ctx context.Context, id uuid.UUID, ids []uuid.UUID, remove func(string) error) (int, error) {
+func (s *PostgresStore) PurgeDeliveryPhotos(ctx context.Context, id uuid.UUID, ids []uuid.UUID, maxRating int, remove func(string) error) (int, error) {
 	scope, err := tenant.Require(ctx)
 	if err != nil {
 		return 0, err
+	}
+	if maxRating < 1 || maxRating > 2 {
+		return 0, fault.InvalidRequest("只能清理一星或二星底片")
 	}
 	if len(ids) == 0 || len(ids) > 10000 {
 		return 0, fault.InvalidRequest("请选择要删除的照片")
@@ -278,8 +281,8 @@ func (s *PostgresStore) PurgeDeliveryPhotos(ctx context.Context, id uuid.UUID, i
 			if !ok {
 				return fault.NotFound()
 			}
-			if photo.Kind != "proof" || photo.Rating != 1 {
-				return fault.Conflict("只能清理一星底片")
+			if photo.Kind != "proof" || photo.Rating < 1 || photo.Rating > maxRating {
+				return fault.Conflict("只能清理低星级底片，最高星级不能删除")
 			}
 			if published[target.String()] {
 				return fault.Conflict("照片已进入客户选片轮次，不能直接删除")

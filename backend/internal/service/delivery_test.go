@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/photo-nini/backend/internal/domain/fault"
+	"github.com/photo-nini/backend/internal/model"
 )
 
 // TestDeliveryRatingValidation 覆盖不依赖数据库的星级与预下载入参校验。
@@ -49,6 +50,43 @@ func TestDeliveryFilterIDs(t *testing.T) {
 	valid := map[string]bool{"a": true, "b": true}
 	got := filterIDs([]string{"a", "x", "a", "b"}, valid)
 	if len(got) != 2 || got[0] != "a" || got[1] != "b" {
+		t.Fatal(got)
+	}
+}
+
+// TestDeliveryPurgeRange 验证低星清理只允许一星或二星，最高星级范围不能进入仓库层。
+func TestDeliveryPurgeRange(t *testing.T) {
+	s := &DeliveryService{}
+	if _, err := s.Purge(context.Background(), uuid.New(), []uuid.UUID{uuid.New()}, 3); !fault.Is(err, 422, "validation_failed") {
+		t.Fatalf("三星清理未拒绝: %v", err)
+	}
+	if _, err := s.Purge(context.Background(), uuid.New(), []uuid.UUID{uuid.New()}, 0); !fault.Is(err, 422, "validation_failed") {
+		t.Fatalf("零星级清理未拒绝: %v", err)
+	}
+}
+
+// TestDeliveryClientRatingSelection 验证客户 5 星按发布顺序进入精修清单，其他星级不进入。
+func TestDeliveryClientRatingSelection(t *testing.T) {
+	photos := []string{"a", "b", "c", "d"}
+	ratings := map[string]int{"a": 4, "b": 5, "c": 3, "d": 5}
+	got := ratingSelectionIDs(photos, ratings)
+	if len(got) != 2 || got[0] != "b" || got[1] != "d" {
+		t.Fatal(got)
+	}
+	if len(ratingSelectionIDs(photos, map[string]int{"a": 4, "b": 3})) != 0 {
+		t.Fatal("非 5 星不应进入精修清单")
+	}
+}
+
+// TestDeliveryParseClientRatings 验证旧轮次空值和损坏 JSON 安全回退为空映射。
+func TestDeliveryParseClientRatings(t *testing.T) {
+	if got := parseClientRatings(model.JSONB(`{"a":5,"b":4}`)); got["a"] != 5 || got["b"] != 4 {
+		t.Fatal(got)
+	}
+	if got := parseClientRatings(nil); len(got) != 0 {
+		t.Fatal(got)
+	}
+	if got := parseClientRatings(model.JSONB(`not-json`)); len(got) != 0 {
 		t.Fatal(got)
 	}
 }
