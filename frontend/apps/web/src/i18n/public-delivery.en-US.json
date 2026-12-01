@@ -75,7 +75,7 @@
   "photoNote": "Retouching notes for this photo",
   "uploadProgress": "Uploaded {done} / {total}",
   "stopQueue": "Stop queue",
-  "retryFailed": "Retry / resume",
+  "retryFailed": "Retry failed",
   "upload_queued": "Queued",
   "upload_uploading": "Uploading and generating preview",
   "upload_failed": "Failed; retry",
@@ -262,5 +262,11 @@
   "downloadHint": "Select one or more star levels and export in one step.",
   "downloadNoPhotos": "No photos for the selected stars",
   "clientRating": "Client rating",
-  "downloadExport": "Export ({count})"
+  "downloadExport": "Export ({count})",
+  "uploadRetrying": "Network interrupted; retrying ({attempt}/{total})…",
+  "retryFailedCount": "Retry failed ({count})",
+  "continueUploadCount": "Continue ({count})",
+  "upload_retrying": "Retrying",
+  "retryStarted": "Retrying {count} photos",
+  "continueStarted": "Continuing {count} uploads"
 }

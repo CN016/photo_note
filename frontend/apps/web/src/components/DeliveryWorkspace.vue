@@ -36,7 +36,7 @@ const batchRating=ref<number|''>('');const cleanupOpen=ref(false);const pendingR
 const exportProgress=ref('');const syncAt=ref<Date|null>(null);const syncing=ref(false);const syncFailed=ref(false);
 const settingsOpen=ref(false);const shareOpen=ref(false);const historyOpen=ref(false);const link=ref('');const qr=ref('');const createMode=ref(false)
 const directoryPicker=ref<HTMLInputElement>();const picker=ref<HTMLInputElement>();const localPicker=ref<HTMLInputElement>();const uploadKind=ref<'proof'|'final'>('proof')
-const queue=ref<{file:File;status:string;kind:'proof'|'final';group:string;error?:string}[]>([]);const cancelled=ref(false);const uploading=ref(false)
+const queue=ref<{file:File;status:string;kind:'proof'|'final';group:string;error?:string;attempts?:number;networkError?:boolean}[]>([]);const cancelled=ref(false);const uploading=ref(false);const uploadControllers=new Set<AbortController>()
 const viewer=ref<DeliveryPhoto>();const matchOpen=ref(false);const matches=ref<ReturnType<typeof matchOriginals>>([])
 const form=ref<DeliverySettings>(defaults())
 let draftKey='';let generation=0;let timer:ReturnType<typeof setTimeout>|undefined;let preloadTimer:ReturnType<typeof setTimeout>|undefined;let ratingTimer:ReturnType<typeof setTimeout>|undefined;let syncTimer:ReturnType<typeof setInterval>|undefined;let disposed=false
@@ -93,6 +93,8 @@ const preloadUnseenCount=computed(()=>{
  return props.public?(round.value?.photo_ids||[]).filter(id=>!known.has(id)).length:proofPhotos.value.filter(p=>!known.has(p.business_id)).length
 })
 const cleanupLowStar=computed(()=>proofPhotos.value.filter(p=>(Number(p.rating)||0)>=1&&(Number(p.rating)||0)<=2))
+const failedCount=computed(()=>queue.value.filter(item=>item.status==='failed').length)
+const queuedCount=computed(()=>queue.value.filter(item=>item.status==='queued').length)
 const formatDate=(v:string)=>new Intl.DateTimeFormat(locale.value,{dateStyle:'medium',timeStyle:'short'}).format(new Date(v))
 const number=(v:number)=>new Intl.NumberFormat(locale.value).format(v)
 watch([search,group,photoFilter,tab],()=>{page.value=1;checked.value=[]})
@@ -113,7 +115,7 @@ async function load(reset=true){
 watch(()=>route.fullPath,()=>{generation++;detail.value=undefined;search.value='';group.value='';queue.value=[];link.value='';qr.value='';shareOpen.value=false;unlocked.value=false;planningCreateHandled=false;preloadWanted.value=[];preloadSkipped.value=[];preloadVersion.value=0;preloadDirty.value=false;preloadError.value=false;openPlanningCreate();void load()}, {immediate:true})
 function beforeUnload(event:BeforeUnloadEvent){if(dirty.value||uploading.value||preloadDirty.value){event.preventDefault();event.returnValue=''}}
 window.addEventListener('beforeunload',beforeUnload)
-onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);document.removeEventListener('visibilitychange',onSelectionVisibilityChange);stopSelectionSync();disposed=true;generation++;if(timer)clearTimeout(timer);if(ratingTimer)clearTimeout(ratingTimer);if(preloadTimer)clearTimeout(preloadTimer);cancelled.value=true})
+onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);document.removeEventListener('visibilitychange',onSelectionVisibilityChange);window.removeEventListener('online',onUploadOnline);stopSelectionSync();disposed=true;generation++;for(const controller of uploadControllers)controller.abort();if(timer)clearTimeout(timer);if(ratingTimer)clearTimeout(ratingTimer);if(preloadTimer)clearTimeout(preloadTimer);cancelled.value=true})
 onBeforeRouteLeave(async()=>{if(uploading.value||dirty.value||preloadDirty.value){try{await ElMessageBox.confirm(tr('leaveWarning'),tr('confirm'),{confirmButtonText:tr('leave'),cancelButtonText:tr('stay')});return true}catch{return false}};return true})
 function fail(key='operationError'){ElMessage.error(tr(key))}
 
@@ -147,9 +149,10 @@ function startSelectionSync(){
  syncTimer=setInterval(()=>{void syncSelection()},5000)
 }
 function onSelectionVisibilityChange(){
- if(document.visibilityState==='visible')void syncSelection()
+ if(document.visibilityState==='visible'){onUploadOnline();void syncSelection()}
 }
 document.addEventListener('visibilitychange',onSelectionVisibilityChange)
+window.addEventListener('online',onUploadOnline)
 function syncLabel(){
  if(syncing.value)return tr('selectionSyncing')
  if(syncFailed.value)return tr('selectionSyncError')
@@ -379,38 +382,108 @@ function uploadErrorMessage(error:unknown){
  }
  return tr('uploadErrorGeneric')
 }
+const MAX_UPLOAD_ATTEMPTS=3
+const waitUploadRetry=(attempt:number)=>new Promise(resolve=>setTimeout(resolve,1500*attempt))
+/** 网络错误和网关/限流类临时错误可以自动重试；重复文件、格式和轮次变化不重试。 */
+function retryableUploadError(error:unknown){
+ if(!(error instanceof ApiError))return false
+ return error.code==='network'||[408,429,500,502,503,504].includes(error.status)
+}
+/** 单张上传遇到临时网络错误自动退避重试；业务错误立即失败，避免无意义重试。 */
+async function uploadQueueItem(item:{file:File;status:string;kind:'proof'|'final';group:string;error?:string;attempts?:number;networkError?:boolean},round:string):Promise<void>{
+ if(cancelled.value||item.status!=='queued')return
+ item.status='uploading';item.error='';item.networkError=false
+ const body=new FormData()
+ body.append('file',item.file,item.file.name)
+ body.append('kind',item.kind)
+ body.append('round',round)
+ body.append('group_name',item.group)
+ const controller=new AbortController()
+ uploadControllers.add(controller)
+ let timedOut=false
+ // 单张超大文件在极慢网络下最多等待五分钟；卡死连接会超时进入自动重试或停止队列。
+ const timeout=setTimeout(()=>{timedOut=true;controller.abort()},300000)
+ try{
+  await api.deliveryUpload(id.value,body,controller.signal)
+  item.status='done';item.attempts=0;item.error=''
+ }catch(error){
+  if(cancelled.value||(controller.signal.aborted&&!timedOut)){
+   item.status='queued';return
+  }
+  const retryable=timedOut||retryableUploadError(error)
+  item.attempts=(item.attempts||0)+1
+  if(retryable&&item.attempts<MAX_UPLOAD_ATTEMPTS&&!cancelled.value&&!disposed){
+   item.status='retrying';item.networkError=true
+   item.error=tr('uploadRetrying',{attempt:item.attempts+1,total:MAX_UPLOAD_ATTEMPTS})
+   await waitUploadRetry(item.attempts)
+   if(cancelled.value||disposed){item.status='queued';return}
+   item.status='queued'
+   return uploadQueueItem(item,round)
+  }
+  item.status='failed';item.networkError=retryable;item.error=uploadErrorMessage(error)
+ }finally{
+  clearTimeout(timeout)
+  uploadControllers.delete(controller)
+ }
+}
+/** 停止后续上传：阻止队列领取新任务，同时中断在途请求，立即回到可继续状态。 */
+function stopUploads(){
+ cancelled.value=true
+ for(const controller of uploadControllers)controller.abort()
+}
 /**
  * 最多同时上传 10 张。并发只共享开始时的当前轮次快照，服务端按轮次识别发布后的迟到上传，
  * 因此不再因每次上传递增任务版本互相冲突；全部结束后只刷新一次资产列表，避免移动端重复重载。
  */
 async function runQueue(){
- if(uploading.value||!task.value)return
+ if(uploading.value)return
+ if(!task.value){fail('operationError');return}
+ const pending=queue.value.filter(item=>item.status==='queued')
+ if(!pending.length)return
  uploading.value=true;cancelled.value=false
  try{
-  const pending=queue.value.filter(item=>item.status==='queued')
   const round=String(task.value.current_round||0)
-  await runUploadPool(pending,DEFAULT_UPLOAD_CONCURRENCY,async item=>{
-   if(cancelled.value||item.status!=='queued')return
-   item.status='uploading';item.error=''
-   const body=new FormData()
-   body.append('file',item.file,item.file.name)
-   body.append('kind',item.kind)
-   body.append('round',round)
-   body.append('group_name',item.group)
-   try{await api.deliveryUpload(id.value,body);item.status='done'}
-   catch(error){item.status='failed';item.error=uploadErrorMessage(error)}
-  },()=>cancelled.value)
+  await runUploadPool(pending,DEFAULT_UPLOAD_CONCURRENCY,item=>uploadQueueItem(item,round),()=>cancelled.value)
  }finally{
   uploading.value=false
-  if(!disposed)await load(false)
+  if(!disposed){await load(false);reconcileQueue()}
  }
 }
-function retryQueue(){
- for(const item of queue.value)if(item.status==='failed'){item.status='queued';item.error=''}
- void runQueue()
+/** 只重试失败项；继续上传只处理停止后仍处于 queued 的项，两个动作互不混淆。 */
+function retryFailedUploads(){
+ if(uploading.value)return
+ let count=0
+ for(const item of queue.value){
+  if(item.status!=='failed')continue
+  item.status='queued';item.error='';item.attempts=0;item.networkError=false;count++
+ }
+ if(count){ElMessage.info(tr('retryStarted',{count}));void runQueue()}
+}
+function continueUploads(){
+ if(uploading.value)return
+ const count=queuedCount.value
+ if(count){ElMessage.info(tr('continueStarted',{count}));void runQueue()}
 }
 function clearFailed(){
  queue.value=queue.value.filter(item=>item.status!=='failed')
+}
+/** 服务端已存在同名同类型照片时视为已完成，避免重复上传或中断后重试一直失败。 */
+function reconcileQueue(){
+ const uploaded=new Set((detail.value?.photos||[]).map(photo=>`${photo.kind}:${photo.filename}`))
+ for(const item of queue.value){
+  if(item.status!=='queued'&&item.status!=='failed')continue
+  if(uploaded.has(`${item.kind}:${item.file.name}`)){item.status='done';item.error='';item.networkError=false}
+ }
+}
+/** 网络恢复后只自动恢复网络失败的项，重复文件等业务失败仍需用户处理。 */
+function onUploadOnline(){
+ if(uploading.value||!navigator.onLine)return
+ let changed=false
+ for(const item of queue.value){
+  if(item.status!=='failed'||!item.networkError)continue
+  item.status='queued';item.error='';item.attempts=0;item.networkError=false;changed=true
+ }
+ if(changed)void runQueue()
 }
 function changed(){dirty.value=true;saveError.value=false;persistDraft();if(timer)clearTimeout(timer);timer=setTimeout(()=>{void saveSelection(false)},700)}
 /** 断网草稿仅存当前标签页会话，键使用令牌摘要，不保存访问码或令牌；重开旧轮次不会自动覆盖新轮次。 */
@@ -523,7 +596,7 @@ function selectionLabel(){return round.value?.limit_mode==='unlimited'?tr('selec
 
       <div v-if="tab==='retouch'" class="action-bar"><el-button v-if="task.allow_download" type="primary" :disabled="busy" :icon="Download" @click="downloadZip('final')">{{ tr('downloadFinals') }}</el-button><el-button :disabled="busy||!!task.received_at" @click="receive">{{ task.received_at?tr('received'):tr('confirmReceive') }}</el-button></div>
      </template>
-     <div v-if="queue.length&&!props.public" class="upload-queue"><div class="inline-actions"><strong>{{ tr('uploadProgress',{done:number(queue.filter(q=>q.status==='done').length),total:number(queue.length)}) }}</strong><span class="upload-concurrency">{{ tr('uploadConcurrency') }}</span><el-button v-if="uploading" @click="cancelled=true">{{ tr('stopQueue') }}</el-button><template v-else><el-button @click="retryQueue">{{ tr('retryFailed') }}</el-button><el-button v-if="queue.some(q=>q.status==='failed')" @click="clearFailed">{{ tr('clearFailed') }}</el-button></template></div><ul><li v-for="(q,i) in queue.filter(q=>q.status!=='done')" :key="i"><span>{{ q.file.name }}</span><span>{{ tr(`upload_${q.status}`) }}</span><small v-if="q.error" class="upload-error">{{ q.error }}</small></li></ul></div>
+     <div v-if="queue.length&&!props.public" class="upload-queue"><div class="inline-actions"><strong>{{ tr('uploadProgress',{done:number(queue.filter(q=>q.status==='done').length),total:number(queue.length)}) }}</strong><span class="upload-concurrency">{{ tr('uploadConcurrency') }}</span><el-button v-if="uploading" @click="stopUploads">{{ tr('stopQueue') }}</el-button><template v-else><el-button :disabled="!failedCount" @click="retryFailedUploads">{{ tr('retryFailedCount',{count:failedCount}) }}</el-button><el-button :disabled="!queuedCount" @click="continueUploads">{{ tr('continueUploadCount',{count:queuedCount}) }}</el-button><el-button v-if="failedCount" @click="clearFailed">{{ tr('clearFailed') }}</el-button></template></div><ul><li v-for="(q,i) in queue.filter(q=>q.status!=='done')" :key="i"><span>{{ q.file.name }}</span><span>{{ tr(`upload_${q.status}`) }}</span><small v-if="q.error" class="upload-error">{{ q.error }}</small></li></ul></div>
      <div class="toolbar"><el-input v-model="search" :prefix-icon="Search" clearable :placeholder="tr('searchPhotos')" :aria-label="tr('searchPhotos')"/><el-select v-if="!(props.public&&tab==='download')" v-model="photoFilter" clearable :placeholder="tr('allPhotos')" :aria-label="tr('allPhotos')"><template v-if="props.public&&tab==='select'"><el-option value="selected" :label="tr('selectedOnly')"/></template><template v-else-if="!props.public&&tab!=='retouch'"><el-option v-if="tab==='select'" value="selected" :label="tr('selectedOnly')"/><el-option value="0" :label="tr('ratingUnrated')"/><el-option v-for="n in [5,4,3,2,1]" :key="n" :value="String(n)" :label="tr('ratingStars',{count:n})"/><el-option value="wanted" :label="tr('preload')"/></template></el-select><el-select v-model="group" allow-create filterable clearable :placeholder="tr('group')" :aria-label="tr('group')"><el-option v-for="g in groups" :key="g" :value="g" :label="g"/></el-select><el-button v-if="!props.public&&checked.length" :disabled="busy||uploading" @click="action('group',group,{photo_ids:checked})">{{ tr('applyGroup') }}</el-button></div>
      <el-empty v-if="!photos.length&&!loading" :description="tr('noPhotos')"/>
      <div class="photo-grid"><article v-for="photo in visible" :key="photo.business_id" class="photo-card" :class="{selected:tab==='select'&&selected.includes(photo.business_id),preload:preloadWanted.includes(photo.business_id),skipped:preloadSkipped.includes(photo.business_id)}" @click="cardClick(photo)"><div class="photo-media"><DeliveryImage :task="task.business_id" :photo="photo.business_id" :filename="photo.filename" :token="props.public?token:undefined" :code="code" :retry-label="tr('retry')"/><button type="button" class="photo-view" :aria-label="tr('viewPhoto',{name:photo.filename})" @click.stop="viewer=photo"><el-icon><ZoomIn/></el-icon></button><span v-if="tab==='select'&&selected.includes(photo.business_id)" class="photo-mark"><el-icon><Check/></el-icon></span></div><div class="photo-info"><span :title="photo.filename">{{ photo.filename }}</span><el-checkbox v-if="!props.public" v-model="checked" :value="photo.business_id" :aria-label="tr('choosePhoto',{name:photo.filename})" @click.stop/></div><div v-if="!props.public&&photo.kind==='proof'" class="photo-rating" @click.stop><DeliveryStars :model-value="photo.rating" size="small" :disabled="busy||uploading" @change="setPhotoRating(photo,$event)"/></div><div v-if="props.public&&(tab==='select'||tab==='download')&&photo.kind==='proof'" class="photo-rating" @click.stop><DeliveryStars :model-value="clientRating(photo)" size="small" :disabled="tab==='download'||!canSelect||saveError" @change="setClientRating(photo,$event)"/></div><div v-if="!props.public&&photo.kind==='proof'" class="preload-actions"><el-button size="small" :type="preloadState(photo)==='wanted'?'warning':'default'" @click.stop="togglePreloadWanted(photo)">{{ preloadState(photo)==='wanted'?tr('preloadWanted'):tr('preload') }}</el-button></div><div class="photo-meta"><span v-if="!props.public&&photo.kind==='proof'">{{ photo.rating?tr('ratingStars',{count:photo.rating}):tr('ratingUnrated') }}</span><span v-if="!props.public&&tab==='select'&&clientRating(photo)">{{ tr('clientRating') }} {{ clientRating(photo) }}★</span><span v-if="props.public&&(tab==='select'||tab==='download')&&photo.kind==='proof'">{{ clientRatingText(photo) }}</span><span v-if="photo.kind==='final'">{{ photo.published_batch?tr('batch',{batch:photo.published_batch}):tr('draft') }}<template v-if="!props.public"> · {{ photo.source_id?tr('linked'):tr('unlinked') }}</template></span><span>{{ photo.group_name }}</span></div></article></div>

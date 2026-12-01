@@ -75,7 +75,7 @@
   "photoNote": "这张照片的修图备注",
   "uploadProgress": "已上传 {done} / {total} 张",
   "stopQueue": "停止后续上传",
-  "retryFailed": "重试 / 继续上传",
+  "retryFailed": "重试失败",
   "upload_queued": "等待上传",
   "upload_uploading": "上传并生成预览",
   "upload_failed": "失败，请重试",
@@ -262,5 +262,11 @@
   "downloadHint": "可多选星级，一键导出。",
   "downloadNoPhotos": "所选星级暂无照片",
   "clientRating": "客户星级",
-  "downloadExport": "一键导出（{count} 张）"
+  "downloadExport": "一键导出（{count} 张）",
+  "uploadRetrying": "网络中断，正在自动重试（{attempt}/{total}）…",
+  "retryFailedCount": "重试失败（{count}）",
+  "continueUploadCount": "继续上传（{count}）",
+  "upload_retrying": "自动重试中",
+  "retryStarted": "已开始重试 {count} 张",
+  "continueStarted": "继续上传 {count} 张"
 }
