@@ -652,6 +652,9 @@ func (s *DeliveryService) Upload(ctx context.Context, id uuid.UUID, version int,
 	}
 	preview, err := imagecompress.DeliveryPreview(raw, cfg.PreviewBytes, cfg.LongEdge)
 	if err != nil {
+		if errors.Is(err, imagecompress.ErrImageDimensions) {
+			return uuid.Nil, fault.InvalidRequest("图片像素过大，当前最多支持 8000 万像素；请导出较小尺寸的 JPG 后上传")
+		}
 		return uuid.Nil, fault.InvalidRequest("图片无法生成预览，请使用有效的 JPG、PNG、WebP 或静态 GIF；RAW 请配套上传 JPG")
 	}
 	storeType, err := s.config.CurrentFileStoreType(ctx)
