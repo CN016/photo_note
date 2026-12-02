@@ -268,5 +268,8 @@
   "continueUploadCount": "Continue ({count})",
   "upload_retrying": "Retrying",
   "retryStarted": "Retrying {count} photos",
-  "continueStarted": "Continuing {count} uploads"
+  "continueStarted": "Continuing {count} uploads",
+  "notPublished": "The photographer has not published this selection yet. Please try again later.",
+  "shareNeedsPublish": "Publish the client selection before generating a share link.",
+  "publishAndShare": "Publish and share"
 }

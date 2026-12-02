@@ -268,5 +268,8 @@
   "continueUploadCount": "继续上传（{count}）",
   "upload_retrying": "自动重试中",
   "retryStarted": "已开始重试 {count} 张",
-  "continueStarted": "继续上传 {count} 张"
+  "continueStarted": "继续上传 {count} 张",
+  "notPublished": "摄影师尚未发布选片，请稍后再打开链接",
+  "shareNeedsPublish": "请先发布客户选片，再生成分享链接",
+  "publishAndShare": "发布并分享"
 }
