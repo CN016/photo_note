@@ -116,7 +116,22 @@ func TestDeliveryLifecyclePostgres(t *testing.T) {
 			t.Fatalf("%s: %v", action, e)
 		}
 	}
+	// 未发布选片前不能生成客户链接，否则客户打开只有空页面。
+	prePublish, err := s.Get(ctx, id, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Command(ctx, id, DeliveryCommand{Version: prePublish.Task.Version, Action: "share"}); !fault.Is(err, 409, "conflict") {
+		t.Fatal("未发布选片时生成链接未被拒绝", err)
+	}
 	command("publish")
+	afterPublish, err := s.Get(ctx, id, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Command(ctx, id, DeliveryCommand{Version: afterPublish.Task.Version, Action: "share"}); err != nil {
+		t.Fatal("发布后生成链接失败", err)
+	}
 	detail, _ = s.Get(ctx, id, false)
 	version := detail.Task.Version
 	img.SetRGBA(0, 0, color.RGBA{255, 0, 0, 255})

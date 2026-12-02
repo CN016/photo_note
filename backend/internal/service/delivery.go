@@ -296,6 +296,9 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 				return err
 			}
 		case "share":
+			if t.CurrentRound < 1 {
+				return fault.Conflict("请先发布客户选片，再生成分享链接")
+			}
 			data := make([]byte, 32)
 			if _, err := rand.Read(data); err != nil {
 				return err
