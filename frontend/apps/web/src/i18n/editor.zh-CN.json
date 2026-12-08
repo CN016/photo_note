@@ -240,5 +240,6 @@
     "flashOff": "强制关闭，未闪光",
     "perceptual": "感知"
   },
-  "metadataOpenMap": "在地图中查看位置（新窗口）"
+  "metadataOpenMap": "在地图中查看位置（新窗口）",
+  "colorRingHint": "点击色环查看颜色值和占比"
 }

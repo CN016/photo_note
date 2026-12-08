@@ -14,6 +14,7 @@ declare module 'vue' {
     AppHeader: typeof import('./src/components/AppHeader.vue')['default']
     AuthenticatedImageThumbnail: typeof import('./src/components/AuthenticatedImageThumbnail.vue')['default']
     BrandMark: typeof import('./src/components/BrandMark.vue')['default']
+    ColorPaletteRing: typeof import('./src/components/ColorPaletteRing.vue')['default']
     ContentZoom: typeof import('./src/components/ContentZoom.vue')['default']
     CreateFab: typeof import('./src/components/CreateFab.vue')['default']
     DeliveryCleanupDialog: typeof import('./src/components/DeliveryCleanupDialog.vue')['default']

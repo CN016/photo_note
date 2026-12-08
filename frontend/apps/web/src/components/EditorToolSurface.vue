@@ -39,4 +39,19 @@ function updateVisible(value: boolean) { if (!value) emit('close', props.panel) 
 .image-tool-popover .notes-section .note-list { max-height: 140px; overflow-y: auto; }
 .image-tool-popover .transform-buttons { display: flex; gap: 6px; }
 .image-tool-popover .transform-buttons .tool-button { flex: 1; min-width: 0; min-height: 44px; padding: 6px; font-size: 12px; }
+/* 手机端图片属性内容较长，锚定右上角会贴边；改为视口居中，仍保留非模态浮层和点击外部关闭。 */
+@media (max-width: 760px) {
+  .image-tool-popover--properties.el-popper {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    margin: 0 !important;
+    transform: translate(-50%, -50%) !important;
+    max-height: calc(100dvh - 24px);
+  }
+  .image-tool-popover--properties .el-popper__arrow { display: none; }
+  .image-tool-popover--properties > .image-tool-panel { max-height: calc(100dvh - 150px); }
+}
 </style>

@@ -1,6 +1,7 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { loadDetailImage, loadManagedDetailImage, takeDetailRecord } from '../images/detailImages'
 import EditorToolSurface from '../components/EditorToolSurface.vue'
+import ColorPaletteRing from '../components/ColorPaletteRing.vue'
 import ImageAnchorMarker from '../components/ImageAnchorMarker.vue'
 import { captureDetailImage, copyVisibleImage, detailImageReady } from '../motion/imageMotion'
 import {
@@ -2388,14 +2389,14 @@ onBeforeUnmount(() => {
           <section v-if="toolPanel === 'properties'" class="control-section color-profile-section" :aria-label="t('editor.colorProfile')">
             <div class="section-title-row"><h2>{{ t('editor.colorProfile') }}</h2><span v-if="colorAnalysisSaving" class="profile-saving" role="status">{{ t('editor.colorAnalysisSaving') }}</span></div>
             <template v-if="colorAnalysis">
-              <div class="palette-bar" role="img" :aria-label="t('editor.paletteSummary')">
-                <span v-for="color in colorAnalysis.palette" :key="color.hex" :style="{ width: `${color.percentage}%`, backgroundColor: color.hex }"></span>
-                <span class="other-palette-segment" :style="{ width: `${colorAnalysis.other_percentage}%` }"></span>
-              </div>
-              <ul class="palette-list">
-                <li v-for="color in colorAnalysis.palette" :key="color.hex"><span class="color-swatch" :style="{ backgroundColor: color.hex }" aria-hidden="true"></span><span>{{ color.hex }}</span><strong>{{ displayPercent(color.percentage) }}</strong></li>
-                <li><span class="color-swatch other-color-swatch" aria-hidden="true"></span><span>{{ t('editor.otherColors') }}</span><strong>{{ displayPercent(colorAnalysis.other_percentage) }}</strong></li>
-              </ul>
+              <ColorPaletteRing
+                :palette="colorAnalysis.palette"
+                :other-percentage="colorAnalysis.other_percentage"
+                :other-label="t('editor.otherColors')"
+                :hint-label="t('editor.colorRingHint')"
+                :label="t('editor.paletteSummary')"
+                :locale="locale"
+              />
               <dl class="color-metrics">
                 <div><dt>{{ t('editor.averageBrightness') }}</dt><dd>{{ displayPercent(colorAnalysis.average_brightness) }}</dd></div>
                 <div><dt>{{ t('editor.averageSaturation') }}</dt><dd>{{ displayPercent(colorAnalysis.average_saturation) }}</dd></div>

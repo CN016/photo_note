@@ -240,5 +240,6 @@
     "flashOff": "Flash suppressed, did not fire",
     "perceptual": "Perceptual"
   },
-  "metadataOpenMap": "View location on map (new window)"
+  "metadataOpenMap": "View location on map (new window)",
+  "colorRingHint": "Tap a ring segment to see its color value and share"
 }
