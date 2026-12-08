@@ -35,6 +35,15 @@ export const MAX_PINCH_ZOOM_SCALE = 4
 export const PINCH_FULLSCREEN_THRESHOLD = 0.96
 /** 全屏双指收拢到接近详情原尺寸时返回详情页，避免停在既非全屏也非详情的中间状态。 */
 export const PINCH_RETURN_SCALE = 1.18
+/** 全屏查看允许在首次全屏比例基础上继续放大，但限制单帧几何规模。 */
+export const MAX_FULLSCREEN_ZOOM_SCALE = 8
+
+/** 全屏查看的平移和缩放结果；x/y 仍相对原详情画布矩形。 */
+export interface FullscreenFrame {
+  scale: number
+  x: number
+  y: number
+}
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.max(minimum, Math.min(maximum, Number.isFinite(value) ? value : minimum))
@@ -115,3 +124,74 @@ export function pinchReturnFrame(
 export function shouldReturnFromPinch(frame: PinchFrame): boolean {
   return frame.scale <= PINCH_RETURN_SCALE
 }
+
+/** 把全屏图片限制在视口内：小于视口时居中可移动，大于视口时不允许拖出空白。 */
+export function clampFullscreenFrame(source: ZoomRect, viewport: ZoomViewport, frame: FullscreenFrame): FullscreenFrame {
+  const scale = clamp(frame.scale, 1, MAX_FULLSCREEN_ZOOM_SCALE)
+  const scaledWidth = source.width * scale
+  const scaledHeight = source.height * scale
+  const centerX = source.left + source.width / 2 + frame.x
+  const centerY = source.top + source.height / 2 + frame.y
+  const minCenterX = scaledWidth <= viewport.width ? scaledWidth / 2 : viewport.width - scaledWidth / 2
+  const maxCenterX = scaledWidth <= viewport.width ? viewport.width - scaledWidth / 2 : scaledWidth / 2
+  const minCenterY = scaledHeight <= viewport.height ? scaledHeight / 2 : viewport.height - scaledHeight / 2
+  const maxCenterY = scaledHeight <= viewport.height ? viewport.height - scaledHeight / 2 : scaledHeight / 2
+  return {
+    scale,
+    x: clamp(centerX, minCenterX, maxCenterX) - (source.left + source.width / 2),
+    y: clamp(centerY, minCenterY, maxCenterY) - (source.top + source.height / 2),
+  }
+}
+
+/** 单指拖动全屏图片；不改变当前缩放，按位移平移并限制在视口边界。 */
+export function panFullscreenFrame(
+  source: ZoomRect,
+  viewport: ZoomViewport,
+  start: FullscreenFrame,
+  dx: number,
+  dy: number,
+): FullscreenFrame {
+  return clampFullscreenFrame(source, viewport, { scale: start.scale, x: start.x + dx, y: start.y + dy })
+}
+
+/**
+ * 全屏内再次双指缩放：围绕起始双指中心缩放，并跟随双指中心移动。
+ * 与进入全屏不同，这里不把图片强制拉回视口中心，松手后保留用户选择的缩放和位置。
+ */
+export function fullscreenPinchFrame(
+  source: ZoomRect,
+  viewport: ZoomViewport,
+  startFrame: FullscreenFrame,
+  start: PinchPoints,
+  current: PinchPoints,
+): FullscreenFrame {
+  const ratio = current.distance / Math.max(1, start.distance)
+  const scale = clamp(startFrame.scale * ratio, 1, MAX_FULLSCREEN_ZOOM_SCALE)
+  const scaleRatio = scale / Math.max(1, startFrame.scale)
+  const sourceCenterX = source.left + source.width / 2
+  const sourceCenterY = source.top + source.height / 2
+  const startCenterX = sourceCenterX + startFrame.x
+  const startCenterY = sourceCenterY + startFrame.y
+  const centerX = current.x + (startCenterX - start.x) * scaleRatio
+  const centerY = current.y + (startCenterY - start.y) * scaleRatio
+  return clampFullscreenFrame(source, viewport, { scale, x: centerX - sourceCenterX, y: centerY - sourceCenterY })
+}
+
+/** 鼠标滚轮围绕指针缩放全屏图片；调用方在比例接近原图时关闭查看器。 */
+export function zoomFullscreenAt(
+  source: ZoomRect,
+  viewport: ZoomViewport,
+  frame: FullscreenFrame,
+  focalX: number,
+  focalY: number,
+  nextScale: number,
+): FullscreenFrame {
+  const scale = clamp(nextScale, 1, MAX_FULLSCREEN_ZOOM_SCALE)
+  const scaleRatio = scale / Math.max(1, frame.scale)
+  const sourceCenterX = source.left + source.width / 2
+  const sourceCenterY = source.top + source.height / 2
+  const centerX = focalX + (sourceCenterX + frame.x - focalX) * scaleRatio
+  const centerY = focalY + (sourceCenterY + frame.y - focalY) * scaleRatio
+  return clampFullscreenFrame(source, viewport, { scale, x: centerX - sourceCenterX, y: centerY - sourceCenterY })
+}
+

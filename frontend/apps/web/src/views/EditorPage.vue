@@ -1,12 +1,12 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { loadDetailImage, loadManagedDetailImage, takeDetailRecord } from '../images/detailImages'
 import EditorToolSurface from '../components/EditorToolSurface.vue'
 import ColorPaletteRing from '../components/ColorPaletteRing.vue'
 import ImageAnchorMarker from '../components/ImageAnchorMarker.vue'
 import { captureDetailImage, copyVisibleImage, detailImageReady } from '../motion/imageMotion'
 import {
-  PINCH_FULLSCREEN_THRESHOLD, pinchReturnFrame, pinchTargetScale, pinchZoomFrame, pointDistance, shouldReturnFromPinch,
-  type PinchFrame, type PinchPoints, type ZoomRect,
+  PINCH_FULLSCREEN_THRESHOLD, PINCH_RETURN_SCALE, fullscreenPinchFrame, panFullscreenFrame, pinchTargetScale, pinchZoomFrame,
+  pointDistance, zoomFullscreenAt, type FullscreenFrame, type PinchFrame, type PinchPoints, type ZoomRect,
 } from '../images/pinchZoom'
 import ContentZoom from '../components/ContentZoom.vue'
 import { createLongPress } from '../context-menu/longPress'
@@ -49,6 +49,10 @@ interface AnchorDraft { id: string | null; x: number; y: number; note: string; l
 interface AnchorMoveDraft { anchorId: string; pointerId: number; startX: number; startY: number; viewX: number; viewY: number; x: number; y: number; moved: boolean }
 interface AnchorLabelResizeDraft { anchorId: string; pointerId: number; startX: number; startY: number; startScale: number; scale: number }
 interface WatermarkMoveDraft { pointerId: number; startX: number; startY: number; viewX: number; viewY: number }
+/** 全屏查看里的单指平移或双指缩放；两种手势都保留用户选择的位置和比例。 */
+type FullscreenGesture =
+  | { mode: 'pan'; startX: number; startY: number; startFrame: FullscreenFrame; moved: boolean; startedAt: number }
+  | { mode: 'pinch'; start: PinchPoints; startFrame: FullscreenFrame; lastFrame: FullscreenFrame; startedAt: number }
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -294,7 +298,11 @@ let zoomOrigin: ZoomRect | null = null
 let zoomStart: PinchPoints | null = null
 let zoomLastFrame: PinchFrame | null = null
 let zoomSettledFrame: PinchFrame | null = null
-let zoomPinchMode: 'expand' | 'return' | null = null
+let zoomViewFrame: FullscreenFrame | null = null
+let fullscreenGesture: FullscreenGesture | null = null
+let mouseGesture: { startX: number; startY: number; startFrame: FullscreenFrame; moved: boolean } | null = null
+let zoomClickSuppressed = false
+let zoomClickTimer: ReturnType<typeof setTimeout> | undefined
 let zoomClosing = false
 let previousBodyOverflow = ''
 let anchorEditorTracking = false
@@ -1214,6 +1222,44 @@ function applyZoomFrame(frame: PinchFrame): void {
   updateZoomAnchorScale(frame.scale)
 }
 
+/** 全屏内的当前缩放/位置；首次进入时从全屏基准帧开始。 */
+function currentFullscreenFrame(): FullscreenFrame | null {
+  if (zoomViewFrame) return { ...zoomViewFrame }
+  const settled = zoomSettledFrame
+  return settled ? { scale: settled.scale, x: settled.x, y: settled.y } : null
+}
+
+/** 全屏手势直接写合成层，保留自由缩放位置；背景始终为全屏暗色。 */
+function applyFullscreenFrame(frame: FullscreenFrame): void {
+  const shell = zoomShell.value
+  const layer = zoomLayer.value
+  if (!shell || !layer) return
+  zoomViewFrame = { ...frame }
+  shell.style.transform = `translate3d(${frame.x}px, ${frame.y}px, 0) scale(${frame.scale})`
+  layer.style.backgroundColor = 'rgb(0 0 0 / 98%)'
+  updateZoomAnchorScale(frame.scale)
+}
+
+/** 拖动/缩放后阻止随后合成的 click 再次关闭查看器；轻点不设置抑制。 */
+function suppressFullscreenClick(): void {
+  zoomClickSuppressed = true
+  if (zoomClickTimer) clearTimeout(zoomClickTimer)
+  zoomClickTimer = setTimeout(() => { zoomClickSuppressed = false }, 400)
+}
+
+/** 点击全屏图片或背景关闭；刚完成拖动或缩放时忽略这次合成 click。 */
+function onZoomLayerClick(): void {
+  if (!zoomFullscreen.value || zoomClosing) return
+  if (zoomClickSuppressed) return
+  closeInspirationViewer()
+}
+
+function onZoomImageClick(): void {
+  if (!zoomFullscreen.value || zoomClosing) return
+  if (zoomClickSuppressed) return
+  closeInspirationViewer()
+}
+
 /** 全屏期间锁定页面滚动，关闭时恢复进入查看器前的原始值，避免覆盖其他弹层设置。 */
 function setZoomBodyLocked(locked: boolean): void {
   const className = 'inspiration-zoom-open'
@@ -1251,7 +1297,14 @@ function resetZoomViewer(): void {
   zoomStart = null
   zoomLastFrame = null
   zoomSettledFrame = null
-  zoomPinchMode = null
+  zoomViewFrame = null
+  fullscreenGesture = null
+  mouseGesture = null
+  window.removeEventListener('mousemove', moveFullscreenMouse)
+  window.removeEventListener('mouseup', endFullscreenMouse)
+  zoomClickSuppressed = false
+  if (zoomClickTimer) clearTimeout(zoomClickTimer)
+  zoomClickTimer = undefined
   setZoomBodyLocked(false)
 }
 
@@ -1278,10 +1331,6 @@ function restoreZoomViewer(): void {
 function endPreviewPinch(): void {
   detailImageLongPress.cancel()
   if (!zoomStart || !zoomOrigin) return
-  if (zoomPinchMode === 'return') {
-    endFullscreenPinch()
-    return
-  }
   const start = zoomStart
   const frame = zoomLastFrame
   zoomStart = null
@@ -1307,6 +1356,7 @@ function endPreviewPinch(): void {
     progress: 1,
   }
   zoomSettledFrame = settledFrame
+  zoomViewFrame = { scale: settledFrame.scale, x: settledFrame.x, y: settledFrame.y }
   if (shell && layer) {
     const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.01 : 0.12
     gsap.to(shell, {
@@ -1348,7 +1398,6 @@ function beginPreviewPinch(event: TouchEvent): void {
   }
   zoomLastFrame = null
   zoomSettledFrame = null
-  zoomPinchMode = 'expand'
   zoomClosing = false
   zoomFullscreen.value = false
   zoomActive.value = true
@@ -1378,76 +1427,140 @@ function movePreviewPinch(event: TouchEvent): void {
   applyZoomFrame(frame)
 }
 
-/** 全屏后重新接收双指手势，以当前全屏比例为起点连续收拢，接近详情尺寸时直接返回。 */
+/** 全屏后支持单指拖动和再次双指缩放；触摸开始先记录单指平移，第二指加入时切换为缩放。 */
 function beginFullscreenPinch(event: TouchEvent): void {
-  if (!zoomFullscreen.value || zoomClosing || !zoomOrigin || !zoomSettledFrame || event.touches.length !== 2) return
-  event.preventDefault()
-  const first = { x: event.touches[0]!.clientX, y: event.touches[0]!.clientY }
-  const second = { x: event.touches[1]!.clientX, y: event.touches[1]!.clientY }
-  zoomStart = {
-    distance: pointDistance(first, second),
-    x: (first.x + second.x) / 2,
-    y: (first.y + second.y) / 2,
-  }
-  zoomLastFrame = null
-  zoomPinchMode = 'return'
-}
-
-/** 收拢过程持续跟手；达到详情尺寸后移除全屏层，并沿用原进入轨迹返回列表前的位置。 */
-function moveFullscreenPinch(event: TouchEvent): void {
-  if (zoomPinchMode !== 'return' || !zoomFullscreen.value || !zoomOrigin || !zoomStart || !zoomSettledFrame || event.touches.length !== 2) return
-  event.preventDefault()
-  const first = { x: event.touches[0]!.clientX, y: event.touches[0]!.clientY }
-  const second = { x: event.touches[1]!.clientX, y: event.touches[1]!.clientY }
-  const current = {
-    distance: pointDistance(first, second),
-    x: (first.x + second.x) / 2,
-    y: (first.y + second.y) / 2,
-  }
-  const frame = pinchReturnFrame(
-    zoomOrigin,
-    { width: window.innerWidth, height: window.innerHeight },
-    zoomSettledFrame.scale,
-    zoomStart,
-    current,
-  )
-  zoomLastFrame = frame
-  applyZoomFrame(frame)
-  if (!shouldReturnFromPinch(frame)) return
-  zoomStart = null
-  zoomLastFrame = null
-  zoomPinchMode = null
-  suppressPreviewClick = true
-  window.setTimeout(() => { suppressPreviewClick = false }, 400)
-  closeInspirationViewer()
-}
-
-/** 未缩到返回阈值时抬手，平滑回到全屏基准比例，避免停在中间尺寸。 */
-function endFullscreenPinch(): void {
-  if (zoomPinchMode !== 'return') return
-  const frame = zoomLastFrame
-  zoomStart = null
-  zoomLastFrame = null
-  zoomPinchMode = null
-  if (frame && shouldReturnFromPinch(frame)) {
-    closeInspirationViewer()
+  if (!zoomFullscreen.value || zoomClosing || !zoomOrigin || !zoomSettledFrame) return
+  const frame = currentFullscreenFrame()
+  if (!frame || event.touches.length < 1) return
+  if (event.touches.length === 1) {
+    const touch = event.touches[0]!
+    fullscreenGesture = {
+      mode: 'pan', startX: touch.clientX, startY: touch.clientY, startFrame: frame, moved: false, startedAt: Date.now(),
+    }
     return
   }
-  const settled = zoomSettledFrame
-  const shell = zoomShell.value
-  const layer = zoomLayer.value
-  if (!settled || !shell || !layer) return
-  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.01 : 0.12
-  gsap.to(shell, {
-    x: settled.x,
-    y: settled.y,
-    scale: settled.scale,
-    duration,
-    ease: 'power2.out',
-    overwrite: true,
-    onUpdate: () => updateZoomAnchorScale(Number(gsap.getProperty(shell, 'scale'))),
-  })
-  gsap.to(layer, { backgroundColor: 'rgb(0 0 0 / 98%)', duration, ease: 'power2.out', overwrite: true })
+  if (event.touches.length !== 2) return
+  event.preventDefault()
+  const first = { x: event.touches[0]!.clientX, y: event.touches[0]!.clientY }
+  const second = { x: event.touches[1]!.clientX, y: event.touches[1]!.clientY }
+  fullscreenGesture = {
+    mode: 'pinch',
+    start: { distance: pointDistance(first, second), x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
+    startFrame: frame,
+    lastFrame: frame,
+    startedAt: Date.now(),
+  }
+  suppressFullscreenClick()
+}
+
+/** 单指拖动按位移平移；双指缩放围绕手势中心并连续更新，缩到接近原图时立即退出。 */
+function moveFullscreenPinch(event: TouchEvent): void {
+  if (!zoomFullscreen.value || zoomClosing || !zoomOrigin || !fullscreenGesture) return
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  if (event.touches.length === 2 && fullscreenGesture.mode === 'pinch') {
+    event.preventDefault()
+    const first = { x: event.touches[0]!.clientX, y: event.touches[0]!.clientY }
+    const second = { x: event.touches[1]!.clientX, y: event.touches[1]!.clientY }
+    const current = {
+      distance: pointDistance(first, second),
+      x: (first.x + second.x) / 2,
+      y: (first.y + second.y) / 2,
+    }
+    const frame = fullscreenPinchFrame(zoomOrigin, viewport, fullscreenGesture.startFrame, fullscreenGesture.start, current)
+    fullscreenGesture.lastFrame = frame
+    applyFullscreenFrame(frame)
+    suppressFullscreenClick()
+    if (frame.scale <= PINCH_RETURN_SCALE) {
+      fullscreenGesture = null
+      closeInspirationViewer()
+    }
+    return
+  }
+  if (event.touches.length === 1 && fullscreenGesture.mode === 'pan') {
+    event.preventDefault()
+    const touch = event.touches[0]!
+    const dx = touch.clientX - fullscreenGesture.startX
+    const dy = touch.clientY - fullscreenGesture.startY
+    if (Math.hypot(dx, dy) > 3) fullscreenGesture.moved = true
+    applyFullscreenFrame(panFullscreenFrame(zoomOrigin, viewport, fullscreenGesture.startFrame, dx, dy))
+    if (fullscreenGesture.moved) suppressFullscreenClick()
+  }
+}
+
+/** 抬手保留当前缩放和位置；轻点图片关闭，双指缩到原图附近也关闭。 */
+function endFullscreenPinch(): void {
+  const gesture = fullscreenGesture
+  if (!gesture) return
+  if (gesture.mode === 'pinch') {
+    if (gesture.lastFrame.scale <= PINCH_RETURN_SCALE) {
+      fullscreenGesture = null
+      closeInspirationViewer()
+      return
+    }
+    // 双指先后抬起时不再把剩余单指当轻点，否则第二根手指抬起会误触发退出。
+    fullscreenGesture = null
+    suppressFullscreenClick()
+    return
+  }
+  fullscreenGesture = null
+  if (gesture.moved) { suppressFullscreenClick(); return }
+  // 轻点图片或背景都退出全屏；这里不依赖浏览器是否合成 click。
+  if (Date.now() - gesture.startedAt < 350) closeInspirationViewer()
+}
+
+/** 系统取消触摸或鼠标移出时只清理手势，不把取消误判为点击退出。 */
+function cancelFullscreenPinch(): void {
+  fullscreenGesture = null
+  mouseGesture = null
+  window.removeEventListener('mousemove', moveFullscreenMouse)
+  window.removeEventListener('mouseup', endFullscreenMouse)
+}
+
+/** 鼠标拖动平移全屏图片，滚轮围绕指针缩放；点击图片仍由 onZoomImageClick 关闭。 */
+function beginFullscreenMouse(event: MouseEvent): void {
+  if (!zoomFullscreen.value || zoomClosing || event.button !== 0) return
+  if ((event.target as Element)?.closest('button')) return
+  const frame = currentFullscreenFrame()
+  if (!frame) return
+  mouseGesture = { startX: event.clientX, startY: event.clientY, startFrame: frame, moved: false }
+  window.addEventListener('mousemove', moveFullscreenMouse)
+  window.addEventListener('mouseup', endFullscreenMouse, { once: true })
+}
+
+function moveFullscreenMouse(event: MouseEvent): void {
+  if (!mouseGesture || !zoomOrigin) return
+  const dx = event.clientX - mouseGesture.startX
+  const dy = event.clientY - mouseGesture.startY
+  if (Math.hypot(dx, dy) > 3) mouseGesture.moved = true
+  applyFullscreenFrame(panFullscreenFrame(zoomOrigin, { width: window.innerWidth, height: window.innerHeight }, mouseGesture.startFrame, dx, dy))
+  if (mouseGesture.moved) suppressFullscreenClick()
+}
+
+function endFullscreenMouse(): void {
+  window.removeEventListener('mousemove', moveFullscreenMouse)
+  const moved = mouseGesture?.moved ?? false
+  mouseGesture = null
+  if (moved) suppressFullscreenClick()
+}
+
+/** 桌面滚轮缩放围绕指针位置；滚到接近原图时退出全屏。 */
+function onFullscreenWheel(event: WheelEvent): void {
+  if (!zoomFullscreen.value || zoomClosing || !zoomOrigin) return
+  const frame = currentFullscreenFrame()
+  if (!frame) return
+  event.preventDefault()
+  const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12
+  const next = zoomFullscreenAt(
+    zoomOrigin,
+    { width: window.innerWidth, height: window.innerHeight },
+    frame,
+    event.clientX,
+    event.clientY,
+    frame.scale * factor,
+  )
+  applyFullscreenFrame(next)
+  suppressFullscreenClick()
+  if (next.scale <= PINCH_RETURN_SCALE) closeInspirationViewer()
 }
 
 /** 属性面板的键盘/鼠标入口复用同一快照和 GSAP 轨迹，桌面端也能完整查看大图。 */
@@ -1470,7 +1583,7 @@ function openFullscreenFromToolbar(): void {
   )
   zoomOrigin = origin
   zoomSettledFrame = { ...target, progress: 1 }
-  zoomPinchMode = null
+  zoomViewFrame = { scale: target.scale, x: target.x, y: target.y }
   zoomActive.value = true
   zoomFullscreen.value = true
   zoomClosing = false
@@ -2631,14 +2744,16 @@ onBeforeUnmount(() => {
         :aria-hidden="!zoomActive"
         :aria-modal="zoomFullscreen ? 'true' : 'false'"
         role="dialog"
-        @click.self="closeInspirationViewer"
+        @click.self="onZoomLayerClick"
         @keydown.esc.prevent="closeInspirationViewer"
+        @mousedown="beginFullscreenMouse"
+        @wheel.prevent="onFullscreenWheel"
         @touchstart="beginFullscreenPinch"
         @touchmove="moveFullscreenPinch"
         @touchend="endFullscreenPinch"
-        @touchcancel="endFullscreenPinch"
+        @touchcancel="cancelFullscreenPinch"
       >
-        <div ref="zoomShell" class="inspiration-zoom-image">
+        <div ref="zoomShell" class="inspiration-zoom-image" @click="onZoomImageClick">
           <canvas ref="zoomCanvas" role="img" :aria-label="t('editor.fullscreenImage')"></canvas>
           <div class="inspiration-zoom-anchors" aria-hidden="true">
             <span
@@ -2838,6 +2953,8 @@ onBeforeUnmount(() => {
 .inspiration-zoom-layer.is-active { opacity: 1; visibility: visible; }
 .inspiration-zoom-layer.is-fullscreen { pointer-events: auto; }
 .inspiration-zoom-image { position: absolute; transform-origin: center; will-change: transform; }
+.inspiration-zoom-layer.is-fullscreen .inspiration-zoom-image { cursor: grab; user-select: none; }
+.inspiration-zoom-layer.is-fullscreen .inspiration-zoom-image:active { cursor: grabbing; }
 .inspiration-zoom-image canvas { display: block; width: 100%; height: 100%; }
 .inspiration-zoom-anchors { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
 .inspiration-zoom-anchor {
