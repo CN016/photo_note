@@ -555,11 +555,11 @@ function exportItem(record: LedgerRecord) {
   }
 }
 
-/** 导出报告使用固定的浅玻璃绿与奶雾暖白主题；收支仍保留业务状态色。 */
+/** 导出月报与站内界面共用天空蓝 / Apple 语义色；收支仍保留业务状态色。 */
 const reportColors = {
-  page: '#eef0e7', surface: '#fff9f0', wash: '#dceadf', line: '#d3dbd1',
-  ink: '#2f3b34', inkSoft: '#4a574f', muted: '#526159',
-  accent: '#456f5b', secondary: '#9fc2b0', income: '#47735f', expense: '#995950',
+  page: '#f2f2f7', surface: '#ffffff', wash: '#c1dcf1', line: '#c9c9ce',
+  ink: '#1c1c1e', inkSoft: '#3a3a3c', muted: '#6e6e73',
+  accent: '#3f79a7', secondary: '#9dc5e7', income: '#26734d', expense: '#c92a1f',
 } as const
 
 /** 使用 Canvas 生成独立月报图片，便于保存和分享。 */

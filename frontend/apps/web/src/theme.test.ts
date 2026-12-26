@@ -1,23 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { LIGHT_PALETTES, normalizeLightPalette } from './theme'
 
-const lightTextTokens = {
-  ink: '#242a27',
-  inkSoft: '#46514c',
-  muted: '#66706b',
+const skyTokens = {
+  page: '#f2f2f7',
+  accent: '#36709c',
+  accentHover: '#2f648f',
+  ink: '#1c1c1e',
+  inkSoft: '#3a3a3c',
+  muted: '#6e6e73',
   onAccent: '#ffffff',
-  success: '#416a56',
-  warning: '#775f36',
-  danger: '#8d514a',
+  success: '#26734d',
+  warning: '#9a6100',
+  danger: '#c92a1f',
 }
-const lightPaletteTokens = {
-  green: { page: '#eff2ef', accent: '#4b6759', accentHover: '#3e584c' },
-  aqua: { page: '#edf4f2', accent: '#426b64', accentHover: '#365a54' },
-  blue: { page: '#eef3f8', accent: '#4d6678', accentHover: '#405665' },
-  gold: { page: '#f5f1e9', accent: '#705f40', accentHover: '#5e4f34' },
-} as const
 
-/** 计算 WCAG 相对亮度与对比度，防止色盘只调整背景却遗漏小字号文字可读性。 */
+/** 计算 WCAG 相对亮度与对比度，防止视觉统一后遗漏天空蓝文字的可读性。 */
 function contrastRatio(foreground: string, background: string): number {
   const luminance = (hex: string) => {
     const channels = [1, 3, 5].map(index => Number.parseInt(hex.slice(index, index + 2), 16) / 255)
@@ -29,25 +26,18 @@ function contrastRatio(foreground: string, background: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
-describe('浅色色盘', () => {
-  it('只接受已注册的色盘值', () => {
-    expect(LIGHT_PALETTES).toEqual(['green', 'aqua', 'gold', 'blue'])
-    for (const palette of LIGHT_PALETTES) expect(normalizeLightPalette(palette)).toBe(palette)
+describe('全站天空蓝浅色主题', () => {
+  it('旧绿/青/金/蓝色盘统一收束为 sky', () => {
+    expect(LIGHT_PALETTES).toEqual(['sky'])
+    expect(normalizeLightPalette('sky')).toBe('sky')
+    for (const stale of [null, 'orange', 'green', 'aqua', 'blue', 'gold']) expect(normalizeLightPalette(stale)).toBe('sky')
   })
 
-  it('无效或旧值回退到默认玻璃绿', () => {
-    expect(normalizeLightPalette(null)).toBe('green')
-    expect(normalizeLightPalette('orange')).toBe('green')
-    expect(normalizeLightPalette('unexpected')).toBe('green')
-  })
-
-  it('所有浅色色盘的正文、弱文字和状态文字都满足普通文本对比度', () => {
-    for (const palette of LIGHT_PALETTES) {
-      const tokens = lightPaletteTokens[palette]
-      for (const foreground of [lightTextTokens.ink, lightTextTokens.inkSoft, lightTextTokens.muted, tokens.accent, tokens.accentHover, lightTextTokens.success, lightTextTokens.warning, lightTextTokens.danger]) {
-        expect(contrastRatio(foreground, tokens.page), `${palette} ${foreground}`).toBeGreaterThanOrEqual(4.5)
-      }
-      expect(contrastRatio(lightTextTokens.onAccent, tokens.accent), `${palette} primary button`).toBeGreaterThanOrEqual(4.5)
+  it('正文、次级文字、天空蓝强调与状态文字满足普通文本对比度', () => {
+    for (const foreground of [skyTokens.ink, skyTokens.inkSoft, skyTokens.muted, skyTokens.accent, skyTokens.accentHover, skyTokens.success, skyTokens.warning, skyTokens.danger]) {
+      expect(contrastRatio(foreground, skyTokens.page), foreground).toBeGreaterThanOrEqual(4.5)
     }
+    expect(contrastRatio(skyTokens.onAccent, skyTokens.accent), 'primary button').toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(skyTokens.onAccent, '#3f79a7'), 'homepage primary button').toBeGreaterThanOrEqual(4.5)
   })
 })

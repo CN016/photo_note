@@ -7,7 +7,6 @@ import { Calendar, ChatDotRound, Clock, Files, House, List, Picture, PictureFill
 import { useAuthStore } from '../stores/auth'
 import { useAppShellStore } from '../stores/appShell'
 import LanguageSwitcher from './LanguageSwitcher.vue'
-import PaletteSwitcher from './PaletteSwitcher.vue'
 import ThemeSwitcher from './ThemeSwitcher.vue'
 import InspirationGoalReminder from './InspirationGoalReminder.vue'
 import { navigationDrawer, setNavigationDrawer, drawerRelease, drawerListRoutes } from '../navigationDrawer'
@@ -223,7 +222,6 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
 
     <footer class="drawer-preferences">
       <div class="drawer-preferences-row"><LanguageSwitcher :teleported="false" /><ThemeSwitcher /></div>
-      <PaletteSwitcher />
     </footer>
   </aside>
   <!-- 底栏独立于抽屉，避免继承抽屉的隐藏、位移和滚动状态。 -->
@@ -271,7 +269,7 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
   .mobile-list-menu-trigger:focus-visible::before { outline: 2px solid var(--focus); outline-offset: 2px; }
   .mobile-list-menu-unread-dot { position: absolute; z-index: 1; top: 7px; right: 7px; width: 7px; height: 7px; border: 2px solid var(--surface); border-radius: 50%; background: var(--danger); }
   .mobile-navigation-bar { display: block; position: fixed; z-index: 40; inset: auto 0 0; padding: 0 8px env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--surface); }
-  /* 工作台沿用同一套五入口底栏，以 Apple SwiftUI 风格的玻璃胶囊、系统字体和天空蓝强调色呈现，其他页面保持原样。 */
+  /* 工作台以 Apple SwiftUI 风格的玻璃胶囊、系统字体和天空蓝强调色呈现，底栏尺寸与其他页面共用全站主题。 */
   .mobile-navigation-bar.workbench-mobile-nav { top: auto; right: auto; bottom: calc(18px + env(safe-area-inset-bottom)); left: 50%; width: min(calc(100% - 32px), 430px); padding: 6px; border: 1px solid var(--wb-nav-edge) !important; border-radius: 28px; background: linear-gradient(135deg, var(--wb-nav-bg-a), var(--wb-nav-bg-b)) !important; box-shadow: var(--wb-nav-shadow) !important; transform: translateX(-50%); -webkit-backdrop-filter: blur(28px) saturate(165%); backdrop-filter: blur(28px) saturate(165%); }
   .workbench-mobile-nav .mobile-nav { height: 56px; gap: 2px; }
   .workbench-mobile-nav .mobile-nav-item { min-height: 54px; border-radius: 20px; color: var(--wb-nav-muted) !important; font-family: var(--wb-font); font-size: 10.5px; font-weight: 500; letter-spacing: -.01em; gap: 4px; background: transparent; }
