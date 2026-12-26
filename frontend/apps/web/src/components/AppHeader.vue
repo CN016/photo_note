@@ -167,15 +167,9 @@ function ariaCurrent(path: string): 'page' | 'location' | undefined {
   return 'page'
 }
 
-/** 底栏工作台入口承接计划、消息等次级模块，抽屉仍分别标记其独立入口。 */
-function mobileActive(path: string): boolean {
-  if (path === '/workbench') return ['/workbench', '/ledger', '/schedule', '/plans', '/messages', '/spaces'].includes(route.path)
-  return active(path)
-}
-
-/** 次级页面使用栏目级无障碍状态，避免误报为底栏入口页面本身。 */
+/** 底栏固定为灵感库、策划、日程、我的四个一级入口；子页面使用栏目级无障碍状态。 */
 function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
-  if (!mobileActive(path)) return undefined
+  if (!active(path)) return undefined
   return route.path === path ? 'page' : 'location'
 }
 </script>
@@ -227,11 +221,10 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
   <!-- 底栏独立于抽屉，避免继承抽屉的隐藏、位移和滚动状态。 -->
   <div v-if="!route.meta.standalone && !['edit-inspiration', 'organization-edit-inspiration', 'platform-edit-inspiration'].includes(String(route.name))" class="mobile-navigation-bar" :class="{ 'workbench-mobile-nav': route.name === 'workbench' }">
     <nav class="mobile-nav" :inert="isDrawer" :aria-label="t('common.mobileNavigation')">
-      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/workbench') }" :aria-current="ariaMobileCurrent('/workbench')" to="/workbench" :aria-label="t('common.workbench')"><el-icon aria-hidden="true"><House /></el-icon><small>{{ t('common.mobileWorkbench') }}</small></RouterLink>
-      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/inspirations') }" :aria-current="ariaMobileCurrent('/inspirations')" to="/inspirations"><el-icon aria-hidden="true"><Picture /></el-icon><small>{{ t('common.mobileInspirations') }}</small></RouterLink>
-      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/portfolios') }" :aria-current="ariaMobileCurrent('/portfolios')" to="/portfolios"><el-icon aria-hidden="true"><PictureFilled /></el-icon><small>{{ t('common.portfolios') }}</small></RouterLink>
-      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/projects') }" :aria-current="ariaMobileCurrent('/projects')" to="/projects"><el-icon aria-hidden="true"><Files /></el-icon><small>{{ t('common.mobileProjects') }}</small></RouterLink>
-      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/profile') }" :aria-current="ariaMobileCurrent('/profile')" to="/profile"><el-icon aria-hidden="true"><User /></el-icon><small>{{ t('common.mobileProfile') }}</small></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: active('/inspirations') }" :aria-current="ariaMobileCurrent('/inspirations')" to="/inspirations"><el-icon aria-hidden="true"><Picture /></el-icon><small>{{ t('common.mobileInspirations') }}</small></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: active('/projects') }" :aria-current="ariaMobileCurrent('/projects')" to="/projects"><el-icon aria-hidden="true"><Files /></el-icon><small>{{ t('common.mobileProjects') }}</small></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: active('/schedule') }" :aria-current="ariaMobileCurrent('/schedule')" to="/schedule"><el-icon aria-hidden="true"><Calendar /></el-icon><small>{{ t('common.mobileSchedule') }}</small></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: active('/profile') }" :aria-current="ariaMobileCurrent('/profile')" to="/profile"><el-icon aria-hidden="true"><User /></el-icon><small>{{ t('common.mobileProfile') }}</small></RouterLink>
     </nav>
   </div>
 </template>
