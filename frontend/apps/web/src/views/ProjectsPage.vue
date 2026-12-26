@@ -2,7 +2,7 @@
 import ContentZoom from '../components/ContentZoom.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, ArrowRight, Calendar, Delete, Files, More, Search, UploadFilled } from '@element-plus/icons-vue'
 import CreateFab from '../components/CreateFab.vue'
@@ -15,6 +15,7 @@ import { PROJECT_STATUS_ORDER, projectNextActionKey, scheduleTitlePreview, shoot
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const router = useRouter()
+const route = useRoute()
 const records = ref<ProjectSummary[]>([])
 const query = ref('')
 const activeStatus = ref<ProjectStatus | ''>('')
@@ -161,7 +162,11 @@ watch(query, () => {
 })
 watch(page, () => { void loadProjects() })
 watch(activeStatus, () => { if (page.value !== 1) page.value = 1; else void loadProjects() })
-onMounted(() => { void loadProjects(); void projectUploadLimit().then(value => { maxUploadBytes.value = value }) })
+onMounted(() => {
+  void loadProjects(); void projectUploadLimit().then(value => { maxUploadBytes.value = value })
+  // 工作台“新建策划”直达：仅首次进入时消费查询参数，随后去掉参数避免刷新或后退时反复弹窗。
+  if (route.query.create === '1') { openCreate(); void router.replace({ path: '/projects' }) }
+})
 onBeforeUnmount(() => {
   loadGeneration++
   if (searchTimer) window.clearTimeout(searchTimer)

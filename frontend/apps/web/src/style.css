@@ -1442,3 +1442,78 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
   from { opacity: 0; transform: translateY(24px) scale(.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+/* 极简工作台专用浅蓝色令牌；只服务工作台页面与其移动端底栏，不改变其他页面的色盘。 */
+:root {
+  --wb-page: #f7fbff;
+  --wb-page-bg:
+    radial-gradient(74% 46% at 98% 43%, rgb(132 198 255 / 16%) 0%, rgb(132 198 255 / 0%) 65%),
+    radial-gradient(72% 44% at 0% 100%, rgb(136 200 255 / 13%) 0%, rgb(136 200 255 / 0%) 65%),
+    linear-gradient(180deg, #fafcff 0%, #ffffff 40%, #f5faff 100%);
+  --wb-ink: #102a43;
+  --wb-ink-soft: #334c66;
+  --wb-muted: #7d8fa3;
+  --wb-faint: #9aa9b9;
+  --wb-line: rgb(16 42 67 / 7%);
+  --wb-line-strong: rgb(16 42 67 / 14%);
+  --wb-accent: #2e8fff;
+  --wb-accent-strong: #1f78e0;
+  --wb-red: #f0525b;
+  --wb-faint-line: rgb(16 42 67 / 10%);
+  --wb-surface: rgb(255 255 255 / 86%);
+  --wb-surface-strong: #fff;
+  --wb-plan-edge: rgb(255 255 255 / 88%);
+  --wb-plan-bg: linear-gradient(145deg, rgb(255 255 255 / 88%) 0%, rgb(248 252 255 / 66%) 55%, rgb(224 244 255 / 70%) 100%);
+  --wb-plan-sheen: linear-gradient(126deg, rgb(255 255 255 / 58%) 0%, transparent 28%, transparent 75%, rgb(255 255 255 / 16%) 100%);
+  --wb-sheet-bg: linear-gradient(145deg, #ffffff 0%, #f4faff 100%);
+  --wb-sheet-edge: rgb(255 255 255 / 94%);
+  --wb-sheet-rule: rgb(106 128 156 / 22%);
+  --wb-hero-shadow: 0 28px 50px rgb(35 117 203 / 24%), 0 4px 12px rgb(35 117 203 / 8%), inset 0 1px 0 rgb(255 255 255 / 34%), inset 0 -1px 0 rgb(13 58 139 / 34%);
+  --wb-hero-shadow-hover: 0 36px 62px rgb(35 117 203 / 32%), 0 6px 16px rgb(35 117 203 / 12%), inset 0 1px 0 rgb(255 255 255 / 40%), inset 0 -1px 0 rgb(13 58 139 / 34%);
+  --wb-plan-shadow: 0 18px 42px rgb(46 119 188 / 10%), 0 2px 6px rgb(46 119 188 / 4%), inset 0 1px 0 rgb(255 255 255 / 98%), inset 0 -1px 0 rgb(255 255 255 / 44%);
+  --wb-plan-shadow-hover: 0 30px 56px rgb(46 119 188 / 17%), 0 6px 14px rgb(46 119 188 / 7%), inset 0 1px 0 #fff, inset 0 -1px 0 rgb(255 255 255 / 58%);
+  --wb-nav-bg-a: rgb(255 255 255 / 78%);
+  --wb-nav-bg-b: rgb(255 255 255 / 56%);
+  --wb-nav-edge: rgb(255 255 255 / 92%);
+  --wb-nav-shadow: 0 18px 38px rgb(46 119 188 / 13%), 0 3px 10px rgb(46 119 188 / 5%), inset 0 1px 0 rgb(255 255 255 / 98%), inset 0 -1px 0 rgb(255 255 255 / 46%);
+  --wb-nav-muted: #8b9caf;
+  --wb-skeleton: rgb(16 42 67 / 8%);
+  --wb-skeleton-bright: rgb(16 42 67 / 14%);
+}
+
+:root[data-theme='dark'] {
+  --wb-page: #07111e;
+  --wb-page-bg:
+    radial-gradient(74% 46% at 98% 30%, rgb(31 122 214 / 28%) 0%, rgb(31 122 214 / 0%) 68%),
+    radial-gradient(72% 44% at 0% 94%, rgb(15 117 151 / 18%) 0%, rgb(15 117 151 / 0%) 68%),
+    linear-gradient(180deg, #07111e 0%, #091322 52%, #0b1020 100%);
+  --wb-ink: #f4f8ff;
+  --wb-ink-soft: #d1ddeb;
+  --wb-muted: #a8b7c9;
+  --wb-faint: #8d9eb2;
+  --wb-line: rgb(216 235 255 / 12%);
+  --wb-line-strong: rgb(216 235 255 / 22%);
+  --wb-accent: #5aafff;
+  --wb-accent-strong: #3d9bf3;
+  --wb-red: #ff8793;
+  --wb-faint-line: rgb(216 235 255 / 16%);
+  --wb-surface: rgb(20 32 51 / 86%);
+  --wb-surface-strong: #142033;
+  --wb-plan-edge: rgb(255 255 255 / 14%);
+  --wb-plan-bg: linear-gradient(145deg, rgb(20 32 51 / 92%) 0%, rgb(17 28 46 / 84%) 55%, rgb(13 25 42 / 88%) 100%);
+  --wb-plan-sheen: linear-gradient(126deg, rgb(255 255 255 / 10%) 0%, transparent 28%, transparent 75%, rgb(255 255 255 / 4%) 100%);
+  --wb-sheet-bg: linear-gradient(145deg, #f6faff 0%, #e3effb 100%);
+  --wb-sheet-edge: rgb(255 255 255 / 80%);
+  --wb-sheet-rule: rgb(60 92 132 / 26%);
+  --wb-hero-shadow: 0 28px 56px rgb(0 0 0 / 42%), 0 4px 14px rgb(0 0 0 / 24%), inset 0 1px 0 rgb(255 255 255 / 26%), inset 0 -1px 0 rgb(3 21 53 / 48%);
+  --wb-hero-shadow-hover: 0 36px 68px rgb(0 0 0 / 48%), 0 6px 18px rgb(0 0 0 / 28%), inset 0 1px 0 rgb(255 255 255 / 34%), inset 0 -1px 0 rgb(3 21 53 / 48%);
+  --wb-plan-shadow: 0 18px 44px rgb(0 0 0 / 30%), 0 2px 8px rgb(0 0 0 / 18%), inset 0 1px 0 rgb(255 255 255 / 10%), inset 0 -1px 0 rgb(0 0 0 / 22%);
+  --wb-plan-shadow-hover: 0 30px 58px rgb(0 0 0 / 38%), 0 6px 16px rgb(0 0 0 / 22%), inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 -1px 0 rgb(0 0 0 / 24%);
+  --wb-nav-bg-a: rgb(20 32 51 / 88%);
+  --wb-nav-bg-b: rgb(13 23 39 / 78%);
+  --wb-nav-edge: rgb(255 255 255 / 14%);
+  --wb-nav-shadow: 0 18px 38px rgb(0 0 0 / 42%), 0 3px 10px rgb(0 0 0 / 24%), inset 0 1px 0 rgb(255 255 255 / 14%), inset 0 -1px 0 rgb(0 0 0 / 30%);
+  --wb-nav-muted: #8c9fb5;
+  --wb-skeleton: rgb(216 235 255 / 10%);
+  --wb-skeleton-bright: rgb(216 235 255 / 18%);
+}

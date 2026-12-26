@@ -1,38 +1,38 @@
 {
-  "eyebrow": "Your space",
-  "title": "Workbench",
-  "subtitle": "Your inspiration library, shoot plans, ledger, schedule, and plans start here.",
-  "allMenus": "All menus",
-  "descriptions": {
-    "inspirations": "Browse, organize, and edit images in your inspiration library",
-    "projects": "Write shoot plans with images from your inspiration library and attachments",
-    "ledger": "Track and review your income and expenses",
-    "schedule": "Manage availability and bookings",
-    "plans": "Organize plans and set reminders",
-    "messages": "Review messages and delivery status",
-    "profile": "Manage your profile and notification channels",
-    "console": "Manage users, settings, and feedback",
-    "delivery": "Proofing, client selection and final delivery"
-  },
-  "statistics": "Module statistics",
-  "views": "View options",
-  "cards": "Cards",
-  "table": "Table",
-  "bars": "Bar chart",
-  "month": "Month",
-  "refresh": "Refresh statistics",
-  "module": "Module",
-  "scope": "Scope",
-  "count": "Count",
+  "greetingMorning": "Good morning",
+  "greetingAfternoon": "Good afternoon",
+  "greetingEvening": "Good evening",
+  "searchInspirations": "Search the inspiration library",
+  "more": "More",
+  "allModules": "All modules",
+  "moreModules": "More modules",
+  "newPlan": "New plan",
+  "messagesShort": "Messages",
+  "schedulePlans": "Schedule & plans",
+  "scheduleShort": "Schedule",
+  "planShort": "Plans",
   "unavailable": "Unavailable",
-  "finance": "Monthly finances",
-  "income": "Monthly income",
-  "expense": "Monthly expenses",
-  "balance": "Monthly balance",
-  "periods": {
-    "all": "All records",
-    "month": "Selected month",
-    "active": "Active",
-    "unread": "Unread messages"
+  "partialUnavailable": "Some data is unavailable",
+  "units": {
+    "inspiration": {
+      "one": "inspiration",
+      "other": "inspirations"
+    },
+    "plan": {
+      "one": "shoot plan",
+      "other": "shoot plans"
+    },
+    "delivery": {
+      "one": "item",
+      "other": "items"
+    },
+    "portfolio": {
+      "one": "portfolio",
+      "other": "portfolios"
+    },
+    "unread": {
+      "one": "unread",
+      "other": "unread"
+    }
   }
 }

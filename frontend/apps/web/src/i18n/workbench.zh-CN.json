@@ -1,38 +1,38 @@
 {
-  "eyebrow": "你的空间",
-  "title": "工作台",
-  "subtitle": "灵感库、拍摄策划、账本、档期与计划，都可以从这里开始。",
-  "allMenus": "全部菜单",
-  "descriptions": {
-    "inspirations": "浏览、整理和编辑灵感库图片",
-    "projects": "撰写拍摄策划并收集附件和灵感库图片",
-    "ledger": "记录并查看日常收支",
-    "schedule": "管理档期与预约",
-    "plans": "安排计划并设置提醒",
-    "messages": "查看站内消息和通知状态",
-    "profile": "管理个人资料与通知渠道",
-    "console": "管理用户、配置和反馈",
-    "delivery": "底片筛选、客户选片与精修交付"
-  },
-  "statistics": "模块统计",
-  "views": "查看方式",
-  "cards": "卡片",
-  "table": "表格",
-  "bars": "条形图",
-  "month": "统计月份",
-  "refresh": "刷新统计",
-  "module": "模块",
-  "scope": "统计范围",
-  "count": "数量",
+  "greetingMorning": "早上好",
+  "greetingAfternoon": "下午好",
+  "greetingEvening": "晚上好",
+  "searchInspirations": "搜索灵感",
+  "more": "更多",
+  "allModules": "全部模块",
+  "moreModules": "更多模块",
+  "newPlan": "新建策划",
+  "messagesShort": "消息",
+  "schedulePlans": "日程与计划",
+  "scheduleShort": "档期",
+  "planShort": "计划",
   "unavailable": "暂不可用",
-  "finance": "当月收支",
-  "income": "当月收入",
-  "expense": "当月支出",
-  "balance": "当月结余",
-  "periods": {
-    "all": "全部记录",
-    "month": "所选月份",
-    "active": "进行中",
-    "unread": "未读消息"
+  "partialUnavailable": "部分数据暂不可用",
+  "units": {
+    "inspiration": {
+      "one": "条灵感",
+      "other": "条灵感"
+    },
+    "plan": {
+      "one": "份策划",
+      "other": "份策划"
+    },
+    "delivery": {
+      "one": "项",
+      "other": "项"
+    },
+    "portfolio": {
+      "one": "本",
+      "other": "本"
+    },
+    "unread": {
+      "one": "条未读",
+      "other": "条未读"
+    }
   }
 }

@@ -182,7 +182,7 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
 </script>
 
 <template>
-  <button v-if="drawerListRoutes.has(String(route.name)) && !route.meta.standalone" class="mobile-list-menu-trigger" type="button" :aria-label="t('common.openNavigation')" aria-controls="app-navigation-drawer" :aria-expanded="isDrawer" @click="setNavigationDrawer(true)">
+  <button v-if="drawerListRoutes.has(String(route.name)) && !route.meta.standalone && route.name !== 'workbench'" class="mobile-list-menu-trigger" type="button" :aria-label="t('common.openNavigation')" aria-controls="app-navigation-drawer" :aria-expanded="isDrawer" @click="setNavigationDrawer(true)">
     <el-icon aria-hidden="true"><Expand /></el-icon>
     <span v-if="unreadCount" class="mobile-list-menu-unread-dot" aria-hidden="true" />
   </button>
@@ -227,10 +227,10 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
     </footer>
   </aside>
   <!-- 底栏独立于抽屉，避免继承抽屉的隐藏、位移和滚动状态。 -->
-  <div v-if="!route.meta.standalone && !['edit-inspiration', 'organization-edit-inspiration', 'platform-edit-inspiration'].includes(String(route.name))" class="mobile-navigation-bar">
+  <div v-if="!route.meta.standalone && !['edit-inspiration', 'organization-edit-inspiration', 'platform-edit-inspiration'].includes(String(route.name))" class="mobile-navigation-bar" :class="{ 'workbench-mobile-nav': route.name === 'workbench' }">
     <nav class="mobile-nav" :inert="isDrawer" :aria-label="t('common.mobileNavigation')">
       <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/workbench') }" :aria-current="ariaMobileCurrent('/workbench')" to="/workbench" :aria-label="t('common.workbench')"><el-icon aria-hidden="true"><House /></el-icon><small>{{ t('common.mobileWorkbench') }}</small></RouterLink>
-      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/inspirations') }" :aria-current="ariaMobileCurrent('/inspirations')" to="/inspirations"><el-icon aria-hidden="true"><Picture /></el-icon><small>{{ t('common.inspirations') }}</small></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/inspirations') }" :aria-current="ariaMobileCurrent('/inspirations')" to="/inspirations"><el-icon aria-hidden="true"><Picture /></el-icon><small>{{ t('common.mobileInspirations') }}</small></RouterLink>
       <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/portfolios') }" :aria-current="ariaMobileCurrent('/portfolios')" to="/portfolios"><el-icon aria-hidden="true"><PictureFilled /></el-icon><small>{{ t('common.portfolios') }}</small></RouterLink>
       <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/projects') }" :aria-current="ariaMobileCurrent('/projects')" to="/projects"><el-icon aria-hidden="true"><Files /></el-icon><small>{{ t('common.mobileProjects') }}</small></RouterLink>
       <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/profile') }" :aria-current="ariaMobileCurrent('/profile')" to="/profile"><el-icon aria-hidden="true"><User /></el-icon><small>{{ t('common.mobileProfile') }}</small></RouterLink>
@@ -271,6 +271,14 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
   .mobile-list-menu-trigger:focus-visible::before { outline: 2px solid var(--focus); outline-offset: 2px; }
   .mobile-list-menu-unread-dot { position: absolute; z-index: 1; top: 7px; right: 7px; width: 7px; height: 7px; border: 2px solid var(--surface); border-radius: 50%; background: var(--danger); }
   .mobile-navigation-bar { display: block; position: fixed; z-index: 40; inset: auto 0 0; padding: 0 8px env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--surface); }
+  /* 工作台沿用同一套五入口底栏，但以悬浮玻璃胶囊和浅蓝强调色呈现，其他页面保持原样。 */
+  .mobile-navigation-bar.workbench-mobile-nav { top: auto; right: auto; bottom: calc(18px + env(safe-area-inset-bottom)); left: 50%; width: min(calc(100% - 32px), 430px); padding: 6px; border: 1px solid var(--wb-nav-edge) !important; border-radius: 28px; background: linear-gradient(135deg, var(--wb-nav-bg-a), var(--wb-nav-bg-b)) !important; box-shadow: var(--wb-nav-shadow) !important; transform: translateX(-50%); -webkit-backdrop-filter: blur(28px) saturate(165%); backdrop-filter: blur(28px) saturate(165%); }
+  .workbench-mobile-nav .mobile-nav { height: 56px; gap: 2px; }
+  .workbench-mobile-nav .mobile-nav-item { min-height: 54px; border-radius: 20px; color: var(--wb-nav-muted) !important; font-size: 9.5px; font-weight: 550; gap: 4px; background: transparent; }
+  .workbench-mobile-nav .mobile-nav-item > small { font-size: 9.5px; line-height: 1.2; }
+  .workbench-mobile-nav .mobile-nav-item:hover { color: color-mix(in srgb, var(--wb-accent) 72%, var(--wb-ink-soft)) !important; }
+  .workbench-mobile-nav .mobile-nav-item.active { border-radius: 20px; background: transparent !important; box-shadow: none !important; color: var(--wb-accent) !important; font-weight: 650; }
+  .workbench-mobile-nav .mobile-nav-item:active { transform: scale(.94); }
   .app-navigation { inset: 0 auto 0 0; width: min(320px, 86vw); height: 100dvh; border-top: 0; border-right: 1px solid var(--line); background: var(--surface); transform: translateX(-100%); visibility: hidden; transition: transform 220ms var(--ease-spring), visibility 0s linear 220ms; }
   .app-navigation.drawer-visible { visibility: visible; transition: transform 220ms var(--ease-spring); }
   .app-navigation .desktop-nav { display: grid; }
