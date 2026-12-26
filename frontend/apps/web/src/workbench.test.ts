@@ -41,4 +41,16 @@ describe('极简工作台首页', () => {
     expect(styles).toContain('--wb-font: -apple-system, BlinkMacSystemFont')
     expect(styles).toContain('--wb-button: #3f79a7')
   })
+
+  it('移动端工作台按视口宽度和高度缩放内容，并保持顶部栏与底部导航', () => {
+    const page = source('./views/WorkbenchPage.vue')
+    expect(page).toContain('ref="fitTopbar"')
+    expect(page).toContain('ref="fitStage"')
+    expect(page).toContain('ref="fitContent"')
+    expect(page).toContain('height: 100dvh')
+    expect(page).toContain('width: 430px')
+    expect(page).toContain('--wb-content-scale')
+    expect(page).toContain('window.visualViewport?.height')
+    expect(page).toContain('mobileNavigation?.offsetHeight')
+  })
 })
