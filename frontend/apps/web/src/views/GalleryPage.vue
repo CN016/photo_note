@@ -777,6 +777,7 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
       <nav class="gallery-subnav" :aria-label="t('gallery.sections')">
         <RouterLink class="gallery-subnav-link is-current" to="/inspirations" aria-current="page">{{ t('gallery.listSection') }}</RouterLink>
         <RouterLink class="gallery-subnav-link" to="/inspirations/statistics">{{ t('gallery.statisticsSection') }}</RouterLink>
+        <RouterLink class="gallery-subnav-link" to="/scripts">{{ t('common.scriptBrowser') }}</RouterLink>
       </nav>
 
       <GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" />

@@ -31,6 +31,7 @@ export const router = createRouter({
     { path: '/inspirations/statistics', name: 'inspiration-statistics', component: () => import('./views/InspirationStatisticsPage.vue') },
     { path: '/inspirations/new', name: 'new-inspiration', component: () => import('./views/InspirationUploadPage.vue') },
     { path: '/inspirations/:id', name: 'edit-inspiration', component: () => import('./views/EditorPage.vue') },
+    { path: '/scripts', name: 'scripts', component: () => import('./views/ScriptBrowserPage.vue'), meta: { standalone: true } },
     { path: '/ledger', name: 'ledger', component: () => import('./views/LedgerPage.vue') },
     { path: '/schedule', name: 'schedule', component: () => import('./views/SchedulePage.vue') },
     { path: '/plans', name: 'plans', component: () => import('./views/PlansPage.vue') },

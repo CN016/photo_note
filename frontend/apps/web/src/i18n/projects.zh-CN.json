@@ -77,6 +77,7 @@
   "moveAfter": "后移",
   "documentIncompatible": "此文档包含当前编辑器无法完整保留的内容，已暂停编辑，请升级后重试。",
   "resourceActions": "资源操作",
+  "projectActions": "项目操作",
   "openAttachmentDetails": "双击查看附件详情：{name}",
   "inspirationLoadFailed": "无法加载灵感库图片详情，请稍后重试。",
   "inspirationDimensions": "图片尺寸",

@@ -78,6 +78,8 @@ declare module 'vue' {
     ProjectCoverImage: typeof import('./src/components/ProjectCoverImage.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    ScriptAttachmentImage: typeof import('./src/components/ScriptAttachmentImage.vue')['default']
+    ScriptCard: typeof import('./src/components/ScriptCard.vue')['default']
     StartupRecovery: typeof import('./src/components/StartupRecovery.vue')['default']
     StatisticsChart: typeof import('./src/components/StatisticsChart.vue')['default']
     ThemeSwitcher: typeof import('./src/components/ThemeSwitcher.vue')['default']

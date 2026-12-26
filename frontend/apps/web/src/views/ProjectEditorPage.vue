@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, shallowReactive,
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import type { Editor } from '@tiptap/core'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, MagicStick } from '@element-plus/icons-vue'
+import { ArrowLeft, Document, MagicStick } from '@element-plus/icons-vue'
 import ProjectDocumentEditor from '../projects/views/ProjectDocumentEditor.vue'
 import ProjectShootingFields from '../projects/views/ProjectShootingFields.vue'
 import ProjectWorkflowPanel from '../projects/views/ProjectWorkflowPanel.vue'
@@ -151,6 +151,11 @@ function goBack() {
 }
 /** 临时阅读不保存模式；用户主动切换后才持久化，并继续使用修订号保护。 */
 let modeChanged = false
+/** 脚本浏览为只读独立页；离开编辑页前仍由路由守卫排空自动保存。 */
+function openScripts() {
+  void router.push({ name: 'scripts', query: { project: projectID.value } })
+}
+
 function switchMode() {
   modeChanged = true
   readOnly.value = !readOnly.value
@@ -340,8 +345,9 @@ onBeforeRouteLeave(async () => {
           <ProjectCoverImage :storekey="coverImageKey" :emoji="coverEmoji" :label="title" />
           <div class="project-title-copy"><el-input v-model="title" :disabled="documentIncompatible || readOnly" class="project-title-input" maxlength="120" :placeholder="t('projects.editorTitlePlaceholder')" /><small v-if="projectHeaderMeta">{{ projectHeaderMeta }}</small></div>
         </div>
+        <el-button class="project-script-button" :icon="Document" @click="openScripts">{{ t('common.scriptBrowser') }}</el-button>
         <el-button class="project-plan-button" :icon="MagicStick" :disabled="documentIncompatible" @click="openShootPlan">{{ t('projects.shootPlan') }}</el-button>
-        <el-button :disabled="documentIncompatible || uploadingAttachments > 0 || uploadJobs.size > 0" @click="switchMode">{{ readOnly ? t('projects.switchToEdit') : t('projects.switchToRead') }}</el-button>
+        <el-button class="project-mode-button" :disabled="documentIncompatible || uploadingAttachments > 0 || uploadJobs.size > 0" @click="switchMode">{{ readOnly ? t('projects.switchToEdit') : t('projects.switchToRead') }}</el-button>
         <span class="project-save-status" :class="`is-${savingState}`" role="status">{{ saveLabel }}</span>
         <span class="project-execution-status" :class="`status-${project.status}`">{{ t(`projects.status.${project.status}`) }}</span>
       </header>
@@ -397,8 +403,9 @@ onBeforeRouteLeave(async () => {
   .project-back { order: 0; grid-area: 1 / 1 / 2 / 4; width: 100%; justify-content: flex-start; font-size: 12px; }
   .project-title-area { order: 0; grid-area: 2 / 1 / 3 / 4; }
   .project-editor-header > .project-plan-button { grid-area: 3 / 1 / 4 / 2; }
-  .project-editor-header > .el-button:not(.project-back):not(.project-plan-button) { grid-area: 3 / 2 / 4 / 3; }
-  .project-execution-status { grid-area: 4 / 1 / 5 / 4; justify-self: start; }
+  .project-editor-header > .project-script-button { grid-area: 3 / 2 / 4 / 3; }
+  .project-editor-header > .project-mode-button { grid-area: 4 / 1 / 5 / 3; }
+  .project-execution-status { grid-area: 4 / 3 / 5 / 4; align-self: center; justify-self: end; }
   .project-title-area :deep(.project-cover-image) { width: 38px; height: 38px; flex-basis: 38px; font-size: 22px; }
   .project-title-input :deep(input) { height: 38px; font-size: 20px; }
   .project-save-status { order: 0; grid-area: 3 / 3 / 4 / 4; margin-left: auto; font-size: 12px; }

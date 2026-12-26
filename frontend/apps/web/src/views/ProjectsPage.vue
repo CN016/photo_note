@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, ArrowRight, Calendar, Delete, Files, More, Search, UploadFilled } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Calendar, Delete, Document, Files, More, Search, UploadFilled } from '@element-plus/icons-vue'
 import CreateFab from '../components/CreateFab.vue'
 import ProjectCoverImage from '../components/ProjectCoverImage.vue'
 import ProjectShootingFields from '../projects/views/ProjectShootingFields.vue'
@@ -131,6 +131,13 @@ async function loadProjects() {
   finally { if (generation === loadGeneration) loading.value = false }
 }
 
+/** 项目卡片菜单只负责进入脚本浏览或删除；脚本浏览是只读页面，不改变项目编辑状态。 */
+function handleProjectCommand(command: string | number | object, item: ProjectSummary) {
+  const action = String(command)
+  if (action === 'scripts') { void router.push({ name: 'scripts', query: { project: item.business_id } }); return }
+  if (action === 'delete') void removeProject(item)
+}
+
 /** 列表删除经确认后调用项目软删除接口；服务端保留历史灵感图和附件引用关系。 */
 async function removeProject(item: ProjectSummary) {
   try {
@@ -201,9 +208,9 @@ onBeforeUnmount(() => {
                 <small class="project-next-action">{{ t(projectNextActionKey(record.status)) }}<el-icon><ArrowRight /></el-icon></small>
               </span>
             </RouterLink>
-            <el-dropdown trigger="click" @command="removeProject(record)">
-              <el-button text :loading="deletingID === record.business_id" :aria-label="t('projects.deleteProject')"><el-icon><More /></el-icon></el-button>
-              <template #dropdown><el-dropdown-menu><el-dropdown-item command="delete"><el-icon><Delete /></el-icon>{{ t('projects.deleteProject') }}</el-dropdown-item></el-dropdown-menu></template>
+            <el-dropdown trigger="click" @command="handleProjectCommand($event, record)">
+              <el-button text :loading="deletingID === record.business_id" :aria-label="t('projects.projectActions')"><el-icon><More /></el-icon></el-button>
+              <template #dropdown><el-dropdown-menu><el-dropdown-item command="scripts"><el-icon><Document /></el-icon>{{ t('common.scriptBrowser') }}</el-dropdown-item><el-dropdown-item command="delete"><el-icon><Delete /></el-icon>{{ t('projects.deleteProject') }}</el-dropdown-item></el-dropdown-menu></template>
             </el-dropdown>
           </article>
         </div>

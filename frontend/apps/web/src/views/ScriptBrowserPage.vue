@@ -1,0 +1,251 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { ElMessage } from 'element-plus'
+import { ArrowLeft, Picture } from '@element-plus/icons-vue'
+import { api } from '../api/client'
+import type { InspirationRecord, ProjectRecord } from '../api/types'
+import ScriptCard from '../components/ScriptCard.vue'
+import { extractProjectImages } from '../scripts/projectImages'
+import { shootingTimeLabel } from '../projects/workflowPresentation'
+
+interface ScriptImageItem {
+  record?: InspirationRecord
+  fileName: string
+  storekey?: string
+}
+
+const { t, locale } = useI18n({ useScope: 'global' })
+const route = useRoute()
+const router = useRouter()
+const projectId = computed(() => {
+  const value = route.query.project
+  return typeof value === 'string' ? value.trim() : ''
+})
+const pageSize = 20
+const project = ref<ProjectRecord | null>(null)
+const items = ref<ScriptImageItem[]>([])
+const total = ref(0)
+const page = ref(1)
+const loading = ref(true)
+const loadingMore = ref(false)
+const error = ref('')
+const requestVersion = ref(0)
+
+const sourceLabel = computed(() => projectId.value ? t('scripts.sourceProject') : t('scripts.sourceInspiration'))
+const projectMeta = computed(() => {
+  if (!project.value) return ''
+  return [
+    shootingTimeLabel(project.value.shooting, locale.value),
+    project.value.shooting.location.trim(),
+    project.value.shooting.person.trim(),
+  ].filter(Boolean).join(' · ')
+})
+const hasMore = computed(() => !projectId.value && items.value.length < total.value)
+
+/** 灵感库脚本来自现有列表顺序；编号随已加载图片连续递增。 */
+async function loadInspirationPage(nextPage: number, version: number): Promise<void> {
+  const result = await api.inspirations(nextPage, pageSize, { sort: 'created_desc' })
+  if (version !== requestVersion.value) return
+  const records = result.items.map(record => ({ record, fileName: record.file_name }))
+  items.value = nextPage === 1 ? records : [...items.value, ...records]
+  total.value = result.total
+  page.value = result.page
+}
+
+/** 策划脚本按正文图片节点顺序排列；灵感图记录读取失败时仍保留该位置作为占位卡片。 */
+async function loadProjectImages(version: number): Promise<void> {
+  const record = await api.project(projectId.value)
+  if (version !== requestVersion.value) return
+  project.value = record
+  const references = extractProjectImages(record.document)
+  const inspirationIDs = [...new Set(references.flatMap(reference => reference.kind === 'inspiration' ? [reference.inspirationId] : []))]
+  const records = new Map<string, InspirationRecord>()
+  await Promise.all(inspirationIDs.map(async id => {
+    try {
+      const inspiration = await api.inspiration(id)
+      records.set(id, inspiration)
+    } catch { /* 单张图片的详情读取失败不阻断其余脚本 */ }
+  }))
+  if (version !== requestVersion.value) return
+  items.value = references.map(reference => {
+    if (reference.kind === 'attachment') {
+      return { fileName: reference.fileName || t('scripts.image'), storekey: reference.storekey }
+    }
+    const inspiration = records.get(reference.inspirationId)
+    return { record: inspiration, fileName: inspiration?.file_name || t('scripts.image') }
+  })
+  total.value = items.value.length
+  page.value = 1
+}
+
+/** 切换灵感库/项目上下文、返回重试时都使用独立请求版本，防止迟到响应写入旧页面。 */
+async function reload(): Promise<void> {
+  const version = ++requestVersion.value
+  loading.value = true
+  loadingMore.value = false
+  error.value = ''
+  project.value = null
+  items.value = []
+  total.value = 0
+  page.value = 1
+  try {
+    if (projectId.value) await loadProjectImages(version)
+    else await loadInspirationPage(1, version)
+  } catch {
+    if (version === requestVersion.value) error.value = t('scripts.loadError')
+  } finally {
+    if (version === requestVersion.value) loading.value = false
+  }
+}
+
+async function loadMore(): Promise<void> {
+  if (loading.value || loadingMore.value || !hasMore.value) return
+  const version = requestVersion.value
+  loadingMore.value = true
+  try { await loadInspirationPage(page.value + 1, version) }
+  catch { if (version === requestVersion.value) ElMessage.error(t('scripts.loadMoreError')) }
+  finally { if (version === requestVersion.value) loadingMore.value = false }
+}
+
+/** 回到进入脚本页的页面；直接打开时回退到当前来源的列表页。 */
+function goBack(): void {
+  const back = window.history.state?.back
+  if (typeof back === 'string' && back.startsWith('/') && !back.startsWith('/scripts') && !['/login', '/register', '/maintenance'].includes(back)) {
+    router.back()
+    return
+  }
+  openSource()
+}
+
+function openSource(): void {
+  void router.push(projectId.value
+    ? { name: 'project-editor', params: { id: projectId.value } }
+    : { name: 'gallery' })
+}
+
+watch(projectId, () => { void reload() }, { immediate: true })
+</script>
+
+<template>
+  <main id="main-content" class="script-browser-page">
+    <div class="script-browser-shell">
+      <header class="script-browser-topbar">
+        <button type="button" class="script-browser-back" @click="goBack">
+          <el-icon aria-hidden="true"><ArrowLeft /></el-icon>
+          <span>{{ t('scripts.back') }}</span>
+        </button>
+        <h1>{{ t('scripts.title') }}</h1>
+        <span aria-hidden="true" />
+      </header>
+
+      <section v-if="loading" class="script-browser-state" role="status">
+        <span class="loading-dot" aria-hidden="true" />
+        <p>{{ t('scripts.loading') }}</p>
+      </section>
+
+      <section v-else-if="error" class="script-browser-state" role="alert">
+        <p>{{ error }}</p>
+        <el-button @click="reload">{{ t('scripts.retry') }}</el-button>
+      </section>
+
+      <template v-else>
+        <section class="script-browser-context">
+          <div class="script-browser-context-copy">
+            <p class="script-browser-eyebrow">{{ sourceLabel }}</p>
+            <h2 v-if="project">{{ project.title }}</h2>
+            <p v-if="projectMeta" class="script-browser-meta">{{ projectMeta }}</p>
+          </div>
+          <p class="script-browser-count">{{ t('scripts.count', { count: total }) }}</p>
+        </section>
+
+        <section v-if="!items.length" class="script-browser-state script-browser-empty">
+          <el-icon aria-hidden="true"><Picture /></el-icon>
+          <p>{{ projectId ? t('scripts.emptyProject') : t('scripts.emptyInspiration') }}</p>
+          <el-button @click="openSource">{{ projectId ? t('scripts.openProject') : t('scripts.openLibrary') }}</el-button>
+        </section>
+
+        <section v-else class="script-card-list" :aria-label="t('scripts.listLabel')">
+          <ScriptCard
+            v-for="(item, index) in items"
+            :key="`${item.record?.business_id || item.storekey || 'image'}:${index}`"
+            :number="index + 1"
+            :record="item.record"
+            :file-name="item.fileName"
+            :project-id="projectId || undefined"
+            :storekey="item.storekey"
+          />
+        </section>
+
+        <div v-if="hasMore" class="script-browser-load-more">
+          <el-button :loading="loadingMore" @click="loadMore">{{ loadingMore ? t('scripts.loadingMore') : t('scripts.loadMore') }}</el-button>
+        </div>
+      </template>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.script-browser-page { min-height: 100dvh; background: var(--page-gradient); }
+.script-browser-shell { width: min(calc(100% - 24px), 880px); margin: 0 auto; padding: 0 0 calc(56px + env(safe-area-inset-bottom)); }
+.script-browser-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding-top: env(safe-area-inset-top);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: color-mix(in srgb, var(--page) 88%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+}
+.script-browser-topbar h1 { margin: 0; text-align: center; font-size: 17px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
+.script-browser-back {
+  display: inline-flex;
+  justify-self: start;
+  min-height: 44px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+}
+.script-browser-back:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
+.script-browser-context {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 4px 20px;
+}
+.script-browser-context-copy { display: grid; min-width: 0; gap: 4px; }
+.script-browser-eyebrow { margin: 0; color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+.script-browser-context h2 { margin: 0; overflow-wrap: anywhere; color: var(--ink); font-size: clamp(26px, 4vw, 36px); font-weight: 600; letter-spacing: -.04em; line-height: 1.15; }
+.script-browser-meta { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.script-browser-count { flex: 0 0 auto; margin: 0; padding: 6px 12px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.script-card-list { display: grid; gap: 16px; }
+.script-browser-state { display: grid; min-height: 280px; place-items: center; align-content: center; gap: 12px; padding: 32px 20px; color: var(--muted); text-align: center; }
+.script-browser-state p { margin: 0; line-height: 1.6; }
+.script-browser-empty .el-icon { color: var(--accent); font-size: 42px; }
+.script-browser-load-more { display: flex; justify-content: center; padding: 24px 0 0; }
+.script-browser-state :deep(.loading-dot) { width: 24px; height: 24px; border-width: 3px; }
+@media (max-width: 560px) {
+  .script-browser-shell { width: calc(100% - 20px); padding-bottom: calc(36px + env(safe-area-inset-bottom)); }
+  .script-browser-topbar { min-height: 52px; }
+  .script-browser-topbar h1 { font-size: 16px; }
+  .script-browser-back { font-size: 14px; }
+  .script-browser-context { align-items: start; gap: 10px; padding: 18px 4px 14px; }
+  .script-browser-context h2 { font-size: 28px; }
+  .script-browser-count { margin-top: 18px; padding: 5px 10px; font-size: 11px; }
+  .script-card-list { gap: 12px; }
+}
+</style>

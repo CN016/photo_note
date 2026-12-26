@@ -173,6 +173,7 @@ onBeforeUnmount(() => { requestVersion += 1 })
       <nav class="gallery-subnav" :aria-label="t('statistics.sections')">
         <RouterLink class="gallery-subnav-link" to="/inspirations">{{ t('statistics.listSection') }}</RouterLink>
         <RouterLink class="gallery-subnav-link is-current" to="/inspirations/statistics" aria-current="page">{{ t('statistics.statisticsSection') }}</RouterLink>
+        <RouterLink class="gallery-subnav-link" to="/scripts">{{ t('common.scriptBrowser') }}</RouterLink>
       </nav>
 
       <div v-if="error" class="inline-error" role="alert"><span>{{ error }}</span><el-button text :disabled="loading" @click="loadStatistics">{{ t('statistics.retry') }}</el-button></div>
