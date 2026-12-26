@@ -34,4 +34,11 @@ describe('极简工作台首页', () => {
     expect(header).toContain('workbench-mobile-nav')
     expect(header).toContain('common.mobileInspirations')
   })
+
+  it('使用参考照片天空蓝与 SwiftUI 系统字体、语义色令牌', () => {
+    const styles = source('./style.css')
+    expect(styles).toContain('--wb-sky: #9dc5e7')
+    expect(styles).toContain('--wb-font: -apple-system, BlinkMacSystemFont')
+    expect(styles).toContain('--wb-button: #3f79a7')
+  })
 })

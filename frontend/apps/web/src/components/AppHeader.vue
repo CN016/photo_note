@@ -271,18 +271,25 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
   .mobile-list-menu-trigger:focus-visible::before { outline: 2px solid var(--focus); outline-offset: 2px; }
   .mobile-list-menu-unread-dot { position: absolute; z-index: 1; top: 7px; right: 7px; width: 7px; height: 7px; border: 2px solid var(--surface); border-radius: 50%; background: var(--danger); }
   .mobile-navigation-bar { display: block; position: fixed; z-index: 40; inset: auto 0 0; padding: 0 8px env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--surface); }
-  /* 工作台沿用同一套五入口底栏，但以悬浮玻璃胶囊和浅蓝强调色呈现，其他页面保持原样。 */
+  /* 工作台沿用同一套五入口底栏，以 Apple SwiftUI 风格的玻璃胶囊、系统字体和天空蓝强调色呈现，其他页面保持原样。 */
   .mobile-navigation-bar.workbench-mobile-nav { top: auto; right: auto; bottom: calc(18px + env(safe-area-inset-bottom)); left: 50%; width: min(calc(100% - 32px), 430px); padding: 6px; border: 1px solid var(--wb-nav-edge) !important; border-radius: 28px; background: linear-gradient(135deg, var(--wb-nav-bg-a), var(--wb-nav-bg-b)) !important; box-shadow: var(--wb-nav-shadow) !important; transform: translateX(-50%); -webkit-backdrop-filter: blur(28px) saturate(165%); backdrop-filter: blur(28px) saturate(165%); }
   .workbench-mobile-nav .mobile-nav { height: 56px; gap: 2px; }
-  .workbench-mobile-nav .mobile-nav-item { min-height: 54px; border-radius: 20px; color: var(--wb-nav-muted) !important; font-size: 9.5px; font-weight: 550; gap: 4px; background: transparent; }
-  .workbench-mobile-nav .mobile-nav-item > small { font-size: 9.5px; line-height: 1.2; }
+  .workbench-mobile-nav .mobile-nav-item { min-height: 54px; border-radius: 20px; color: var(--wb-nav-muted) !important; font-family: var(--wb-font); font-size: 10.5px; font-weight: 500; letter-spacing: -.01em; gap: 4px; background: transparent; }
+  .workbench-mobile-nav .mobile-nav-item > small { font-size: 10.5px; line-height: 1.2; }
+  .workbench-mobile-nav .mobile-nav-item > .el-icon { font-size: 22px; }
   .workbench-mobile-nav .mobile-nav-item:hover { color: color-mix(in srgb, var(--wb-accent) 72%, var(--wb-ink-soft)) !important; }
-  .workbench-mobile-nav .mobile-nav-item.active { border-radius: 20px; background: transparent !important; box-shadow: none !important; color: var(--wb-accent) !important; font-weight: 650; }
+  .workbench-mobile-nav .mobile-nav-item.active { border-radius: 20px; background: transparent !important; box-shadow: none !important; color: var(--wb-accent) !important; font-weight: 600; }
   .workbench-mobile-nav .mobile-nav-item:active { transform: scale(.94); }
   .app-navigation { inset: 0 auto 0 0; width: min(320px, 86vw); height: 100dvh; border-top: 0; border-right: 1px solid var(--line); background: var(--surface); transform: translateX(-100%); visibility: hidden; transition: transform 220ms var(--ease-spring), visibility 0s linear 220ms; }
   .app-navigation.drawer-visible { visibility: visible; transition: transform 220ms var(--ease-spring); }
   .app-navigation .desktop-nav { display: grid; }
   .app-navigation .navigation-account { display: grid; }
+}
+@media (max-width: 420px) {
+  .workbench-mobile-nav .mobile-nav-item > small { max-width: 100%; font-size: 10px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .mobile-navigation-bar.workbench-mobile-nav { background: var(--wb-surface-strong) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .app-navigation.drawer-visible { transition: none; } }
 </style>
