@@ -315,6 +315,17 @@ export interface ProjectShooting {
 }
 export type ProjectStatus = 'unfinished' | 'executed' | 'completed'
 export type ProjectStatusCounts = Record<ProjectStatus, number>
+/** 项目卡片的拍摄完成三态；由脚本照片完成数和项目级手动完成勾选派生。 */
+export type ProjectShotStatus = 'unfinished' | 'in_progress' | 'completed'
+export type ProjectShotStatusCounts = Record<ProjectShotStatus, number>
+/** 单张照片或项目级完成标记更新后返回的轻量状态，revision 用于防止迟到保存覆盖新状态。 */
+export interface ProjectShotState {
+  revision: number
+  shot_override: boolean
+  shot_status: ProjectShotStatus
+  shot_done: number
+  shot_total: number
+}
 export interface ProjectScheduleLink { schedule_id: string | null; owned: boolean }
 /** 独立总结的修订号与来源策划无关，后续编辑不回写来源。 */
 export interface ProjectReview {
@@ -331,6 +342,12 @@ export interface ProjectRecord {
   /** 人工复盘及服务端根据正文计算的执行状态。 */
   manual_summary: string
   status: ProjectStatus
+  /** 项目卡片左下角手动全部完成勾选；取消时按实际照片完成数重算三态。 */
+  shot_override: boolean
+  /** 拍摄完成三态，与上面的旧策划执行状态独立。 */
+  shot_status: ProjectShotStatus
+  shot_done: number
+  shot_total: number
   shooting: ProjectShooting
   schedule_id: string | null
   schedule_owned: boolean

@@ -25,6 +25,8 @@ type ProjectRepository interface {
 	FindProject(context.Context, uuid.UUID, uuid.UUID) (model.Project, error)
 	CreateProject(context.Context, *model.Project, []uuid.UUID, []model.ProjectAttachment) error
 	UpdateProject(context.Context, uuid.UUID, uuid.UUID, int64, map[string]any, []uuid.UUID, []model.ProjectAttachment) (model.Project, error)
+	SetProjectShotItemCompletion(context.Context, uuid.UUID, uuid.UUID, int64, []int, bool) (model.Project, error)
+	SetProjectShotCompletion(context.Context, uuid.UUID, uuid.UUID, int64, bool) (model.Project, error)
 	DeleteProject(context.Context, uuid.UUID, uuid.UUID) error
 	FindProjectAttachment(context.Context, uuid.UUID, uuid.UUID, string) (model.ProjectAttachment, error)
 	ValidateProjectInspirations(context.Context, uuid.UUID, []uuid.UUID) error
@@ -74,6 +76,10 @@ type ProjectView struct {
 	AIAnalysis            string                `json:"ai_analysis"`
 	ManualSummary         string                `json:"manual_summary"`
 	Status                string                `json:"status"`
+	ShotOverride          bool                  `json:"shot_override"`
+	ShotStatus            string                `json:"shot_status"`
+	ShotDone              int                   `json:"shot_done"`
+	ShotTotal             int                   `json:"shot_total"`
 	DefaultReadOnly       bool                  `json:"default_read_only"`
 	BusinessID            uuid.UUID             `json:"business_id"`
 	Title                 string                `json:"title"`
@@ -91,6 +97,10 @@ type ProjectView struct {
 type ProjectSummary struct {
 	Shooting        model.ProjectShooting `json:"shooting"`
 	Status          string                `json:"status"`
+	ShotOverride    bool                  `json:"shot_override"`
+	ShotStatus      string                `json:"shot_status"`
+	ShotDone        int                   `json:"shot_done"`
+	ShotTotal       int                   `json:"shot_total"`
 	DefaultReadOnly bool                  `json:"default_read_only"`
 	BusinessID      uuid.UUID             `json:"business_id"`
 	Title           string                `json:"title"`
@@ -461,11 +471,11 @@ func safeProjectFileName(name string) string {
 }
 
 func projectView(item model.Project) ProjectView {
-	return ProjectView{ScheduleSyncState: projectScheduleState(item), ScheduleSyncNeeded: item.Shooting.Complete() && item.ScheduleFingerprint != item.Shooting.Fingerprint() && (item.ScheduleID == nil || item.ScheduleOwned), Shooting: item.Shooting, ScheduleID: item.ScheduleID, ScheduleOwned: item.ScheduleOwned, AIAnalysis: item.AIAnalysis, ManualSummary: item.ManualSummary, Status: item.Status, DefaultReadOnly: item.DefaultReadOnly, BusinessID: item.BusinessID, Title: item.Title, CoverEmoji: item.CoverEmoji, CoverImageKey: item.CoverImageKey, CoverFileName: item.CoverFileName, DocumentSchemaVersion: item.DocumentSchemaVersion, Document: json.RawMessage(item.Document), Revision: item.Revision, CreatedAt: item.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), UpdatedAt: item.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00")}
+	return ProjectView{ScheduleSyncState: projectScheduleState(item), ScheduleSyncNeeded: item.Shooting.Complete() && item.ScheduleFingerprint != item.Shooting.Fingerprint() && (item.ScheduleID == nil || item.ScheduleOwned), Shooting: item.Shooting, ScheduleID: item.ScheduleID, ScheduleOwned: item.ScheduleOwned, AIAnalysis: item.AIAnalysis, ManualSummary: item.ManualSummary, Status: item.Status, ShotOverride: item.ShotOverride, ShotStatus: item.ShotStatus, ShotDone: item.ShotDone, ShotTotal: item.ShotTotal, DefaultReadOnly: item.DefaultReadOnly, BusinessID: item.BusinessID, Title: item.Title, CoverEmoji: item.CoverEmoji, CoverImageKey: item.CoverImageKey, CoverFileName: item.CoverFileName, DocumentSchemaVersion: item.DocumentSchemaVersion, Document: json.RawMessage(item.Document), Revision: item.Revision, CreatedAt: item.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), UpdatedAt: item.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00")}
 }
 
 func projectSummary(item model.Project) ProjectSummary {
-	return ProjectSummary{Shooting: item.Shooting, Status: item.Status, DefaultReadOnly: item.DefaultReadOnly, BusinessID: item.BusinessID, Title: item.Title, CoverEmoji: item.CoverEmoji, CoverImageKey: item.CoverImageKey, CoverFileName: item.CoverFileName, Revision: item.Revision, CreatedAt: item.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), UpdatedAt: item.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00")}
+	return ProjectSummary{Shooting: item.Shooting, Status: item.Status, ShotOverride: item.ShotOverride, ShotStatus: item.ShotStatus, ShotDone: item.ShotDone, ShotTotal: item.ShotTotal, DefaultReadOnly: item.DefaultReadOnly, BusinessID: item.BusinessID, Title: item.Title, CoverEmoji: item.CoverEmoji, CoverImageKey: item.CoverImageKey, CoverFileName: item.CoverFileName, Revision: item.Revision, CreatedAt: item.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), UpdatedAt: item.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00")}
 }
 
 func normalizeProjectText(value string) string {

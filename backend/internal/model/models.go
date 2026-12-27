@@ -494,8 +494,15 @@ type Project struct {
 	// ManualSummary 是人工复盘，与正文一起通过修订号保护。
 	ManualSummary string `gorm:"column:manual_summary;type:text;not null;default:''"`
 	// Status 在保存事务中与正文、人工总结一同计算，列表无需加载完整正文。
-	Status   string          `gorm:"column:status;type:varchar(16);not null;default:'unfinished'"`
-	Shooting ProjectShooting `gorm:"embedded"`
+	Status string `gorm:"column:status;type:varchar(16);not null;default:'unfinished'"`
+	// ShotOverride 表示项目级“全部完成”勾选；实际照片完成状态始终保存在正文图片节点的 shotCompleted 属性中。
+	ShotOverride bool `gorm:"column:shot_override;not null;default:false" json:"shot_override"`
+	// ShotStatus 是拍摄完成三态（unfinished/in_progress/completed），由实际照片完成数和 ShotOverride 派生，供列表筛选和卡片状态直接读取。
+	ShotStatus string `gorm:"column:shot_status;type:varchar(16);not null;default:'unfinished'" json:"shot_status"`
+	// ShotTotal 和 ShotDone 是脚本图片总数与有效完成数，避免列表为统计加载完整正文。
+	ShotTotal int             `gorm:"column:shot_total;not null;default:0" json:"shot_total"`
+	ShotDone  int             `gorm:"column:shot_done;not null;default:0" json:"shot_done"`
+	Shooting  ProjectShooting `gorm:"embedded"`
 	// ScheduleOwned 仅授权同步本策划创建的档期，关联已有档期不授予改写权限。
 	ScheduleID          *uuid.UUID     `gorm:"column:schedule_id;type:uuid"`
 	ScheduleOwned       bool           `gorm:"column:schedule_owned;not null;default:false"`

@@ -239,27 +239,27 @@ body .gallery-workspace .gallery-sort-button {
 }
 
 body .gallery-workspace .gallery-search-panel {
-  gap: 8px;
+  gap: 6px;
 }
 
 body .gallery-workspace .gallery-condition-tabs {
-  gap: 4px;
-  padding: 3px;
+  gap: 3px;
+  padding: 2px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 11px;
   background: rgb(255 255 255 / 42%);
   box-shadow: none;
 }
 
 body .gallery-workspace .gallery-condition-tab {
-  width: 44px;
-  height: 42px;
+  width: 40px;
+  height: 38px;
   border-radius: 9px;
   color: var(--muted);
 }
 
 body .gallery-workspace .gallery-condition-tab > .el-icon {
-  font-size: 19px;
+  font-size: 18px;
 }
 
 body .gallery-workspace .gallery-condition-tab.active {
@@ -269,16 +269,16 @@ body .gallery-workspace .gallery-condition-tab.active {
 }
 
 body .gallery-workspace .gallery-condition-body {
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 12px;
   background: rgb(255 255 255 / 64%);
   box-shadow: none;
 }
 
 body .gallery-workspace .gallery-text-search .el-input__wrapper {
-  min-height: 42px;
-  padding-inline: 14px;
+  min-height: 36px;
+  padding-inline: 12px;
   border-radius: 9px;
   background: rgb(255 255 255 / 72%);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -286,7 +286,7 @@ body .gallery-workspace .gallery-text-search .el-input__wrapper {
 
 body .gallery-workspace .gallery-text-search .el-input__inner {
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
 }
 

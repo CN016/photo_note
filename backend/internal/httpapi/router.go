@@ -210,6 +210,8 @@ func Router(dependencies Dependencies) *gin.Engine {
 	protected.POST("/projects", createProjectHandler(dependencies.Projects, dependencies.ProjectWorkflow))
 	protected.GET("/projects/:business_id", getProjectHandler(dependencies.Projects))
 	protected.PATCH("/projects/:business_id", patchProjectHandler(dependencies.Projects, dependencies.ProjectWorkflow))
+	protected.PATCH("/projects/:business_id/shot-progress", setProjectShotItemHandler(dependencies.Projects))
+	protected.PATCH("/projects/:business_id/shot-completion", setProjectShotCompletionHandler(dependencies.Projects))
 	protected.DELETE("/projects/:business_id", deleteProjectHandler(dependencies.Projects))
 	protected.GET("/projects/:business_id/attachments/content", projectAttachmentHandler(dependencies.Projects))
 	registerProjectWorkflow(protected, dependencies.ProjectWorkflow)

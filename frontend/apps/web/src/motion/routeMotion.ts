@@ -29,6 +29,7 @@ export type RouteMotion =
 const DETAIL_PARENTS_BY_ROUTE: Record<string, readonly string[]> = {
   'edit-inspiration': ['/inspirations', '/messages'],
   'project-editor': ['/projects'],
+  'project-preview': ['/projects'],
   'project-review-editor': ['/project-reviews'],
   'portfolio-detail': ['/portfolios'],
   'delivery-task': ['/delivery', '/messages'],

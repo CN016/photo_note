@@ -6,7 +6,7 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/api/v1/projects?page=1&page_size=20&q=关键词` | 分页搜索项目标题和正文；每页最多 100 条。 |
+| `GET` | `/api/v1/projects?page=1&page_size=20&q=关键词&shot_status=in_progress` | 分页搜索项目标题和正文；每页最多 100 条。支持旧 `status` 与拍摄完成 `shot_status` 筛选，两者不可同时提交。 |
 | `POST` | `/api/v1/projects` | 创建项目和第一份正文快照。 |
 | `GET` | `/api/v1/projects/{business_id}` | 读取当前用户未删除项目。 |
 | `PATCH` | `/api/v1/projects/{business_id}` | 保存标题、封面、正文和资源关联。 |
@@ -31,7 +31,15 @@
 
 图片封面要求 `cover_emoji` 为空；emoji 封面要求 `cover_image_key` 为空。创建请求忽略 `revision`，服务端从 1 开始。更新必须传入最近一次读取或保存返回的修订号；旧修订会收到 HTTP 409，客户端应重新加载后再编辑。
 
-列表响应使用小写 JSON 字段 `data.items`、`data.page`、`data.page_size` 和 `data.total`，每个项目项只包含业务 ID、标题、封面信息、修订号和更新时间，不加载正文 JSON。搜索文本对标题与正文文字执行 Unicode NFKC 规范化、小写转换和空白折叠，再以一元/二元 Unicode 字符 n-gram GIN 索引筛选候选，并使用 `strpos` 核对连续子串。单个汉字查询同样可命中；不检索附件二进制内容，也不执行 OCR。
+列表响应使用小写 JSON 字段 `data.items`、`data.page`、`data.page_size` 和 `data.total`，每个项目项包含业务 ID、标题、封面信息、策划执行状态、拍摄信息、拍摄完成字段、修订号和更新时间，不加载正文 JSON。搜索文本对标题与正文文字执行 Unicode NFKC 规范化、小写转换和空白折叠，再以一元/二元 Unicode 字符 n-gram GIN 索引筛选候选，并使用 `strpos` 核对连续子串。单个汉字查询同样可命中；不检索附件二进制内容，也不执行 OCR。
+
+列表筛选兼容两套状态：
+
+- `status`：旧的策划执行状态，取值 `unfinished`、`executed`、`completed`，保留给旧客户端使用。
+- `shot_status`：拍摄完成三态，取值 `unfinished`、`in_progress`、`completed`；新客户端在 `status` 为空时固定发送 `shot_status` 参数（空值表示全部），以启用新筛选与统计路径。
+- 两个参数不能同时提交，同时提交返回 HTTP 400。
+
+响应在 `status_counts` 之外增加 `shot_status_counts`，其 `unfinished/in_progress/completed` 计数覆盖同一搜索条件下的全部项目，不受当前状态筛选影响。项目摘要与详情新增 `shot_override`、`shot_status`、`shot_done`、`shot_total` 四个拍摄完成字段，与旧 `status` 独立保存。
 
 分页响应的 `data` 示例：
 
@@ -49,7 +57,7 @@
 ```json
 {
   "type": "inspirationImage",
-  "attrs": { "src": "inspiration://<business_id>", "width": 100, "layout": "original" }
+  "attrs": { "src": "inspiration://<business_id>", "width": 100, "layout": "original", "shotCompleted": false }
 }
 ```
 
@@ -62,10 +70,53 @@
     "contentType": "application/pdf",
     "fileSize": 1024,
     "width": 100,
-    "layout": "original"
+    "layout": "original",
+    "shotCompleted": false
   }
 }
 ```
+
+## 项目拍摄完成三态（后端 4.17.0）
+
+拍摄完成用于项目列表左下方状态、筛选和脚本预览的逐张打勾，与项目编辑中的“策划/执行/复盘”旧 `status` 完全独立。迁移 `backend/migrations/000035_project_shot_progress.sql` 为 `projects` 增加以下字段并建立 `(user_id, shot_status)` 部分索引：
+
+| 字段 | 含义 |
+| --- | --- |
+| `shot_override` | 项目卡片手动“全部完成”勾选；勾选时不改写正文中的逐张完成标记。 |
+| `shot_status` | 拍摄完成三态：`unfinished`、`in_progress`、`completed`。 |
+| `shot_total` | 正文中可进入脚本的图片总数，包含重复引用与嵌套节点。 |
+| `shot_done` | 有效完成数；手动全部完成时等于 `shot_total`，否则为逐张实际完成数。 |
+
+统计规则与前端 `extractProjectImages` 一致：
+
+- 递归遍历正文 `content`，只统计有效的 `inspirationImage`（`attrs.src` 为 `inspiration://` 加非空业务 ID）和图片类型的 `projectAttachment`（`attrs.contentType` 以 `image/` 开头且 `storekey` 非空）；PDF、Office 等附件不计数。
+- 单张实际完成标记保存在图片节点的 `attrs.shotCompleted`，缺省或非布尔值按未完成计。
+- 没有手动全部完成时：没有任何照片完成或脚本为空返回 `unfinished`；部分完成返回 `in_progress`；全部完成返回 `completed`。
+- `shot_override=true` 时：状态固定为 `completed`，`shot_done=shot_total`；取消勾选后按正文实际完成数重算。
+
+迁移会按照上述规则从现有正文回填统计列；没有可统计图片的旧项目保持 `0/0` 未完成，需在新客户端保存正文或调用完成接口后同步。旧客户端保存完整正文时不会写回 `shotCompleted`，可能使实际完成数回到未完成，建议与支持该字段的 Web/安卓版本配套发布。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `PATCH` | `/api/v1/projects/{business_id}/shot-progress` | 切换单张脚本图片的实际完成标记；请求体 `{ "revision": 3, "path": [3], "completed": true }`。`path` 为从正文根节点开始、沿 `content` 数组的节点下标路径，必须指向上述有效图片节点。 |
+| `PATCH` | `/api/v1/projects/{business_id}/shot-completion` | 设置或取消项目级全部完成；请求体 `{ "revision": 3, "completed": true }`。勾选只写项目级覆盖，不批量改写正文；取消后按实际完成数重算。 |
+
+两个接口成功时返回 HTTP 200，`data` 仅包含完成状态，不返回完整正文：
+
+```json
+{
+  "revision": 4,
+  "shot_override": false,
+  "shot_status": "in_progress",
+  "shot_done": 2,
+  "shot_total": 4
+}
+```
+
+- 每次写入成功后 `revision` 递增；请求必须提交最近一次读取或完成操作返回的 `revision`，不一致返回 HTTP 409，客户端应重新读取项目后再操作。
+- 若项目处于手动全部完成状态，`shot-progress` 会先把所有有效图片实际标记为已完成，再切换目标照片并清除 `shot_override`，因此从“已完成”取消某一张会得到 `in_progress` 而不是 `unfinished`。`shot-completion` 不修改正文完成标记。
+- `completed` 必须明确为布尔值；缺失、`revision` 非正、`path` 为空或超长、路径越界或指向非图片节点返回 HTTP 422（`validation_failed`，`details.field` 标明字段）；请求 JSON 或业务 UUID 格式无效返回 HTTP 400；项目不存在或已软删除返回 HTTP 404；缺失或过期会话返回 HTTP 401。所有读写都以会话中的用户与空间限定项目范围。
+- 完成状态更新不修改项目 `updated_at`，避免打勾操作改变项目列表的编辑时间排序。
 
 正文静态图片必须引用当前用户的灵感图；服务端在保存事务中同步 `project_inspiration_usages`。软删除项目仍保留关系，所以只要任何有效或已删除项目引用某张灵感图，删除灵感图都会返回 HTTP 409。
 

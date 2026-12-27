@@ -8,8 +8,8 @@ const schema = new Schema({
     doc: { content: 'block+' },
     paragraph: { group: 'block', content: 'text*' },
     text: {},
-    inspirationImage: { group: 'block', atom: true, attrs: { src: {}, width: { default: 100 }, layout: { default: 'original' } } },
-    projectAttachment: { group: 'block', atom: true, attrs: { storekey: {}, fileName: { default: '' } } },
+    inspirationImage: { group: 'block', atom: true, attrs: { src: {}, width: { default: 100 }, layout: { default: 'original' }, shotCompleted: { default: false } } },
+    projectAttachment: { group: 'block', atom: true, attrs: { storekey: {}, fileName: { default: '' }, shotCompleted: { default: false } } },
     taskList: { group: 'block', content: 'taskItem+' },
     taskItem: { content: 'paragraph+', attrs: { checked: { default: false } } },
   },
@@ -17,8 +17,8 @@ const schema = new Schema({
 })
 const document = { type: 'doc', content: [
   { type: 'paragraph', content: [{ type: 'text', text: '中文', marks: [{ type: 'italic' }, { type: 'textStyle', attrs: { fontSize: '36px' } }] }] },
-  { type: 'inspirationImage', attrs: { src: 'inspiration://fixture', width: 30, layout: 'small' } },
-  { type: 'projectAttachment', attrs: { storekey: 'local_fixture', fileName: 'fixture.pdf' } },
+  { type: 'inspirationImage', attrs: { src: 'inspiration://fixture', width: 30, layout: 'small', shotCompleted: true } },
+  { type: 'projectAttachment', attrs: { storekey: 'local_fixture', fileName: 'fixture.pdf', shotCompleted: false } },
   { type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: true }, content: [{ type: 'paragraph' }] }] },
 ] }
 

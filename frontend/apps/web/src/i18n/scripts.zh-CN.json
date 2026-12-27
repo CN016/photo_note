@@ -22,5 +22,17 @@
   "scriptLabel": "SCRIPT {number}",
   "image": "图片",
   "imageUnavailable": "图片暂不可用",
-  "loadingImage": "正在加载图片…"
+  "loadingImage": "正在加载图片…",
+  "photoGridLabel": "拍摄照片",
+  "layoutGroup": "照片显示方式",
+  "layoutOne": "1 张",
+  "layoutTwo": "2 张",
+  "layoutFour": "4 张",
+  "photoTileLabel": "第 {number} 张照片，{name}，{status}",
+  "photoDone": "已完成",
+  "photoNotDone": "未完成",
+  "photoPreviewLabel": "第 {number} 张照片预览，{name}",
+  "photoPreviewHint": "点按预览，双击标记完成",
+  "photoCompleted": "已完成",
+  "photoSaveError": "更新照片完成状态失败，请重试。"
 }

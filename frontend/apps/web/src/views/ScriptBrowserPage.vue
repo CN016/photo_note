@@ -1,20 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, Picture } from '@element-plus/icons-vue'
 import { api } from '../api/client'
-import type { InspirationRecord, ProjectRecord } from '../api/types'
+import type { ProjectRecord } from '../api/types'
 import ScriptCard from '../components/ScriptCard.vue'
-import { extractProjectImages } from '../scripts/projectImages'
+import ScriptPhotoGrid from '../components/ScriptPhotoGrid.vue'
+import ScriptPhotoLightbox from '../components/ScriptPhotoLightbox.vue'
+import HeartBurst from '../components/HeartBurst.vue'
+import { loadProjectScriptImages, type ProjectScriptImage } from '../scripts/projectScriptData'
 import { shootingTimeLabel } from '../projects/workflowPresentation'
-
-interface ScriptImageItem {
-  record?: InspirationRecord
-  fileName: string
-  storekey?: string
-}
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const route = useRoute()
@@ -25,13 +22,25 @@ const projectId = computed(() => {
 })
 const pageSize = 20
 const project = ref<ProjectRecord | null>(null)
-const items = ref<ScriptImageItem[]>([])
+const items = ref<ProjectScriptImage[]>([])
 const total = ref(0)
 const page = ref(1)
 const loading = ref(true)
 const loadingMore = ref(false)
 const error = ref('')
 const requestVersion = ref(0)
+const photoLayout = ref<1 | 2 | 4>(1)
+const completionBusyIndex = ref<number | null>(null)
+const previewIndex = ref<number | null>(null)
+const heartVisible = ref(false)
+let heartTimer: number | undefined
+const layoutOptions = [
+  { value: 1 as const, label: 'scripts.layoutOne' },
+  { value: 2 as const, label: 'scripts.layoutTwo' },
+  { value: 4 as const, label: 'scripts.layoutFour' },
+]
+const previewItem = computed(() => previewIndex.value === null ? null : items.value[previewIndex.value] ?? null)
+const previewNumber = computed(() => (previewIndex.value ?? 0) + 1)
 
 const sourceLabel = computed(() => projectId.value ? t('scripts.sourceProject') : t('scripts.sourceInspiration'))
 const projectMeta = computed(() => {
@@ -48,35 +57,21 @@ const hasMore = computed(() => !projectId.value && items.value.length < total.va
 async function loadInspirationPage(nextPage: number, version: number): Promise<void> {
   const result = await api.inspirations(nextPage, pageSize, { sort: 'created_desc' })
   if (version !== requestVersion.value) return
-  const records = result.items.map(record => ({ record, fileName: record.file_name }))
+  const records = result.items.map(record => ({ record, fileName: record.file_name, nodePath: [] as number[], shotCompleted: false }))
   items.value = nextPage === 1 ? records : [...items.value, ...records]
   total.value = result.total
   page.value = result.page
 }
 
-/** 策划脚本按正文图片节点顺序排列；灵感图记录读取失败时仍保留该位置作为占位卡片。 */
+/** 策划脚本预览按正文图片节点顺序准备照片；完成标记与节点路径一起保留。 */
 async function loadProjectImages(version: number): Promise<void> {
   const record = await api.project(projectId.value)
   if (version !== requestVersion.value) return
   project.value = record
-  const references = extractProjectImages(record.document)
-  const inspirationIDs = [...new Set(references.flatMap(reference => reference.kind === 'inspiration' ? [reference.inspirationId] : []))]
-  const records = new Map<string, InspirationRecord>()
-  await Promise.all(inspirationIDs.map(async id => {
-    try {
-      const inspiration = await api.inspiration(id)
-      records.set(id, inspiration)
-    } catch { /* 单张图片的详情读取失败不阻断其余脚本 */ }
-  }))
+  const pictures = await loadProjectScriptImages(record.document, t('scripts.image'))
   if (version !== requestVersion.value) return
-  items.value = references.map(reference => {
-    if (reference.kind === 'attachment') {
-      return { fileName: reference.fileName || t('scripts.image'), storekey: reference.storekey }
-    }
-    const inspiration = records.get(reference.inspirationId)
-    return { record: inspiration, fileName: inspiration?.file_name || t('scripts.image') }
-  })
-  total.value = items.value.length
+  items.value = pictures
+  total.value = pictures.length
   page.value = 1
 }
 
@@ -90,6 +85,14 @@ async function reload(): Promise<void> {
   items.value = []
   total.value = 0
   page.value = 1
+  photoLayout.value = 1
+  previewIndex.value = null
+  completionBusyIndex.value = null
+  heartVisible.value = false
+  if (heartTimer) {
+    window.clearTimeout(heartTimer)
+    heartTimer = undefined
+  }
   try {
     if (projectId.value) await loadProjectImages(version)
     else await loadInspirationPage(1, version)
@@ -109,6 +112,60 @@ async function loadMore(): Promise<void> {
   finally { if (version === requestVersion.value) loadingMore.value = false }
 }
 
+/** 弹出一秒多的爱心反馈；重复完成时重置计时，不阻塞下一次双击。 */
+function showHeart(): void {
+  heartVisible.value = false
+  if (heartTimer) window.clearTimeout(heartTimer)
+  window.setTimeout(() => { heartVisible.value = true }, 0)
+  heartTimer = window.setTimeout(() => { heartVisible.value = false; heartTimer = undefined }, 1500)
+}
+
+/** 项目手动全部完成时全部照片显示已完成；否则以逐张实际标记为准。 */
+function isPhotoCompleted(item: ProjectScriptImage): boolean {
+  return Boolean(project.value?.shot_override || item.shotCompleted)
+}
+
+/**
+ * 双击脚本预览照片时切换该张完成状态，并以服务端返回的修订号、三态和计数为准。
+ * 项目曾手动全部完成时，后端会把覆盖态落为逐张完成并清除覆盖，本地同步这一结果。
+ */
+async function togglePhotoCompletion(index: number): Promise<void> {
+  const item = items.value[index]
+  const current = project.value
+  if (!item || !current || !projectId.value || completionBusyIndex.value !== null) return
+  completionBusyIndex.value = index
+  const previousOverride = current.shot_override
+  const desired = !(previousOverride || item.shotCompleted)
+  try {
+    const state = await api.setProjectShotItem(projectId.value, {
+      revision: current.revision,
+      path: item.nodePath,
+      completed: desired,
+    })
+    if (project.value?.business_id === current.business_id) {
+      if (previousOverride && !state.shot_override) {
+        for (const photo of items.value) photo.shotCompleted = true
+      }
+      item.shotCompleted = desired
+      project.value = {
+        ...current,
+        revision: state.revision,
+        shot_override: state.shot_override,
+        shot_status: state.shot_status,
+        shot_done: state.shot_done,
+        shot_total: state.shot_total,
+      }
+      if (desired) showHeart()
+    }
+  } catch {
+    if (project.value?.business_id === current.business_id) {
+      ElMessage.error(t('scripts.photoSaveError'))
+    }
+  } finally {
+    completionBusyIndex.value = null
+  }
+}
+
 /** 回到进入脚本页的页面；直接打开时回退到当前来源的列表页。 */
 function goBack(): void {
   const back = window.history.state?.back
@@ -121,11 +178,15 @@ function goBack(): void {
 
 function openSource(): void {
   void router.push(projectId.value
-    ? { name: 'project-editor', params: { id: projectId.value } }
+    ? { name: 'project-preview', params: { id: projectId.value } }
     : { name: 'gallery' })
 }
 
 watch(projectId, () => { void reload() }, { immediate: true })
+onBeforeUnmount(() => {
+  requestVersion.value += 1
+  if (heartTimer) window.clearTimeout(heartTimer)
+})
 </script>
 
 <template>
@@ -166,6 +227,20 @@ watch(projectId, () => { void reload() }, { immediate: true })
           <el-button @click="openSource">{{ projectId ? t('scripts.openProject') : t('scripts.openLibrary') }}</el-button>
         </section>
 
+        <template v-else-if="projectId">
+          <div class="script-layout-switch" role="group" :aria-label="t('scripts.layoutGroup')">
+            <button v-for="option in layoutOptions" :key="option.value" type="button" :aria-pressed="photoLayout === option.value" @click="photoLayout = option.value">{{ t(option.label) }}</button>
+          </div>
+          <ScriptPhotoGrid
+            :items="items"
+            :project-id="projectId"
+            :layout="photoLayout"
+            :override-completed="Boolean(project?.shot_override)"
+            @activate="previewIndex = $event"
+            @toggle="togglePhotoCompletion"
+          />
+        </template>
+
         <section v-else class="script-card-list" :aria-label="t('scripts.listLabel')">
           <ScriptCard
             v-for="(item, index) in items"
@@ -183,6 +258,14 @@ watch(projectId, () => { void reload() }, { immediate: true })
         </div>
       </template>
     </div>
+    <HeartBurst :visible="heartVisible" :message="t('scripts.photoCompleted')" />
+    <ScriptPhotoLightbox
+      :open="previewItem !== null"
+      :item="previewItem"
+      :number="previewNumber"
+      :project-id="projectId"
+      @close="previewIndex = null"
+    />
   </main>
 </template>
 
@@ -232,6 +315,11 @@ watch(projectId, () => { void reload() }, { immediate: true })
 .script-browser-context h2 { margin: 0; overflow-wrap: anywhere; color: var(--ink); font-family: var(--font-editorial); font-size: clamp(28px, 4vw, 38px); font-weight: 500; letter-spacing: -.02em; line-height: 1.15; }
 .script-browser-meta { margin: 0; color: var(--muted); font-family: var(--font-editorial); font-size: 13px; line-height: 1.5; }
 .script-browser-count { flex: 0 0 auto; margin: 0; color: var(--muted); font-family: var(--font-editorial); font-size: 12px; white-space: nowrap; }
+.script-layout-switch { display: grid; width: max-content; grid-auto-flow: column; gap: 2px; margin: -8px 0 14px auto; padding: 3px; border-radius: 14px; background: var(--surface-muted); }
+.script-layout-switch button { min-height: 34px; padding: 0 13px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.script-layout-switch button:hover { color: var(--ink); }
+.script-layout-switch button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgb(30 30 60 / 10%); font-weight: 600; }
+.script-layout-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .script-card-list { display: grid; gap: 16px; }
 .script-browser-state { display: grid; min-height: 280px; place-items: center; align-content: center; gap: 12px; padding: 32px 20px; color: var(--muted); text-align: center; }
 .script-browser-state p { margin: 0; line-height: 1.6; }

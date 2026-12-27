@@ -39,6 +39,8 @@ func (store *PostgresStore) CreateProject(ctx context.Context, item *model.Proje
 		return err
 	}
 	item.Status = projectstatus.Calculate(item.Document, item.ManualSummary)
+	shot := projectstatus.CalculateShot(item.Document, item.ShotOverride)
+	item.ShotStatus, item.ShotTotal, item.ShotDone = shot.Status, shot.Total, shot.Done
 	return store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		now := time.Now().UTC()
 		item.CreatedAt, item.UpdatedAt = now, now
@@ -79,6 +81,8 @@ func (store *PostgresStore) UpdateProject(ctx context.Context, userID, projectID
 			document = value
 		}
 		updates["status"] = projectstatus.Calculate(document, summary)
+		shot := projectstatus.CalculateShot(document, current.ShotOverride)
+		updates["shot_status"], updates["shot_total"], updates["shot_done"] = shot.Status, shot.Total, shot.Done
 		if err := lockProjectInspirations(tx, userID, inspirations); err != nil {
 			return err
 		}

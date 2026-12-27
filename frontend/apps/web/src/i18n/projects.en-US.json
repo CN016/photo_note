@@ -22,6 +22,7 @@
   "create": "Create shoot plan",
   "cancel": "Cancel",
   "back": "Back to shoot plans",
+  "backToProject": "Back to shoot plan",
   "editorTitlePlaceholder": "Untitled shoot plan",
   "editorPlaceholder": "Write notes, add images, or drop files here. Changes are saved automatically.",
   "loadError": "Couldn't load this shoot plan. Try again later.",
@@ -133,7 +134,15 @@
   "backToGallery": "Back to inspiration library",
   "manualSummary": "Review",
   "allStatuses": "All",
-  "filterStatus": "Filter by execution status",
+  "filterStatus": "Filter by shooting completion",
+  "shotStatus": {
+    "unfinished": "Not started",
+    "in_progress": "In progress",
+    "completed": "Completed"
+  },
+  "shotCompletionAction": "Mark all script photos complete or clear manual completion",
+  "shotConflict": "Progress changed elsewhere. Refresh and try again.",
+  "shotProgress": "Script photo completion",
   "status": {
     "unfinished": "Unfinished",
     "executed": "Executed",

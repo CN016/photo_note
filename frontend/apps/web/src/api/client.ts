@@ -4,7 +4,7 @@ import type { DeliveryTask, DeliveryDetail, DeliverySettings, DeliveryCommand, D
 import { nativeShell, supportsNotificationMonitor } from '../../../../packages/platform-adapters'
 import type { InspirationProjectSummary, Environment, Organization, OrganizationMember, PortfolioRecord, PortfolioPhoto, PortfolioInput } from './types'
 import type { InspirationLibraryFilters, InspirationGoalStatus, InspirationFacet } from './types'
-import type { ProjectStatus, ProjectStatusCounts, ProjectReview, ProjectScheduleLink } from './types'
+import type { ProjectStatus, ProjectStatusCounts, ProjectShotStatus, ProjectShotStatusCounts, ProjectShotState, ProjectReview, ProjectScheduleLink } from './types'
 
 /** V1 业务路由统一加版本前缀；环境变量只提供服务主机。 */
 const API_BASE = `${API_REQUEST_ORIGIN}/api/v1`
@@ -519,11 +519,20 @@ export const api = {
   deletePlan(id: string) { return request<void>(`/plans/${encodeURIComponent(id)}`, { method: 'DELETE' }) },
   /** 分页搜索当前用户的项目标题与正文。 */
   inspirationProjects(id: string, page = 1) { return request<PageResult<InspirationProjectSummary>>(`/inspirations/${encodeURIComponent(id)}/projects?page=${page}&page_size=20`) },
-  projects(page = 1, pageSize = 20, query = '', status: ProjectStatus | '' = '') {
+  projects(page = 1, pageSize = 20, query = '', status: ProjectStatus | '' = '', shotStatus: ProjectShotStatus | '' = '') {
     const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) })
     if (query.trim()) params.set('q', query.trim())
     if (status) params.set('status', status)
-    return request<PageResult<ProjectSummary> & { status_counts: ProjectStatusCounts }>(`/projects?${params.toString()}`)
+    else params.set('shot_status', shotStatus)
+    return request<PageResult<ProjectSummary> & { status_counts: ProjectStatusCounts; shot_status_counts: ProjectShotStatusCounts }>(`/projects?${params.toString()}`)
+  },
+  /** 脚本预览双击单张照片时更新实际完成标记；只送文档路径和修订号，不回传完整正文。 */
+  setProjectShotItem(id: string, input: { revision: number; path: number[]; completed: boolean }) {
+    return request<ProjectShotState>(`/projects/${encodeURIComponent(id)}/shot-progress`, { method: 'PATCH', body: JSON.stringify(input) })
+  },
+  /** 项目卡片左下角手动勾选全部完成；返回按实际照片数重算后的三态。 */
+  setProjectShotCompletion(id: string, input: { revision: number; completed: boolean }) {
+    return request<ProjectShotState>(`/projects/${encodeURIComponent(id)}/shot-completion`, { method: 'PATCH', body: JSON.stringify(input) })
   },
   /** 读取真正时间重叠的候选；已有档期由用户明确选择。 */
   projectScheduleCandidates(id: string) { return request<{ items: ScheduleOccurrence[] }>(`/projects/${encodeURIComponent(id)}/schedule/candidates`) },

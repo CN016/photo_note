@@ -1,0 +1,13 @@
+{
+  "titleFallback": "拍摄策划",
+  "back": "返回拍摄策划列表",
+  "edit": "编辑策划",
+  "loading": "正在加载…",
+  "loadError": "无法读取拍摄策划，请稍后重试。",
+  "retry": "重试",
+  "photos": "拍摄照片",
+  "photoCount": "{count} 张照片",
+  "script": "拍摄脚本",
+  "emptyTitle": "还没有照片",
+  "emptyHint": "进入编辑策划添加灵感图或图片附件。"
+}

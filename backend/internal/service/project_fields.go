@@ -31,21 +31,27 @@ func validateProjectShooting(s *model.ProjectShooting) error {
 	return nil
 }
 
-// ProjectListRepository 按持久化状态筛选，计数覆盖完整搜索结果，避免浏览器只对一页分组。
+// ProjectListRepository 按旧策划执行状态筛选，计数覆盖完整搜索结果，避免浏览器只对一页分组。
 type ProjectListRepository interface {
 	ListProjectsFiltered(context.Context, uuid.UUID, string, string, int, int) ([]model.Project, int64, model.ProjectStatusCounts, error)
 }
 
-// ProjectListView 扩展原有分页形状，保留旧客户端依赖的字段。
-type ProjectListView struct {
-	Items        []ProjectSummary          `json:"items"`
-	Page         int                       `json:"page"`
-	PageSize     int                       `json:"page_size"`
-	Total        int64                     `json:"total"`
-	StatusCounts model.ProjectStatusCounts `json:"status_counts"`
+// ProjectShotListRepository 按拍摄完成三态筛选，计数覆盖完整搜索结果。
+type ProjectShotListRepository interface {
+	ListProjectsByShotFiltered(context.Context, uuid.UUID, string, string, int, int) ([]model.Project, int64, model.ProjectShotStatusCounts, error)
 }
 
-// ListFiltered 只接受已知状态，搜索规范化与原列表一致。
+// ProjectListView 扩展原有分页形状，保留旧客户端依赖的字段，并增加拍摄完成三态计数。
+type ProjectListView struct {
+	Items            []ProjectSummary              `json:"items"`
+	Page             int                           `json:"page"`
+	PageSize         int                           `json:"page_size"`
+	Total            int64                         `json:"total"`
+	StatusCounts     model.ProjectStatusCounts     `json:"status_counts"`
+	ShotStatusCounts model.ProjectShotStatusCounts `json:"shot_status_counts"`
+}
+
+// ListFiltered 只接受已知策划执行状态，搜索规范化与原列表一致。
 func (s *ProjectService) ListFiltered(ctx context.Context, user uuid.UUID, query, status string, page PageRequest) (ProjectListView, error) {
 	query = normalizeProjectText(query)
 	if utf8.RuneCountInString(query) > 120 {
@@ -63,6 +69,30 @@ func (s *ProjectService) ListFiltered(ctx context.Context, user uuid.UUID, query
 		return ProjectListView{}, err
 	}
 	view := ProjectListView{Items: make([]ProjectSummary, 0, len(items)), Page: page.Page, PageSize: page.PageSize, Total: total, StatusCounts: counts}
+	for _, item := range items {
+		view.Items = append(view.Items, projectSummary(item))
+	}
+	return view, nil
+}
+
+// ListShotFiltered 只接受拍摄完成三态，计数与列表使用同一只读快照。
+func (s *ProjectService) ListShotFiltered(ctx context.Context, user uuid.UUID, query, shotStatus string, page PageRequest) (ProjectListView, error) {
+	query = normalizeProjectText(query)
+	if utf8.RuneCountInString(query) > 120 {
+		return ProjectListView{}, fault.InvalidRequest("搜索内容最多 120 个字符")
+	}
+	if shotStatus != "" && shotStatus != "unfinished" && shotStatus != "in_progress" && shotStatus != "completed" {
+		return ProjectListView{}, fault.InvalidRequest("拍摄完成状态无效")
+	}
+	repo, ok := s.repository.(ProjectShotListRepository)
+	if !ok {
+		return ProjectListView{}, fault.Unavailable(nil)
+	}
+	items, total, counts, err := repo.ListProjectsByShotFiltered(ctx, user, query, shotStatus, page.Offset, page.PageSize)
+	if err != nil {
+		return ProjectListView{}, err
+	}
+	view := ProjectListView{Items: make([]ProjectSummary, 0, len(items)), Page: page.Page, PageSize: page.PageSize, Total: total, ShotStatusCounts: counts}
 	for _, item := range items {
 		view.Items = append(view.Items, projectSummary(item))
 	}

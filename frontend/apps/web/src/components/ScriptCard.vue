@@ -12,6 +12,7 @@ const props = defineProps<{
   fileName?: string
   projectId?: string
   storekey?: string
+  variant?: 'default' | 'project'
 }>()
 const { t } = useI18n({ useScope: 'global' })
 const text = computed(() => scriptCardText(props.record?.data))
@@ -21,7 +22,7 @@ const hasText = computed(() => Boolean(text.value.note || text.value.anchors.len
 </script>
 
 <template>
-  <article class="script-card" :aria-label="t('scripts.cardLabel', { number: props.number })">
+  <article class="script-card" :class="{ 'is-project': props.variant === 'project' }" :aria-label="t('scripts.cardLabel', { number: props.number })">
     <header class="script-card-meta">
       <span class="script-card-title" :title="title">{{ title }}</span>
       <span class="script-card-code">{{ t('scripts.scriptLabel', { number: numberLabel }) }}</span>
@@ -146,6 +147,8 @@ const hasText = computed(() => Boolean(text.value.note || text.value.anchors.len
 }
 .script-card-empty { margin: 0; color: var(--muted); font-size: 14px; }
 .script-card-image { min-width: 0; }
+.script-card.is-project .script-card-body { grid-template-columns: minmax(0, .36fr) minmax(0, .64fr); }
+.script-card.is-project .script-card-number { font-size: clamp(46px, 6.4vw, 64px); }
 .script-card-image-fallback {
   display: grid;
   width: 100%;
@@ -168,5 +171,7 @@ const hasText = computed(() => Boolean(text.value.note || text.value.anchors.len
   .script-card-number { font-size: 46px; }
   .script-card-section h3 { font-size: 15px; }
   .script-card-note, .script-card-anchors span { font-size: 13px; }
+  .script-card.is-project .script-card-body { grid-template-columns: minmax(0, .38fr) minmax(0, .62fr); }
+  .script-card.is-project .script-card-number { font-size: 40px; }
 }
 </style>

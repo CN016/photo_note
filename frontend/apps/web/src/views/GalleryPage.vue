@@ -3,7 +3,6 @@ import { useGallerySectionSwipe } from '../useGallerySectionSwipe'
 import { capturePreparedOrigin } from '../motion/navigationMotion'
 import { prepareListImage } from '../motion/imageMotion'
 import { inspirationDetails, inspirationDetailKey, preloadInspirationDetail, prepareDetailRecord } from '../images/detailImages'
-import { imageNote } from '../images/imageNote'
 import ContentZoom from '../components/ContentZoom.vue'
 import { computed, nextTick, onActivated, onDeactivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -201,7 +200,7 @@ function openRelated(projectID: string, x: number, y: number) {
     toolsScroll: document.querySelector('.activity-scroll')?.scrollLeft ?? 0,
     tools: libraryTools.value!.snapshot(), zoom: contentZoom.value!.snapshot(),
   })
-  void router.push({ path: `/projects/${projectID}`, query: { from: 'gallery', returnKey: key, mode: 'read' } })
+  void router.push({ path: `/projects/${projectID}/edit`, query: { from: 'gallery', returnKey: key, mode: 'read' } })
 }
 
 /**
@@ -808,8 +807,7 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
             <el-icon v-if="selectedImageIDs.includes(item.business_id)"><Check /></el-icon>
           </span>
           <RouterLink class="inspiration-link" @click.capture="handleGalleryImageClick($event, item)" :data-shared-transition="item.business_id" :to="`/inspirations/${item.business_id}`" :aria-label="manageMode ? t('gallery.management.selectImage', { name: item.file_name || t('gallery.untitled') }) : t('gallery.openImage', { name: item.file_name || t('gallery.untitled') })">
-            <div class="gallery-image-frame"><InspirationThumbnail :record="item" show-anchors detail-transition /></div>
-            <p v-if="imageNote(item.data)" class="gallery-image-note" :title="imageNote(item.data)">{{ imageNote(item.data) }}</p>
+            <div class="gallery-image-frame"><InspirationThumbnail :record="item" detail-transition /></div>
           </RouterLink>
         </article>
       </TransitionGroup></ContentZoom>
@@ -863,6 +861,7 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
 <style scoped>
 /* 手机优先露出搜索与图片；桌面按可用区域增加列数，卡片本身不增加外框。 */
 .gallery-main { padding-top: 14px; }
+.gallery-intro h1 { margin-top: 0; font-size: clamp(24px, 2.8vw, 30px); line-height: 1.1; letter-spacing: -.03em; }
 .gallery-workspace { --gallery-grid-zoom: 1; }
 .gallery-grid-zoom { display: block; }
 .gallery-main :deep(.load-more-wrap) { margin: 16px 0 8px; }
@@ -870,7 +869,7 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
 .gallery-workspace > .workspace-footer { padding-top: 10px; padding-bottom: 12px; }
 .gallery-create-fab :deep(.create-fab) { bottom: calc(86px + env(safe-area-inset-bottom)); }
 .gallery-subnav { margin-top: 0; }
-.gallery-meta { justify-content: space-between; margin: 10px 0 12px; }
+.gallery-meta { justify-content: space-between; margin: 8px 0 8px; }
 .gallery-result-summary { display: flex; align-items: center; gap: 10px; }
 .gallery-result-summary button { padding: 4px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
 .gallery-sort-button { display: inline-flex; min-height: 38px; align-items: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
@@ -918,8 +917,9 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
 .inspiration-card:hover .gallery-image-frame, .inspiration-card:focus-within .gallery-image-frame { box-shadow: none !important; }
 .gallery-image-note { overflow: hidden; margin: 0; padding: 7px 2px 2px; color: var(--ink); font-size: 13px; line-height: 1.5; white-space: nowrap; text-overflow: ellipsis; }
 @media (max-width: 768px) {
-  .gallery-main { width: calc(100% - 20px); padding: 8px 0 calc(112px + env(safe-area-inset-bottom)) !important; }
+  .gallery-main { width: calc(100% - 12px); padding: 4px 0 calc(112px + env(safe-area-inset-bottom)) !important; }
   .gallery-main { padding-bottom: 16px !important; }
+  .gallery-intro h1 { font-size: 27px; }
   .gallery-create-fab :deep(.create-fab) { bottom: calc(78px + env(safe-area-inset-bottom)); }
   .gallery-subnav { gap: 24px; padding-inline: 4px; }
   .gallery-meta { margin: 8px 0 10px; }
@@ -932,7 +932,7 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
   .gallery-manage-actions { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .gallery-manage-actions button { justify-content: center; padding-inline: 6px; }
   .gallery-manage-bar-enter-from, .gallery-manage-bar-leave-to { transform: translateY(12px); }
-  .inspiration-grid { gap: var(--gallery-mobile-grid-gap, 4px); }
+  .inspiration-grid { gap: 3px; }
   .inspiration-grid.is-dense { gap: 0; }
   .gallery-side-nav { right: 2px; }
   .inspiration-card :deep(.thumbnail-frame) { border-radius: var(--gallery-thumbnail-radius, 3px) !important; }

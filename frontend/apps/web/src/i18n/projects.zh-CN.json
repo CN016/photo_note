@@ -22,6 +22,7 @@
   "create": "创建拍摄策划",
   "cancel": "取消",
   "back": "返回拍摄策划列表",
+  "backToProject": "返回项目",
   "editorTitlePlaceholder": "未命名拍摄策划",
   "editorPlaceholder": "记录文字、图片或者将文件拖放到这里，内容将自动保存",
   "loadError": "无法加载拍摄策划，请稍后重试。",
@@ -133,7 +134,15 @@
   "backToGallery": "返回灵感库",
   "manualSummary": "总结复盘",
   "allStatuses": "全部",
-  "filterStatus": "按执行状态筛选",
+  "filterStatus": "按拍摄完成状态筛选",
+  "shotStatus": {
+    "unfinished": "未完成",
+    "in_progress": "进行中",
+    "completed": "已完成"
+  },
+  "shotCompletionAction": "标记全部照片为已完成或取消手动完成",
+  "shotConflict": "项目进度已在其他位置更新，请刷新后重试",
+  "shotProgress": "脚本照片完成进度",
   "status": {
     "unfinished": "未完成",
     "executed": "已执行",

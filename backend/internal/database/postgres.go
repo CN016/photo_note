@@ -148,7 +148,7 @@ func checkSchema(ctx context.Context, connection *gorm.DB) error {
 			}
 			for _, column := range columns {
 				if !connection.WithContext(ctx).Migrator().HasColumn(table, column) {
-					return fmt.Errorf("PostgreSQL schema 缺少 %s.%s，请先执行交付迁移 000035", name, column)
+					return fmt.Errorf("PostgreSQL schema 缺少 %s.%s，请先执行交付迁移 000036", name, column)
 				}
 			}
 		}

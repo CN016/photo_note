@@ -30,7 +30,7 @@ export const InspirationImage = Node.create({
   // 鼠标与触摸手势统一自行处理，禁止浏览器原生拖放覆盖节点移动。
   draggable: false,
   selectable: true,
-  addAttributes() { return { src: { default: null }, width: { default: 100 }, layout: { default: 'original' } } },
+  addAttributes() { return { src: { default: null }, width: { default: 100 }, layout: { default: 'original' }, shotCompleted: { default: false } } },
   parseHTML() { return [{ tag: 'figure[data-inspiration]' }] },
   renderHTML({ HTMLAttributes }) {
     return ['figure', mergeAttributes({ 'data-inspiration': HTMLAttributes.src, 'data-width': HTMLAttributes.width, 'data-layout': HTMLAttributes.layout }, HTMLAttributes)]
@@ -49,7 +49,7 @@ export const ProjectAttachment = Node.create({
   addAttributes() {
     return {
       storekey: { default: null }, fileName: { default: '' }, contentType: { default: '' },
-      fileSize: { default: 0 }, width: { default: 100 }, layout: { default: 'original' },
+      fileSize: { default: 0 }, width: { default: 100 }, layout: { default: 'original' }, shotCompleted: { default: false },
     }
   },
   parseHTML() { return [{ tag: 'figure[data-project-attachment]' }] },

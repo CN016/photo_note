@@ -58,3 +58,10 @@ type ProjectStatusCounts struct {
 	Executed   int64 `json:"executed"`
 	Completed  int64 `json:"completed"`
 }
+
+// ProjectShotStatusCounts 是拍摄完成三态的完整搜索结果计数，与旧策划执行状态计数并存以保持接口兼容。
+type ProjectShotStatusCounts struct {
+	Unfinished int64 `json:"unfinished"`
+	InProgress int64 `json:"in_progress"`
+	Completed  int64 `json:"completed"`
+}
