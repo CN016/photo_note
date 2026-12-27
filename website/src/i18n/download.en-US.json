@@ -19,7 +19,7 @@
   "planned": "Planned",
   "miniBody": "The container approach and platform capabilities still need separate validation. No access link is available yet.",
   "notice": "Versions & downloads",
-  "noticeBody": "Choose a version for your device. Android downloads are test builds.",
+  "noticeBody": "Choose a version for your device. Windows and Android downloads are test builds.",
   "version": "Version",
   "architecture": "Architecture",
   "androidTest": "Android test build",
@@ -32,5 +32,10 @@
   "abi": {
     "arm64-v8a": "64-bit",
     "armeabi-v7a": "32-bit"
-  }
+  },
+  "windowsTest": "Unsigned Windows test build",
+  "windowsHeading": "From selection to delivery",
+  "windowsDetails": "Open your online workspace and copy matching JPG and RAW files on your PC. Windows may display a reputation warning during installation.",
+  "windowsSystem": "Windows 10 / 11 · x64",
+  "downloadExe": "Download EXE"
 }

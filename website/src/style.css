@@ -1200,3 +1200,8 @@ h1, h2 { font-weight: 500; }
   .hero { gap: 32px; }
   .actions { gap: 24px; flex-wrap: wrap; }
 }
+
+/* Windows 只有一个 x64 包，下载入口与安装说明并排，窄屏时按阅读顺序堆叠。 */
+.windows-download { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 16px; }
+.windows-download > div > p { font-size: 14px; color: var(--muted); line-height: 1.7; max-width: 38em; }
+@media (max-width: 800px) { .windows-download { grid-template-columns: minmax(0, 1fr); } }

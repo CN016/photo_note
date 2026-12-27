@@ -16,7 +16,7 @@ import {
   Collection,
   Link,
 } from "@element-plus/icons-vue";
-import { releaseUrl, siteConfig, androidDownload } from "./config";
+import { releaseUrl, siteConfig, androidDownload, windowsDownload } from "./config";
 
 const { t, locale } = useI18n();
 const isDownload = /\/download\/?(?:index\.html)?$/.test(
@@ -25,7 +25,11 @@ const isDownload = /\/download\/?(?:index\.html)?$/.test(
 const menuOpen = ref(false);
 const homeLink = computed(() => (isDownload ? "/" : "#top"));
 const features = [Picture, Document, Calendar, List, Wallet, Bell];
-const releases = siteConfig.releases.filter(release => release.platform !== 'android' || !androidDownload.variants.length);
+const installer = windowsDownload?.variants[0]
+const releases = siteConfig.releases.filter(release =>
+  (release.platform !== 'android' || !androidDownload.variants.length) &&
+  (release.platform !== 'windows' || !installer)
+)
 /** 安装包大小按当前语言格式化；摘要来自构建时对真实文件的校验。 */
 function packageSize(bytes: number) { return `${new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(bytes / 1024 / 1024)} MiB` }
 /** UA 仅用于推荐，不限制用户手动选择；精简 UA 无架构时优先推荐主流 64 位。 */
@@ -304,6 +308,28 @@ if (siteConfig.siteUrl) {
             <div class="scene mountain"></div>
             <div class="scene sea"></div>
           </div>
+        </article>
+        <article v-if="installer && windowsDownload" id="windows" class="android-download windows-download">
+          <div>
+            <div class="android-heading">
+              <Monitor class="platform-icon" />
+              <div>
+                <span class="status">{{ t('download.windowsTest') }}</span>
+                <h2>{{ t('download.windowsHeading') }}</h2>
+              </div>
+            </div>
+            <p>{{ t('download.windowsDetails') }}</p>
+          </div>
+          <section class="android-package">
+            <h3>{{ t('download.windowsSystem') }}</h3>
+            <p>{{ t('download.version') }} {{ windowsDownload.version }} · {{ packageSize(installer.bytes) }}</p>
+            <a class="button small" :href="installer.url" :download="installer.filename">{{ t('download.downloadExe') }}<ArrowRight /></a>
+            <details class="checksum">
+              <summary>{{ t('download.checksum') }}</summary>
+              <code>{{ installer.sha256 }}</code>
+              <a class="text-link" :href="installer.checksumUrl" download>{{ t('download.checksumFile') }}</a>
+            </details>
+          </section>
         </article>
         <article v-if="androidDownload.variants.length" id="android" class="android-download">
           <div class="android-heading"><Iphone class="platform-icon" /><div><span class="status">{{ t('download.androidTest') }}</span><h2>{{ t('download.androidHeading') }}</h2></div></div>

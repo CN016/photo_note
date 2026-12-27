@@ -19,7 +19,7 @@
   "planned": "规划中",
   "miniBody": "小程序的承载方式与能力仍需单独验证，当前暂无访问入口。",
   "notice": "关于版本与下载",
-  "noticeBody": "请选择适合设备的版本。当前安卓安装包为测试版。",
+  "noticeBody": "请选择适合设备的版本。Windows 和安卓安装包均为测试版。",
   "version": "版本",
   "architecture": "架构",
   "androidTest": "安卓测试版",
@@ -32,5 +32,10 @@
   "abi": {
     "arm64-v8a": "64 位",
     "armeabi-v7a": "32 位"
-  }
+  },
+  "windowsTest": "Windows 未签名测试版",
+  "windowsHeading": "从选片到交付",
+  "windowsDetails": "在线访问工作台，按客户选片整理本机 JPG 和 RAW。首次安装时 Windows 可能显示信誉提示。",
+  "windowsSystem": "Windows 10 / 11 · x64",
+  "downloadExe": "下载安装包 EXE"
 }

@@ -7,13 +7,14 @@ if (!manifestUrl) throw new Error('请传入完整 release.json 地址，例如 
 const manifestResponse = await fetch(manifestUrl)
 assert.equal(manifestResponse.status, 200)
 const manifest = await manifestResponse.json()
-assert.deepEqual(manifest.variants.map(item => item.abi).sort(), ['arm64-v8a', 'armeabi-v7a'].sort())
+const windows = manifest.channel === 'unsigned-test'
+assert.deepEqual(manifest.variants.map(item => item.abi).sort(), windows ? ['x64'] : ['arm64-v8a', 'armeabi-v7a'].sort())
 for (const item of manifest.variants) {
   const url = new URL(item.url, manifestUrl)
   assert.equal(url.origin, new URL(manifestUrl).origin)
   const response = await fetch(url)
   assert.equal(response.status, 200, item.filename)
-  assert.match(response.headers.get('content-type') || '', /application\/vnd.android.package-archive/)
+  assert.match(response.headers.get('content-type') || '', windows ? /application\/octet-stream/ : /application\/vnd.android.package-archive/)
   const hash = createHash('sha256')
   let bytes = 0
   for await (const chunk of response.body) { hash.update(chunk); bytes += chunk.length }
@@ -24,5 +25,5 @@ for (const item of manifest.variants) {
   assert.equal((await checksum.text()).trim().split(/\s+/)[0], item.sha256)
   console.log(`${item.abi}: HTTP、MIME、长度、SHA-256、校验文件通过`)
 }
-assert.equal((await fetch(new URL('missing.apk', manifestUrl))).status, 404)
+assert.equal((await fetch(new URL(windows ? 'missing.exe' : 'missing.apk', manifestUrl))).status, 404)
 console.log('不存在的安装包返回 404：通过')

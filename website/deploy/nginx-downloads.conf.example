@@ -11,6 +11,16 @@ location ^~ /releases/android/ {
     add_header X-Content-Type-Options nosniff;
     try_files $uri =404;
 }
+location ^~ /releases/windows/ {
+    types {
+        application/octet-stream exe;
+        text/plain sha256;
+        application/json json;
+    }
+    default_type application/octet-stream;
+    add_header X-Content-Type-Options nosniff;
+    try_files $uri =404;
+}
 location / {
     try_files $uri $uri/ =404;
 }

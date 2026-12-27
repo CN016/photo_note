@@ -57,3 +57,9 @@ VITE_ANDROID_ASSET_BASE=/releases/android
 `VITE_SITE_URL` 当前配置为 `https://www.016imcn.love`。同源 APK 构建插件在 `releases/android/release.json` 中自动写入 `schema: 1`、`versionCode`、版本、渠道和已校验下载文件，兼容既有 `version/channel/minAndroid/variants` 字段。原生客户端比较安装版本号，并将“升级”固定跳转到官网下载页，不使用清单携带的任意外链。
 
 发布顺序为：递增 Android 壳版本和安装版本号 → 构建 APK → 构建/部署官网，保留 `releases/android/` 完整文件。版本记录建议 `Cache-Control: no-cache`，不可长期 immutable 缓存；不要只修改 JSON 制造不存在的版本。现有同源下载为调试签名测试包，不作为正式商店版本。
+
+## Windows 未签名测试版
+
+先按 PC 工程说明构建本批 x64 安装器及其 .sha256，确认未签名。设置 `VITE_WINDOWS_BUNDLED_DOWNLOADS=true` 和 `VITE_WINDOWS_ASSET_BASE=/releases/windows` 后执行 `pnpm build`。官网按 tauri.conf.json 的版本读取 PC 的 artifacts 目录，校验失败时阻止构建。此开关独立于正式版，启用时仅展示测试入口。保留安卓同源开关，禁止覆盖或移除其安装资源。
+
+合并 deploy/nginx-downloads.conf.example 中的两处静态资源规则，执行 `pnpm check:downloads https://你的官网域名/releases/windows/release.json` 并复验安卓清单。Windows 缺少 WebView2 时安装器会联网获取微软运行时，桌面业务页面需要网络。签名版上线前关闭此测试开关并更新正式版配置。
