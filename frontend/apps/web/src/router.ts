@@ -2,9 +2,11 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 import { checkBackendAvailability } from './backendHealth'
 import { api } from './api/client'
+import { isWindowsPC } from '../../../packages/platform-adapters'
 
-/** 根据当前设备宽度选择登录后的默认页面，桌面入口继续落在原图库页。 */
+/** Windows 客户端从交付开始，登录和恢复会话均回到同一入口，不接受外部跳转参数。 */
 export function defaultAuthenticatedRoute(): string {
+  if (isWindowsPC()) return '/delivery'
   const isMobile = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 768px)').matches
   return isMobile ? '/workbench' : '/inspirations'
 }

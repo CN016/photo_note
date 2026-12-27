@@ -1,0 +1,8 @@
+{
+  "identifier": "delivery",
+  "description": "WebView2 上报来源站点，Rust 在每次请求中进一步核对主视图的任务 UUID 及授权会话",
+  "local": false,
+  "webviews": ["main"],
+  "remote": { "urls": ["https://photo.016imcn.love/*"] },
+  "permissions": ["allow-scan-originals", "allow-copy-originals", "allow-copy-progress", "allow-stop-copy"]
+}

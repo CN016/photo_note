@@ -1,0 +1,8 @@
+{
+  "identifier": "appearance",
+  "description": "线上主视图仅可同步主题与显示语言的布尔值",
+  "local": false,
+  "webviews": ["main"],
+  "remote": { "urls": ["https://photo.016imcn.love/*"] },
+  "permissions": ["allow-set-appearance"]
+}

@@ -1,3 +1,6 @@
+export { isWindowsPC, windowsOriginals } from './windows'
+export type { OriginalCandidate, OriginalScan, CopyOutcome } from './windows'
+
 /** 原生只保存通知专属令牌；结构与后端token pair兼容，不接收密码或Web刷新凭据。 */
 interface NotificationSessionTokens { access_token: string; refresh_token: string; session_id: string; session_version: number; orgid: number; expires_in: number }
 

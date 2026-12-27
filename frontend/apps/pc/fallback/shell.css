@@ -1,0 +1,43 @@
+:root {
+  color-scheme: light dark;
+  --bar: #f8fafd; --fg: #1a2941; --muted: #50647e; --stroke: #dce4ef;
+  --hover: #e3ebf6; --tint: #e2f0ff; --accent: #145caa;
+  --ground: #f2f7ff; --glow: #e0edff; --cta: #2068c5;
+  font: 14px/1.45 "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: var(--fg); background: var(--bar);
+}
+
+  :root[data-theme=dark] {
+    --bar: #141c29; --fg: #f0f5ff; --muted: #aebed6; --stroke: #29374a;
+    --hover: #263448; --tint: #1d3654; --accent: #8ec5ff;
+    --ground: #101929; --glow: #172f50; --cta: #226bcc;
+  }
+body { margin: 0; height: 100vh; overflow: hidden; user-select: none; }
+.toolbar { display: flex; align-items: center; gap: 3px; padding: 0 9px 0 17px; box-shadow: inset 0 -1px var(--stroke); }
+.brand, button, a { display: inline-flex; align-items: center; justify-content: center; }
+.brand { gap: 9px; font-weight: 650; font-size: 15px; letter-spacing: -.35px; }
+.brand img { width: 26px; height: 26px; border-radius: 7px; }
+.rule { width: 1px; height: 17px; background: var(--stroke); margin: 0 10px 0 14px; }
+.spacer { flex: 1; height: 100%; }
+button { border: 0; background: transparent; height: 34px; width: 37px; color: var(--muted); cursor: pointer; padding: 0; border-radius: 8px; font: inherit; }
+button:hover { background: var(--hover); color: var(--fg); }
+button[data-action=close]:hover { background: #c42b38; color: white; }
+button.home { padding: 0 12px; height: 30px; width: auto; gap: 6px; margin-left: 5px; font-size: 13px; font-weight: 600; color: var(--accent); background: var(--tint); }
+button.home:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+i { display: inline-block; width: 17px; height: 17px; background: currentColor; mask: var(--icon) no-repeat center / contain; pointer-events: none; }
+i.back { --icon: url('icons/ArrowLeft.svg'); }
+i.reload { --icon: url('icons/RefreshRight.svg'); }
+i.delivery { --icon: url('icons/FolderOpened.svg'); }
+i.minimize { --icon: url('icons/Minus.svg'); }
+i.maximize { --icon: url('icons/FullScreen.svg'); }
+i.restore { --icon: url('icons/CopyDocument.svg'); }
+i.close { --icon: url('icons/Close.svg'); }
+i.connection { --icon: url('icons/Connection.svg'); height: 36px; width: 36px; }
+.offline { display: grid; place-items: center; text-align: center; background: radial-gradient(ellipse at 50% 35%, var(--glow), transparent 52%), var(--ground); }
+main { padding-bottom: 7vh; }
+.symbol { width: 76px; height: 76px; margin: 0 auto 24px; display: grid; place-items: center; border-radius: 24px; background: var(--bar); color: var(--accent); box-shadow: 0 8px 24px #16386110; }
+h1 { margin: 0 0 10px; font-size: 23px; font-weight: 600; }
+p { color: var(--muted); margin: 0 0 25px; }
+a { padding: 0 24px; height: 42px; gap: 8px; border-radius: 22px; color: #fff; background: var(--cta); text-decoration: none; font-weight: 600; }
+a:hover { filter: brightness(1.09); }

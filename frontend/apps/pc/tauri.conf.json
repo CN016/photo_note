@@ -1,0 +1,16 @@
+{
+  "productName": "LightNote",
+  "version": "1.0.0",
+  "identifier": "love.imcn016.photo.desktop",
+  "build": { "frontendDist": "fallback" },
+  "app": { "windows": [], "security": { "csp": "default-src 'self'; style-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost" } },
+  "bundle": {
+    "active": true, "publisher": "LightNote",
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": { "installerIcon": "icons/icon.ico", "installMode": "currentUser", "languages": ["SimpChinese", "English"] }
+    }
+  }
+}
