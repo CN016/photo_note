@@ -31,11 +31,27 @@ func listProjectsHandler(projects *service.ProjectService) gin.HandlerFunc {
 			writeError(c, err)
 			return
 		}
-		if len(c.QueryArray("q")) > 1 || len(c.QueryArray("status")) > 1 {
-			writeError(c, fault.InvalidRequest("q 和 status 查询参数不能重复"))
+		if len(c.QueryArray("q")) > 1 || len(c.QueryArray("status")) > 1 || len(c.QueryArray("shot_status")) > 1 {
+			writeError(c, fault.InvalidRequest("q、status 和 shot_status 查询参数不能重复"))
 			return
 		}
-		result, err := projects.ListFiltered(c.Request.Context(), claims.UserBusinessID, c.Query("q"), c.Query("status"), page)
+		hasShotStatus := false
+		for key := range c.Request.URL.Query() {
+			if key == "shot_status" {
+				hasShotStatus = true
+				break
+			}
+		}
+		var result service.ProjectListView
+		if hasShotStatus {
+			if c.Query("status") != "" {
+				writeError(c, fault.InvalidRequest("status 和 shot_status 不能同时使用"))
+				return
+			}
+			result, err = projects.ListShotFiltered(c.Request.Context(), claims.UserBusinessID, c.Query("q"), c.Query("shot_status"), page)
+		} else {
+			result, err = projects.ListFiltered(c.Request.Context(), claims.UserBusinessID, c.Query("q"), c.Query("status"), page)
+		}
 		if err != nil {
 			writeError(c, err)
 			return
