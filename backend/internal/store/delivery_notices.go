@@ -16,7 +16,10 @@ import (
 // PendingDeliveryEvents 仅通知 worker 可跨空间扫描；随后逐条使用原始空间上下文处理。
 func (s *PostgresStore) PendingDeliveryEvents(ctx context.Context) ([]model.DeliveryEvent, error) {
 	events := []model.DeliveryEvent{}
-	err := s.db.WithContext(tenant.System(ctx)).Where("notified = false AND action IN ?", []string{"selection_submitted", "reopen", "publish_final", "received", "export_completed", "export_failed"}).Order("created_at").Limit(30).Find(&events).Error
+	err := s.db.WithContext(tenant.System(ctx)).Where("notified = false AND action IN ?", []string{
+		"selection_submitted", "reopen", "publish_final", "received", "export_completed", "export_failed",
+		"revision_requested", "return_revision", "revision_resolved",
+	}).Order("created_at").Limit(30).Find(&events).Error
 	return events, persistenceError(err)
 }
 

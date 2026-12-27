@@ -115,6 +115,7 @@ func checkSchema(ctx context.Context, connection *gorm.DB) error {
 		"delivery_rounds":             &model.DeliveryRound{},
 		"delivery_events":             &model.DeliveryEvent{},
 		"delivery_preloads":           &model.DeliveryPreload{},
+		"delivery_revisions":          &model.DeliveryRevision{},
 		"portfolios":                  &model.Portfolio{},
 		"portfolio_photos":            &model.PortfolioPhoto{},
 		"portfolio_projects":          &model.PortfolioProject{},
@@ -139,6 +140,17 @@ func checkSchema(ctx context.Context, connection *gorm.DB) error {
 				return fmt.Errorf("PostgreSQL schema 缺少反馈通知任务表 feedback_notification_jobs，请先执行 backend/migrations/000013_feedback_notifications.sql")
 			}
 			return fmt.Errorf("PostgreSQL schema 缺少表 %s，请先执行 backend/migrations 中的版本化 SQL", name)
+		}
+		if name == "delivery_tasks" || name == "delivery_photos" {
+			columns := []string{"project_id", "allow_revision", "latest_batch"}
+			if name == "delivery_photos" {
+				columns = []string{"previous_id", "purge_pending", "upload_id"}
+			}
+			for _, column := range columns {
+				if !connection.WithContext(ctx).Migrator().HasColumn(table, column) {
+					return fmt.Errorf("PostgreSQL schema 缺少 %s.%s，请先执行交付迁移 000035", name, column)
+				}
+			}
 		}
 		if name == "projects" && !connection.WithContext(ctx).Migrator().HasColumn(table, "DefaultReadOnly") {
 			return fmt.Errorf("PostgreSQL schema 缺少 projects.default_read_only，请先执行 backend/migrations/000026_project_default_read_only.sql")

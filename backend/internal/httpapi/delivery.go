@@ -1,9 +1,12 @@
 package httpapi
 
 import (
+	"encoding/base64"
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -17,7 +20,12 @@ func registerDeliveryRoutes(api, protected *gin.RouterGroup, s *service.Delivery
 		return
 	}
 	protected.GET("/deliveries", func(c *gin.Context) {
-		items, err := s.List(c.Request.Context())
+		projectID, err := deliveryOptionalUUID(c.Query("project_id"))
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		items, err := s.List(c.Request.Context(), projectID)
 		if err != nil {
 			writeError(c, err)
 			return
@@ -92,7 +100,17 @@ func registerDeliveryRoutes(api, protected *gin.RouterGroup, s *service.Delivery
 				return
 			}
 		}
-		photo, err := s.Upload(c.Request.Context(), id, version, round, c.PostForm("kind"), header.Filename, c.PostForm("group_name"), f)
+		revisionID, err := deliveryOptionalUUID(c.PostForm("revision_id"))
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		uploadID, err := deliveryOptionalUUID(c.PostForm("upload_id"))
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		photo, err := s.Upload(c.Request.Context(), id, version, round, c.PostForm("kind"), header.Filename, c.PostForm("group_name"), f, service.DeliveryUploadOptions{RevisionID: revisionID, UploadID: uploadID})
 		if err != nil {
 			writeError(c, err)
 			return
@@ -119,7 +137,13 @@ func registerDeliveryRoutes(api, protected *gin.RouterGroup, s *service.Delivery
 			c.Abort()
 			return
 		}
-		ctx, id, err := s.Resolve(c.Request.Context(), c.Param("token"), c.GetHeader("X-Delivery-Code"))
+		code, err := deliveryAccessCode(c.GetHeader("Authorization"), c.GetHeader("X-Delivery-Code"))
+		if err != nil {
+			writeError(c, err)
+			c.Abort()
+			return
+		}
+		ctx, id, err := s.Resolve(c.Request.Context(), c.Param("token"), code)
 		if err != nil {
 			writeError(c, err)
 			c.Abort()
@@ -145,8 +169,32 @@ func registerDeliveryRoutes(api, protected *gin.RouterGroup, s *service.Delivery
 		}
 		writeData(c, 200, gin.H{"saved": true})
 	})
+	public.POST("/revisions", func(c *gin.Context) {
+		var in service.DeliveryRevisionRequest
+		if err := decodeJSON(c, &in); err != nil {
+			writeError(c, err)
+			return
+		}
+		if err := s.RequestRevisions(c.Request.Context(), c.MustGet("delivery_id").(uuid.UUID), in); err != nil {
+			writeError(c, err)
+			return
+		}
+		writeData(c, 200, gin.H{"saved": true})
+	})
 	public.POST("/receive", func(c *gin.Context) {
-		if err := s.Receive(c.Request.Context(), c.MustGet("delivery_id").(uuid.UUID)); err != nil {
+		// 旧版不带请求体，只由服务端按首批、未开启返修的规则处理。
+		var batch []int
+		if c.Request.ContentLength != 0 {
+			var in struct {
+				Batch int `json:"batch"`
+			}
+			if err := decodeJSON(c, &in); err != nil {
+				writeError(c, err)
+				return
+			}
+			batch = []int{in.Batch}
+		}
+		if err := s.Receive(c.Request.Context(), c.MustGet("delivery_id").(uuid.UUID), batch...); err != nil {
 			writeError(c, err)
 			return
 		}
@@ -157,6 +205,34 @@ func registerDeliveryRoutes(api, protected *gin.RouterGroup, s *service.Delivery
 	public.POST("/exports", deliveryCreateExport(s, true))
 	public.GET("/exports/:job_id", deliveryExportStatus(s, true, false))
 	public.GET("/exports/:job_id/file", deliveryExportStatus(s, true, true))
+}
+
+// deliveryOptionalUUID 用于可选的策划、返修和上传标识。空值兼容旧版请求，非空必须是有效业务 UUID。
+func deliveryOptionalUUID(raw string) (*uuid.UUID, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil || id == uuid.Nil {
+		return nil, fault.InvalidRequest("交付关联编号无效")
+	}
+	return &id, nil
+}
+
+// deliveryAccessCode 只在公开分享路由识别专用认证方案，兼容旧版请求头。账号 Bearer 不作为访问码。
+func deliveryAccessCode(auth, legacy string) (string, error) {
+	scheme, data, _ := strings.Cut(auth, " ")
+	if !strings.EqualFold(scheme, "DeliveryCode") {
+		return legacy, nil
+	}
+	if len(data) > 344 || data == "" {
+		return "", fault.Unauthorized()
+	}
+	raw, err := base64.StdEncoding.DecodeString(data)
+	if err != nil || !utf8.Valid(raw) || utf8.RuneCount(raw) > 64 {
+		return "", fault.Unauthorized()
+	}
+	return string(raw), nil
 }
 
 // deliveryRatings 批量设置底片星级，不接受客户端指定任务归属。
@@ -189,7 +265,7 @@ func deliveryRatings(s *service.DeliveryService) gin.HandlerFunc {
 	}
 }
 
-// deliveryPurge 物理删除一星底片；调用方必须已确认不可恢复。
+// deliveryPurge 提交低星底片清理，返回已从工作区移除的数量；文件服务按已提交清单异步回收。
 func deliveryPurge(s *service.DeliveryService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := parseBusinessID(c)

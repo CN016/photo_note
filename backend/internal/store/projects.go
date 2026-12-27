@@ -117,6 +117,10 @@ func (store *PostgresStore) DeleteProject(ctx context.Context, userID, projectID
 		if err := tx.Where("user_id = ? AND project_id = ?", userID, projectID).Delete(&model.PortfolioProject{}).Error; err != nil {
 			return persistenceError(err)
 		}
+		// 删除策划只解除交付关联，分享、原件和客户的选片记录仍属于同一位摄影师。
+		if err := tx.Model(&model.DeliveryTask{}).Where("user_id = ? AND project_id = ?", userID, projectID).UpdateColumn("project_id", nil).Error; err != nil {
+			return persistenceError(err)
+		}
 		return nil
 	})
 }

@@ -9,6 +9,10 @@ import (
 // DeliveryTask 是创建者私有的交付任务；分享摘要、内部备注和归属不直接序列化。
 type DeliveryTask struct {
 	BaseModel
+	// ProjectID 仅创建时关联本人的有效策划；最新发布批次只在发布精修事务中递增。
+	ProjectID        *uuid.UUID `json:"project_id,omitempty"`
+	AllowRevision    bool       `json:"allow_revision"`
+	LatestBatch      int        `json:"latest_batch"`
 	UserID           uuid.UUID  `json:"-"`
 	Title            string     `json:"title"`
 	Customer         string     `json:"customer"`
@@ -49,11 +53,30 @@ type DeliveryPhoto struct {
 	Mark           string     `json:"-"`
 	Rating         int        `json:"rating"`
 	SourceID       *uuid.UUID `json:"source_id"`
+	PreviousID     *uuid.UUID `json:"previous_id"` // 新成片所替换的精修 UUID，与原底片的 SourceID 独立。
+	PurgePending   bool       `json:"-"`           // 已通过清理校验并提交，等待文件服务回收，不再参与发布。
+	UploadID       *uuid.UUID `json:"-"`           // 作用域内的上传幂等标识，不用原始文件名判断重试成功。
 	PublishedBatch int        `json:"published_batch"`
 }
 
 // TableName 对应交付资产表。
 func (DeliveryPhoto) TableName() string { return "delivery_photos" }
+
+// DeliveryRevision 保存客户针对某一版已发布精修的反馈。解决前的草稿关联仅摄影师可见。
+type DeliveryRevision struct {
+	BaseModel
+	UserID        uuid.UUID  `json:"-"`
+	TaskID        uuid.UUID  `json:"-"`
+	PhotoID       uuid.UUID  `json:"photo_id"`
+	Batch         int        `json:"-"`
+	Note          string     `json:"note"`
+	Status        string     `json:"status"`
+	Reply         string     `json:"reply"`
+	ReplacementID *uuid.UUID `json:"replacement_id"`
+}
+
+// TableName 固定交付返修表，避免隐式迁移。
+func (DeliveryRevision) TableName() string { return "delivery_revisions" }
 
 // DeliveryPreload 按客户轮次或摄影师任务级保存预下载勾选；与选片草稿独立并发。
 type DeliveryPreload struct {

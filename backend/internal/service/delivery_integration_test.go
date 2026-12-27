@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,21 +37,31 @@ func deliveryTestService(t *testing.T) (*DeliveryService, *gorm.DB) {
 	if dsn == "" {
 		t.Skip("未配置独立 PostgreSQL 测试库，交付数据库验证跳过")
 	}
+	// 每个连接均指向专用 schema，避免并发上传新建连接时越过测试隔离。
+	schema := "delivery_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
+		u, err := url.Parse(dsn)
+		if err != nil {
+			t.Fatal("测试库地址格式无效")
+		}
+		q := u.Query()
+		q.Set("search_path", schema)
+		u.RawQuery = q.Encode()
+		dsn = u.String()
+	} else {
+		dsn += " search_path=" + schema
+	}
 	db, err := gorm.Open(postgres.New(postgres.Config{DSN: dsn, PreferSimpleProtocol: true}), &gorm.Config{DisableForeignKeyConstraintWhenMigrating: true, TranslateError: true, Logger: logger.Discard})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sqlDB, _ := db.DB()
-	// 清理事务内会经文件服务再次校验归属，需要额外连接；任务行锁仍保证业务串行。
+	// 并发上传与后台任务可以使用不同连接。
 	sqlDB.SetMaxOpenConns(4)
-	schema := "delivery_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	if err = db.Exec(`CREATE SCHEMA "` + schema + `"`).Error; err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Exec(`DROP SCHEMA "` + schema + `" CASCADE`).Error; _ = sqlDB.Close() })
-	if err = db.Exec(`SET search_path TO "` + schema + `", public`).Error; err != nil {
-		t.Fatal(err)
-	}
 	migrations, _ := filepath.Glob(filepath.Join("..", "..", "migrations", "*.sql"))
 	for _, file := range migrations {
 		raw, err := os.ReadFile(file)
@@ -175,6 +186,11 @@ func TestDeliveryLifecyclePostgres(t *testing.T) {
 	if err = s.Select(publicCtx, id, selection); err != nil {
 		t.Fatal("提交未幂等", err)
 	}
+	changed := selection
+	changed.Notes = map[string]string{"overall": "不同的备注"}
+	if err = s.Select(publicCtx, id, changed); !fault.Is(err, 409, "conflict") {
+		t.Fatal("不同备注被误报为已提交", err)
+	}
 	selection.Submit = false
 	if err = s.Select(publicCtx, id, selection); !fault.Is(err, 409, "conflict") {
 		t.Fatal("提交后可修改", err)
@@ -199,8 +215,8 @@ func TestDeliveryLifecyclePostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.CreateExport(ctx, id, "proof", false, []string{p2.String()}); !fault.Is(err, 404, "not_found") {
-		t.Fatal("导出子集可混入未选原片", err)
+	if _, err = s.CreateExport(ctx, id, "proof", false, []string{uuid.NewString()}); !fault.Is(err, 404, "not_found") {
+		t.Fatal("导出子集可混入其他任务原片", err)
 	}
 	duplicate, err := s.CreateExport(ctx, id, "proof", false, []string{p1.String()})
 	if err != nil || duplicate.BusinessID != job.BusinessID {
@@ -267,6 +283,12 @@ func TestDeliveryLifecyclePostgres(t *testing.T) {
 		t.Fatal("旧轮次可回写", err)
 	}
 	command("revoke")
+	if _, err = s.Get(publicCtx, id, true); !fault.Is(err, 404, "not_found") {
+		t.Fatal("撤销后在途请求仍可读详情", err)
+	}
+	if _, _, _, _, err = s.OpenPhoto(publicCtx, id, p1, false, true); !fault.Is(err, 404, "not_found") {
+		t.Fatal("撤销后在途请求仍可读图", err)
+	}
 	if _, _, err = s.Resolve(context.Background(), share, ""); !fault.Is(err, 404, "not_found") {
 		t.Fatal("撤销失效", err)
 	}
@@ -372,8 +394,44 @@ func TestDeliveryRatingPreloadPurgePostgres(t *testing.T) {
 	if _, err = s.CreateExport(ctx, id, "proof", false, []string{b.String()}); err != nil {
 		t.Fatal("预下载子集导出失败", err)
 	}
+	// 整批不合格必须在任何文件被移除之前拒绝，包括排在第一位的原片及预览。
+	if _, err = s.Purge(ctx, id, []uuid.UUID{a, b}, 1); !fault.Is(err, 409, "conflict") {
+		t.Fatal("混合清单未拒绝", err)
+	}
+	for _, original := range []bool{false, true} {
+		r, _, _, _, e := s.OpenPhoto(ctx, id, a, original, false)
+		if e != nil {
+			t.Fatal("无效整批请求不应删除文件", e)
+		}
+		r.Close()
+	}
 	if _, err = s.Purge(ctx, id, []uuid.UUID{a}, 1); err != nil {
 		t.Fatal("一星未发布照片应可清理", err)
+	}
+	pending, err := s.repository.PendingDeliveryPurges(context.Background())
+	if err != nil || len(pending) != 1 || pending[0].BusinessID != a {
+		t.Fatal("待回收清单缺失", err)
+	}
+	if _, _, _, _, err = s.OpenPhoto(ctx, id, a, true, false); !fault.Is(err, 404, "not_found") {
+		t.Fatal("待清理原片仍然可读", err)
+	}
+	// 后台第一次回收失败时保留标记行，后续恢复文件服务后重试完成。
+	realBackend := s.files.backend
+	s.files.backend = nil
+	s.cleanPurges(context.Background())
+	s.files.backend = realBackend
+	if items, e := s.repository.PendingDeliveryPurges(context.Background()); e != nil || len(items) != 1 {
+		t.Fatal("回收失败时丢失待重试记录", e)
+	}
+	s.cleanPurges(context.Background())
+	if items, e := s.repository.PendingDeliveryPurges(context.Background()); e != nil || len(items) != 0 {
+		t.Fatal("清理未完成", e)
+	}
+	for _, key := range []string{pending[0].OriginalKey, pending[0].PreviewKey} {
+		if r, _, _, e := s.files.OpenContext(ctx, key); e == nil {
+			r.Close()
+			t.Fatal("清理后仍能读到物理文件")
+		}
 	}
 	detail, _ = s.Get(ctx, id, false)
 	if len(detail.Photos) != 2 {
@@ -461,7 +519,17 @@ func TestDeliveryAccessCodeAndDeadlinePostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	share, err := s.Command(ctx, task.BusinessID, DeliveryCommand{Version: 1, Action: "share"})
+	var src bytes.Buffer
+	if err := jpeg.Encode(&src, image.NewRGBA(image.Rect(0, 0, 42, 42)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Upload(ctx, task.BusinessID, 1, nil, "proof", "A.jpg", "", &src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Command(ctx, task.BusinessID, DeliveryCommand{Version: 2, Action: "publish"}); err != nil {
+		t.Fatal(err)
+	}
+	share, err := s.Command(ctx, task.BusinessID, DeliveryCommand{Version: 3, Action: "share"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +544,7 @@ func TestDeliveryAccessCodeAndDeadlinePostgres(t *testing.T) {
 	}
 	past := time.Now().Add(-time.Hour)
 	in.ExpiresAt = &past
-	if _, err = s.Command(ctx, task.BusinessID, DeliveryCommand{Version: 2, Action: "settings", Settings: &in}); err != nil {
+	if _, err = s.Command(ctx, task.BusinessID, DeliveryCommand{Version: 4, Action: "settings", Settings: &in}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err = s.Resolve(context.Background(), share, "test-only-code"); !fault.Is(err, 404, "not_found") {

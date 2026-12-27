@@ -15,6 +15,7 @@ import (
 )
 
 type deliveryExportRepository interface {
+	DeliveryExportTask(context.Context, uuid.UUID) (model.DeliveryTask, error)
 	CreateDeliveryExport(context.Context, *model.DeliveryExport) error
 	FindDeliveryExport(context.Context, uuid.UUID, uuid.UUID) (model.DeliveryExport, error)
 	ClaimDeliveryExport(context.Context) (model.DeliveryExport, bool, error)
@@ -48,7 +49,7 @@ func (s *DeliveryService) CreateExport(ctx context.Context, id uuid.UUID, kind s
 	if kind != "proof" && kind != "final" {
 		return DeliveryExportView{}, fault.InvalidRequest("无效导出类型")
 	}
-	if public && ((kind == "proof" && !detail.Task.AllowOriginal) || (kind == "final" && !detail.Task.AllowDownload)) {
+	if public && !canExportDelivery(detail.Task, kind) {
 		return DeliveryExportView{}, fault.NotFound()
 	}
 	chosen := map[string]bool{}
@@ -123,17 +124,22 @@ func (s *DeliveryService) exportJob(ctx context.Context, id, jobID uuid.UUID, pu
 	if err != nil {
 		return j, err
 	}
-	detail, err := s.Get(ctx, id, public)
+	task, err := repository.DeliveryExportTask(ctx, id)
 	if err != nil {
 		return j, err
 	}
-	if j.TaskVersion != detail.Task.Version {
+	if j.TaskVersion != task.Version {
 		return j, fault.Conflict("任务已变化，请重新打包")
 	}
-	if public && (!j.Public || (j.Kind == "proof" && !detail.Task.AllowOriginal) || (j.Kind == "final" && !detail.Task.AllowDownload)) {
+	if public && (!j.Public || !canExportDelivery(taskView(task), j.Kind)) {
 		return j, fault.NotFound()
 	}
 	return j, nil
+}
+
+// canExportDelivery 与单张下载共用业务规则。未启用返修时，保留既有即时下载权限。
+func canExportDelivery(t DeliveryTaskView, kind string) bool {
+	return kind == "proof" && t.AllowOriginal || kind == "final" && t.AllowDownload && (!t.AllowRevision || t.ReceivedAt != nil)
 }
 
 // OpenExport 完成后经 FileService 再次校验归属，不能直接把存储 key 返回客户。
@@ -165,6 +171,7 @@ func (s *DeliveryService) RunExportWorker(ctx context.Context) {
 		case <-ticker.C:
 		}
 		s.cleanExports(ctx)
+		s.cleanPurges(ctx)
 		job, found, err := repository.ClaimDeliveryExport(ctx)
 		if err != nil || !found {
 			continue

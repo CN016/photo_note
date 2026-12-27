@@ -10,10 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"path"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/lib/pq"
@@ -28,7 +30,12 @@ import (
 
 // DeliveryRepository 将任务锁、租户查询和持久化事务置于同一边界，便于验证并发流转。
 type DeliveryRepository interface {
-	ListDeliveries(context.Context) ([]model.DeliveryTask, error)
+	ListDeliveries(context.Context, *uuid.UUID) ([]model.DeliveryTask, error)
+	FindProject(context.Context, uuid.UUID, uuid.UUID) (model.Project, error)
+	DeliveryPhotoForRead(context.Context, uuid.UUID, uuid.UUID, bool, bool) (model.DeliveryPhoto, error)
+	PurgeDeliveryPhotos(context.Context, uuid.UUID, []uuid.UUID, int) (int, error)
+	PendingDeliveryPurges(context.Context) ([]model.DeliveryPhoto, error)
+	FinishDeliveryPurge(context.Context, model.DeliveryPhoto, bool) error
 	CreateDelivery(context.Context, *model.DeliveryTask) error
 	ResolveDelivery(context.Context, string) (model.DeliveryTask, error)
 	DeliveryTransaction(context.Context, uuid.UUID, bool, func(*store.DeliveryBundle) error) error
@@ -74,11 +81,12 @@ type DeliveryPhotoView struct {
 
 // DeliveryDetail 返回当前任务的受控工作集；公开响应经裁剪，不暴露历史轮次和操作记录。
 type DeliveryDetail struct {
-	Task     DeliveryTaskView      `json:"task"`
-	Photos   []DeliveryPhotoView   `json:"photos"`
-	Rounds   []model.DeliveryRound `json:"rounds"`
-	Events   []DeliveryEventView   `json:"events"`
-	Preloads []DeliveryPreloadView `json:"preloads"`
+	Task      DeliveryTaskView       `json:"task"`
+	Photos    []DeliveryPhotoView    `json:"photos"`
+	Rounds    []model.DeliveryRound  `json:"rounds"`
+	Events    []DeliveryEventView    `json:"events"`
+	Preloads  []DeliveryPreloadView  `json:"preloads"`
+	Revisions []DeliveryRevisionView `json:"revisions"`
 }
 type DeliveryEventView struct {
 	Action string    `json:"action"`
@@ -97,6 +105,8 @@ type DeliveryPreloadView struct {
 
 // DeliveryInput 是全量任务设置，归属始终从服务端上下文取得。
 type DeliveryInput struct {
+	ProjectID        *uuid.UUID `json:"project_id"`
+	AllowRevision    *bool      `json:"allow_revision"` // 旧客户端未发送时保留已有设置。
 	Title            string     `json:"title"`
 	Customer         string     `json:"customer"`
 	Description      string     `json:"description"`
@@ -114,7 +124,7 @@ type DeliveryInput struct {
 
 // validateDeliveryInput 限制用户可控文本和数量，避免不可提交的选片规则。
 func validateDeliveryInput(in DeliveryInput) error {
-	if strings.TrimSpace(in.Title) == "" || len([]rune(in.Title)) > 120 || len([]rune(in.Customer)) > 120 || len(in.Description) > 8000 || len(in.InternalNote) > 8000 || len(in.AccessCode) > 64 {
+	if strings.TrimSpace(in.Title) == "" || utf8.RuneCountInString(in.Title) > 120 || utf8.RuneCountInString(in.Customer) > 120 || utf8.RuneCountInString(in.Description) > 4000 || utf8.RuneCountInString(in.InternalNote) > 4000 || utf8.RuneCountInString(in.AccessCode) > 64 {
 		return fault.InvalidRequest("交付名称、说明或访问码格式无效")
 	}
 	if in.LimitMode != "unlimited" && in.LimitMode != "max" && in.LimitMode != "exact" {
@@ -134,13 +144,29 @@ func taskView(t model.DeliveryTask) DeliveryTaskView {
 }
 
 // List 返回创建者私有任务，包含业务标识而不泄露分享摘要。
-func (s *DeliveryService) List(ctx context.Context) ([]DeliveryTaskView, error) {
-	items, err := s.repository.ListDeliveries(ctx)
+func (s *DeliveryService) List(ctx context.Context, projectID *uuid.UUID) ([]DeliveryTaskView, error) {
+	if err := s.validateProject(ctx, projectID); err != nil {
+		return nil, err
+	}
+	items, err := s.repository.ListDeliveries(ctx, projectID)
 	out := []DeliveryTaskView{}
 	for _, v := range items {
 		out = append(out, taskView(v))
 	}
 	return out, err
+}
+
+// validateProject 只接受当前用户在当前空间中可读的有效策划，缺失或跨域一律隐藏存在性。
+func (s *DeliveryService) validateProject(ctx context.Context, projectID *uuid.UUID) error {
+	if projectID == nil {
+		return nil
+	}
+	scope, err := tenant.Require(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = s.repository.FindProject(ctx, scope.UserID, *projectID)
+	return err
 }
 
 // Create 新建上传阶段任务；访问码为空表示不开启额外口令。
@@ -152,7 +178,10 @@ func (s *DeliveryService) Create(ctx context.Context, in DeliveryInput) (Deliver
 	if err = validateDeliveryInput(in); err != nil {
 		return DeliveryTaskView{}, err
 	}
-	t := model.DeliveryTask{BaseModel: model.BaseModel{BusinessID: uuid.New()}, UserID: scope.UserID, Stage: "upload", Status: "active", Version: 1}
+	if err = s.validateProject(ctx, in.ProjectID); err != nil {
+		return DeliveryTaskView{}, err
+	}
+	t := model.DeliveryTask{BaseModel: model.BaseModel{BusinessID: uuid.New()}, UserID: scope.UserID, Stage: "upload", Status: "active", Version: 1, ProjectID: in.ProjectID}
 	if err = s.assignSettings(&t, in); err != nil {
 		return DeliveryTaskView{}, err
 	}
@@ -177,6 +206,9 @@ func (s *DeliveryService) assignSettings(t *model.DeliveryTask, in DeliveryInput
 	t.ExpiresAt = in.ExpiresAt
 	t.AllowOriginal = in.AllowOriginal
 	t.AllowDownload = in.AllowDownload
+	if in.AllowRevision != nil {
+		t.AllowRevision = *in.AllowRevision
+	}
 	if in.ClearAccessCode {
 		t.AccessHash = ""
 	}
@@ -192,7 +224,7 @@ func (s *DeliveryService) assignSettings(t *model.DeliveryTask, in DeliveryInput
 
 // Get 的 public 参数仅供已验证分享授权的内部路径使用。
 func (s *DeliveryService) Get(ctx context.Context, id uuid.UUID, public bool) (DeliveryDetail, error) {
-	out := DeliveryDetail{Photos: []DeliveryPhotoView{}, Rounds: []model.DeliveryRound{}, Events: []DeliveryEventView{}, Preloads: []DeliveryPreloadView{}}
+	out := DeliveryDetail{Photos: []DeliveryPhotoView{}, Rounds: []model.DeliveryRound{}, Events: []DeliveryEventView{}, Preloads: []DeliveryPreloadView{}, Revisions: []DeliveryRevisionView{}}
 	err := s.repository.DeliveryTransaction(ctx, id, false, func(b *store.DeliveryBundle) error {
 		out.Task = taskView(b.Task)
 		allowed := map[string]bool{}
@@ -208,17 +240,34 @@ func (s *DeliveryService) Get(ctx context.Context, id uuid.UUID, public bool) (D
 				}
 			}
 		}
+		current := currentFinals(b.Photos)
 		for _, p := range b.Photos {
-			if !public || (p.Kind == "proof" && allowed[p.BusinessID.String()]) || (p.Kind == "final" && p.PublishedBatch > 0) {
+			if !public || (p.Kind == "proof" && allowed[p.BusinessID.String()]) || current[p.BusinessID] {
 				view := p
 				if public {
 					// 摄影师星级是内部筛片依据，不对客户返回；客户使用轮次里的 client_ratings。
 					view.Rating = 0
+					if view.SourceID != nil && !allowed[view.SourceID.String()] {
+						view.SourceID = nil
+					}
 				}
 				out.Photos = append(out.Photos, DeliveryPhotoView{view, p.BusinessID})
 			}
 		}
+		for _, rev := range b.Revisions {
+			if public {
+				if !current[rev.PhotoID] && (rev.Status != "resolved" || rev.ReplacementID == nil || !current[*rev.ReplacementID]) {
+					continue
+				}
+				// 草稿 ID 与未发布文件一并隐藏，客户只能在新版发布后看到其替换关系。
+				if rev.Status != "resolved" {
+					rev.ReplacementID = nil
+				}
+			}
+			out.Revisions = append(out.Revisions, DeliveryRevisionView{rev, rev.BusinessID, rev.CreatedAt})
+		}
 		if public {
+			out.Task.ProjectID = nil
 			out.Task.InternalNote = ""
 			out.Task.Customer = ""
 			out.Task.Shared = false
@@ -268,12 +317,13 @@ func filterIDs(ids []string, valid map[string]bool) []string {
 
 // DeliveryCommand 为每次管理操作携带乐观版本，避免旧页面覆盖新状态。
 type DeliveryCommand struct {
-	Version  int            `json:"version"`
-	Action   string         `json:"action"`
-	Value    string         `json:"value"`
-	PhotoIDs []uuid.UUID    `json:"photo_ids"`
-	SourceID *uuid.UUID     `json:"source_id"`
-	Settings *DeliveryInput `json:"settings"`
+	RevisionID *uuid.UUID     `json:"revision_id"`
+	Version    int            `json:"version"`
+	Action     string         `json:"action"`
+	Value      string         `json:"value"`
+	PhotoIDs   []uuid.UUID    `json:"photo_ids"`
+	SourceID   *uuid.UUID     `json:"source_id"`
+	Settings   *DeliveryInput `json:"settings"`
 }
 
 // Command 执行显式状态转换；发布、退回、确认均保留历史轮次。
@@ -289,6 +339,12 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 			if in.Settings == nil {
 				return fault.InvalidRequest("缺少设置")
 			}
+			if in.Settings.ProjectID != nil && (t.ProjectID == nil || *in.Settings.ProjectID != *t.ProjectID) {
+				return fault.InvalidRequest("不能变更已有任务的策划归属")
+			}
+			if in.Settings.AllowRevision != nil && !*in.Settings.AllowRevision && pendingRevisions(b) {
+				return fault.Conflict("请先处理待办返修")
+			}
 			if err := validateDeliveryInput(*in.Settings); err != nil {
 				return err
 			}
@@ -296,6 +352,9 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 				return err
 			}
 		case "share":
+			if t.Status != "active" && t.Status != "completed" || t.ExpiresAt != nil && !t.ExpiresAt.After(time.Now()) {
+				return fault.Conflict("请先恢复任务或调整分享有效期")
+			}
 			if t.CurrentRound < 1 {
 				return fault.Conflict("请先发布客户选片，再生成分享链接")
 			}
@@ -315,6 +374,9 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 			if in.Value == "completed" && t.Stage != "delivered" {
 				return fault.Conflict("请先发布精修交付")
 			}
+			if in.Value == "completed" && pendingRevisions(b) {
+				return fault.Conflict("请先处理待办返修")
+			}
 			t.Status = in.Value
 		case "stage":
 			if t.Status != "active" {
@@ -322,8 +384,14 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 			}
 			switch in.Value {
 			case "upload", "cull":
+				if t.CurrentRound > 0 {
+					return fault.Conflict("已发布选片，请查看相应页面或明确退回重选")
+				}
 				t.Stage = in.Value
 			case "retouch":
+				if t.Stage == "delivered" {
+					return fault.Conflict("已发布精修，请直接补传新批次")
+				}
 				r := currentRound(b)
 				if r == nil || r.Status != "confirmed" {
 					return fault.Conflict("请先确认客户选片")
@@ -362,7 +430,7 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 					case "group":
 						p.GroupName = in.Value
 					case "link":
-						if p.Kind != "final" || p.PublishedBatch > 0 {
+						if p.Kind != "final" || p.PublishedBatch > 0 || p.PreviousID != nil {
 							return fault.Conflict("仅能关联未发布精修")
 						}
 						p.SourceID = in.SourceID
@@ -377,8 +445,14 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 				return fault.Conflict("请先恢复任务")
 			}
 			old := currentRound(b)
-			if old != nil && old.Status == "open" && in.Action == "publish" {
+			if pendingRevisions(b) {
+				return fault.Conflict("请先处理待办返修")
+			}
+			if old != nil && in.Action == "publish" {
 				return fault.Conflict("当前仍在选片，请使用重新发布")
+			}
+			if old == nil && in.Action == "reopen" {
+				return fault.Conflict("请先发布选片")
 			}
 			ids := pq.StringArray{}
 			for _, p := range b.Photos {
@@ -421,6 +495,23 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 				}
 				r.ClientRatings = model.JSONB(ratingBytes)
 				r.SelectedIDs = ratingSelectionIDs(ids, filteredRatings)
+				// 新一轮只继承仍可见照片的备注与总备注，避免移除的图片或其意见跨轮次泄露。
+				var notes map[string]string
+				if err = json.Unmarshal(old.Notes, &notes); err != nil {
+					return err
+				}
+				for key := range notes {
+					if key != "overall" && !available[key] {
+						delete(notes, key)
+					}
+				}
+				if notes != nil {
+					data, err := json.Marshal(notes)
+					if err != nil {
+						return err
+					}
+					r.Notes = model.JSONB(data)
+				}
 				// 客户预下载只带入仍在新清单内的照片，已移除或已清理的照片不复活。
 				for _, p := range b.Preloads {
 					if p.Audience != "customer" || p.RoundNumber != old.Number {
@@ -446,12 +537,19 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 			b.Rounds = append(b.Rounds, r)
 			t.Stage = "select"
 		case "confirm":
+			if t.Status != "active" {
+				return fault.Conflict("请先恢复任务")
+			}
 			r := currentRound(b)
 			if r == nil || r.Status != "submitted" {
 				return fault.Conflict("客户尚未提交选片")
 			}
 			r.Status = "confirmed"
 			t.Stage = "retouch"
+		case "return_revision":
+			if err := returnRevision(b, in); err != nil {
+				return err
+			}
 		case "publish_final":
 			if t.Status != "active" {
 				return fault.Conflict("请先恢复任务")
@@ -460,10 +558,7 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 			if r == nil || r.Status != "confirmed" {
 				return fault.Conflict("请先确认选片")
 			}
-			batch := 0
-			for _, p := range b.Photos {
-				batch = max(batch, p.PublishedBatch)
-			}
+			batch := t.LatestBatch
 			count := 0
 			for i := range b.Photos {
 				if b.Photos[i].Kind == "final" && b.Photos[i].PublishedBatch == 0 {
@@ -475,6 +570,10 @@ func (s *DeliveryService) Command(ctx context.Context, id uuid.UUID, in Delivery
 				return fault.Conflict("没有待发布精修")
 			}
 			t.Stage = "delivered"
+			t.LatestBatch = batch + 1
+			if resolvePublishedRevisions(b) {
+				appendRevisionEvent(b, "revision_resolved")
+			}
 			t.ReceivedAt = nil
 		default:
 			return fault.InvalidRequest("不支持的交付操作")
@@ -497,25 +596,34 @@ func (s *DeliveryService) Rate(ctx context.Context, id uuid.UUID, photoIDs []uui
 	return s.repository.RateDeliveryPhotos(ctx, id, photoIDs, rating)
 }
 
-// Purge 物理删除一星底片；资格校验、文件清理和记录删除在同一任务锁内完成。
+// Purge 只有整批在任务锁内通过校验并提交后才会离开工作区；物理回收由后台按归属重试。
 func (s *DeliveryService) Purge(ctx context.Context, id uuid.UUID, photoIDs []uuid.UUID, maxRating int) (int, error) {
 	if maxRating < 1 || maxRating > 2 {
 		return 0, fault.InvalidField("max_rating", "只能清理一星或二星底片")
 	}
-	repository, ok := s.repository.(interface {
-		PurgeDeliveryPhotos(context.Context, uuid.UUID, []uuid.UUID, int, func(string) error) (int, error)
-	})
-	if !ok {
-		return 0, fault.Unavailable(nil)
+	return s.repository.PurgeDeliveryPhotos(ctx, id, photoIDs, maxRating)
+}
+
+// cleanPurges 不在事务中删除文件。两份文件均已回收后才删除记录，失败可在下次循环继续。
+func (s *DeliveryService) cleanPurges(ctx context.Context) {
+	items, err := s.repository.PendingDeliveryPurges(ctx)
+	if err != nil {
+		return
 	}
-	return repository.PurgeDeliveryPhotos(ctx, id, photoIDs, maxRating, func(key string) error {
-		err := s.files.Delete(ctx, key)
-		// 文件已不存在视为清理成功，允许事务失败后的重试继续完成记录删除。
-		if errors.Is(err, filestore.ErrFileNotFound) {
-			return nil
+	for _, p := range items {
+		if ctx.Err() != nil {
+			return
 		}
-		return err
-	})
+		scoped := tenant.WithScope(ctx, tenant.Scope{OrgID: p.OrgID, UserID: p.UserID})
+		done := true
+		for _, key := range []string{p.PreviewKey, p.OriginalKey} {
+			if err := s.files.Delete(scoped, key); err != nil && !errors.Is(err, filestore.ErrFileNotFound) {
+				done = false
+				break
+			}
+		}
+		_ = s.repository.FinishDeliveryPurge(scoped, p, done)
+	}
 }
 
 // DeliveryPreloadInput 是预下载清单的全量保存请求；版本 0 表示尚未建立服务器记录。
@@ -623,9 +731,22 @@ func preloadIDs(ids []string, valid map[string]bool, field string) ([]string, er
 	return out, nil
 }
 
+// DeliveryUploadOptions 对应可选的返修目标与客户端队列标识，旧版上传不传。
+type DeliveryUploadOptions struct {
+	RevisionID *uuid.UUID
+	UploadID   *uuid.UUID
+}
+
 // Upload 在有限解码并发中生成预览。新客户端传入当前轮次用于识别发布后的迟到上传；
 // 未传轮次的旧客户端仍按任务版本校验，兼容旧页面但会限制并发上传。
-func (s *DeliveryService) Upload(ctx context.Context, id uuid.UUID, version int, round *int, kind, name, group string, source io.Reader) (uuid.UUID, error) {
+func (s *DeliveryService) Upload(ctx context.Context, id uuid.UUID, version int, round *int, kind, name, group string, source io.Reader, options ...DeliveryUploadOptions) (uuid.UUID, error) {
+	var opt DeliveryUploadOptions
+	if len(options) > 0 {
+		opt = options[0]
+	}
+	if opt.RevisionID != nil && kind != "final" {
+		return uuid.Nil, fault.InvalidRequest("只有精修可以关联返修")
+	}
 	if kind != "proof" && kind != "final" {
 		return uuid.Nil, fault.InvalidRequest("无效的照片类型")
 	}
@@ -674,7 +795,9 @@ func (s *DeliveryService) Upload(ctx context.Context, id uuid.UUID, version int,
 		return uuid.Nil, err
 	}
 	photoID := uuid.New()
+	savedID := photoID
 	digest := sha256.Sum256(raw)
+	hash := hex.EncodeToString(digest[:])
 	err = s.repository.DeliveryTransaction(ctx, id, true, func(b *store.DeliveryBundle) error {
 		if round != nil {
 			// 同一轮次内的并发上传共享轮次快照，不因每次上传递增的任务版本互相冲突；
@@ -688,21 +811,40 @@ func (s *DeliveryService) Upload(ctx context.Context, id uuid.UUID, version int,
 		if b.Task.Status != "active" {
 			return fault.Conflict("任务当前不可上传")
 		}
-		if len(b.Photos) >= cfg.MaxPhotos {
-			return fault.Conflict("照片数量已达上限")
-		}
 		total := int64(len(raw) + len(preview))
 		for _, p := range b.Photos {
 			total += p.Bytes + int64(p.PreviewBytes)
-			if p.Kind == kind && p.Digest == hex.EncodeToString(digest[:]) && p.GroupName == group {
+			if opt.UploadID != nil && p.UploadID != nil && *p.UploadID == *opt.UploadID {
+				// 网络超时重试必须是同一上传项，不能因目录中恰有同名文件而误报成功。
+				matches := opt.RevisionID == nil && p.PreviousID == nil
+				for _, rev := range b.Revisions {
+					if opt.RevisionID != nil && rev.BusinessID == *opt.RevisionID && rev.ReplacementID != nil && *rev.ReplacementID == p.BusinessID {
+						matches = true
+					}
+				}
+				if !matches || p.Kind != kind || p.Digest != hash || p.GroupName != group || p.Filename != name {
+					return fault.Conflict("上传标识已被其他文件使用")
+				}
+				savedID = p.BusinessID
+				return nil
+			}
+			if p.Kind == kind && p.Digest == hash && p.GroupName == group {
 				return fault.Conflict("该文件已上传")
 			}
+		}
+		if len(b.Photos) >= cfg.MaxPhotos {
+			return fault.Conflict("照片数量已达上限")
 		}
 		if total > int64(cfg.MaxTaskBytes) {
 			return fault.Conflict("任务存储容量已达上限")
 		}
 		p := model.DeliveryPhoto{BaseModel: model.BaseModel{BusinessID: photoID}, UserID: b.Task.UserID, TaskID: id, Kind: kind, Filename: name, GroupName: group, OriginalKey: key, PreviewKey: pk, Digest: hex.EncodeToString(digest[:]), Bytes: int64(len(raw)), PreviewBytes: len(preview), Mark: "pending"}
-		if kind == "final" {
+		p.UploadID = opt.UploadID
+		if opt.RevisionID != nil {
+			if err := attachReplacement(b, &p, *opt.RevisionID); err != nil {
+				return err
+			}
+		} else if kind == "final" {
 			var matches []uuid.UUID
 			for _, v := range b.Photos {
 				if v.Kind == "proof" && strings.EqualFold(fileStem(v.Filename), fileStem(name)) {
@@ -717,11 +859,11 @@ func (s *DeliveryService) Upload(ctx context.Context, id uuid.UUID, version int,
 		b.Task.Version++
 		return nil
 	})
-	if err != nil {
+	if err != nil || savedID != photoID {
 		_ = s.files.Delete(context.WithoutCancel(ctx), pk)
 		_ = s.files.Delete(context.WithoutCancel(ctx), key)
 	}
-	return photoID, err
+	return savedID, err
 }
 
 func fileStem(name string) string  { return strings.TrimSuffix(name, path.Ext(name)) }
@@ -772,7 +914,8 @@ func (s *DeliveryService) Resolve(ctx context.Context, token, code string) (cont
 			return ctx, uuid.Nil, fault.Unauthorized()
 		}
 	}
-	return tenant.WithScope(ctx, tenant.Scope{OrgID: t.OrgID, UserID: t.UserID}), t.BusinessID, nil
+	scoped := tenant.WithScope(ctx, tenant.Scope{OrgID: t.OrgID, UserID: t.UserID})
+	return store.WithDeliveryGrant(scoped, t), t.BusinessID, nil
 }
 
 // AllowPublic 限制单进程每客户端每分钟公开请求；不保存令牌或访问码，避免暴力尝试拖垮哈希计算。
@@ -826,7 +969,10 @@ func (s *DeliveryService) Select(ctx context.Context, id uuid.UUID, in DeliveryS
 			if in.Ratings != nil {
 				candidate = ratingSelectionIDs(r.PhotoIDs, in.Ratings)
 			}
-			if in.Submit && sameIDs(r.SelectedIDs, candidate) {
+			// 即使精修清单相同，其他星级或备注不同仍是另一份反馈，不能把冲突误报成已保存。
+			var notes map[string]string
+			if in.Submit && sameIDs(r.SelectedIDs, candidate) && (in.Ratings == nil || maps.Equal(in.Ratings, parseClientRatings(r.ClientRatings))) &&
+				json.Unmarshal(r.Notes, &notes) == nil && maps.Equal(notes, in.Notes) {
 				return nil
 			}
 			return fault.Conflict("选片已锁定")
@@ -879,7 +1025,7 @@ func (s *DeliveryService) Select(ctx context.Context, id uuid.UUID, in DeliveryS
 			if k != "overall" && !allowed[k] {
 				return fault.InvalidRequest("备注引用未发布照片")
 			}
-			if len(v) > 2000 {
+			if utf8.RuneCountInString(v) > 2000 {
 				return fault.InvalidRequest("备注过长")
 			}
 		}
@@ -952,10 +1098,20 @@ func sameIDs(a, b []string) bool {
 }
 
 // Receive 记录客户显式收片，不以页面访问或发起下载推断收片完成。
-func (s *DeliveryService) Receive(ctx context.Context, id uuid.UUID) error {
+func (s *DeliveryService) Receive(ctx context.Context, id uuid.UUID, batch ...int) error {
 	return s.repository.DeliveryTransaction(ctx, id, true, func(b *store.DeliveryBundle) error {
 		if b.Task.Stage != "delivered" {
 			return fault.Conflict("尚未发布精修")
+		}
+		// 旧端无批次仅兼容未启用返修的首批交付，旧页面不得代替客户签收重发后的新版本。
+		if len(batch) == 0 && (b.Task.LatestBatch != 1 || b.Task.AllowRevision) || len(batch) > 0 && batch[0] != b.Task.LatestBatch {
+			return fault.Conflict("交付批次已变化，请刷新后确认收片")
+		}
+		if pendingRevisions(b) {
+			return fault.Conflict("尚有待处理返修")
+		}
+		if b.Task.Status != "active" && b.Task.Status != "completed" {
+			return fault.Conflict("当前不能确认收片")
 		}
 		if b.Task.ReceivedAt == nil {
 			now := time.Now()
@@ -967,77 +1123,25 @@ func (s *DeliveryService) Receive(ctx context.Context, id uuid.UUID) error {
 	})
 }
 
-// OpenPhoto 在文件服务之前校验任务关联、发布快照和下载开关，不接受任意 storekey。
+// OpenPhoto 查询单个已授权的资产，原始文件和预览均通过 FileService 再次检查私有归属。
 func (s *DeliveryService) OpenPhoto(ctx context.Context, id, photoID uuid.UUID, original, public bool) (io.ReadCloser, int64, string, string, error) {
-	var photo model.DeliveryPhoto
-	err := s.repository.DeliveryTransaction(ctx, id, false, func(b *store.DeliveryBundle) error {
-		for _, p := range b.Photos {
-			if p.BusinessID == photoID {
-				photo = p
-				break
-			}
-		}
-		if photo.BusinessID == uuid.Nil {
-			return fault.NotFound()
-		}
-		if public {
-			allowed := false
-			if photo.Kind == "proof" {
-				r := currentRound(b)
-				if r != nil {
-					for _, v := range r.PhotoIDs {
-						if v == photoID.String() {
-							allowed = true
-						}
-					}
-				}
-				if original && !b.Task.AllowOriginal {
-					return fault.NotFound()
-				}
-			} else {
-				allowed = photo.PublishedBatch > 0
-				if original && !b.Task.AllowDownload {
-					return fault.NotFound()
-				}
-			}
-			if !allowed {
-				return fault.NotFound()
-			}
-		}
-		return nil
-	})
+	photo, err := s.repository.DeliveryPhotoForRead(ctx, id, photoID, original, public)
 	if err != nil {
 		return nil, 0, "", "", err
 	}
-	key := photo.PreviewKey
-	name := "preview.jpg"
+	key, name := photo.PreviewKey, "preview.jpg"
 	if original {
-		key = photo.OriginalKey
-		name = photo.Filename
+		key, name = photo.OriginalKey, photo.Filename
 	}
 	r, n, mime, err := s.files.OpenContext(ctx, key)
 	return r, n, mime, name, err
 }
 
-// OpenPhotoThumbnail 先经过与大预览相同的发布授权，再使用文件服务的有界缩略图缓存。
+// OpenPhotoThumbnail 与预览共用同一份按照片授权的查询，不再打开大图或反复加载整份任务。
 func (s *DeliveryService) OpenPhotoThumbnail(ctx context.Context, id, photoID uuid.UUID, public bool) (io.ReadCloser, int64, error) {
-	r, _, _, _, err := s.OpenPhoto(ctx, id, photoID, false, public)
+	photo, err := s.repository.DeliveryPhotoForRead(ctx, id, photoID, false, public)
 	if err != nil {
 		return nil, 0, err
 	}
-	r.Close()
-	var key string
-	err = s.repository.DeliveryTransaction(ctx, id, false, func(b *store.DeliveryBundle) error {
-		for _, p := range b.Photos {
-			if p.BusinessID == photoID {
-				key = p.PreviewKey
-				return nil
-			}
-		}
-		return fault.NotFound()
-	})
-	if err != nil {
-		return nil, 0, err
-	}
-	return s.files.OpenThumbnail(ctx, key)
+	return s.files.OpenThumbnail(ctx, photo.PreviewKey)
 }
