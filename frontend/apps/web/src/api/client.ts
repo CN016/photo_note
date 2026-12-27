@@ -1,5 +1,6 @@
 import { ApiError, type ApiEnvelope, type ApiErrorEnvelope, type AuthResponse, type ConsoleConfigRecord, type ConsoleFeedbackRecord, type ConsoleInspirationRecord, type ConsoleUserRecord, type InspirationImageMetadata, type InspirationRecord, type InspirationStatistics, type LedgerFields, type LedgerImportItem, type LedgerImportResult, type LedgerRecord, type NoticeConfig, type NoticeConfigList, type NoticeDelivery, type NotificationPage, type PageResult, type PlanFields, type PlanRecord, type ProjectRecord, type ProjectSaveInput, type ProjectSummary, type PublicShootPlanQuestionnaire, type ScheduleBooking, type ScheduleBookingReceipt, type ScheduleFields, type ScheduleOccurrence, type SchedulePublicSlot, type ScheduleShare, type ShootPlanMatchInput, type ShootPlanQuestionnaire, type ShootPlanRecord, type ShootPlanReference, type ShootPlanSaveInput, type ShootPlanShare, type TagRecord, type TokenPair, type UserProfile } from './types'
 import { API_REQUEST_ORIGIN } from './config'
+import { deliveryCodeHeaders } from './deliveryAccess'
 import type { DeliveryTask, DeliveryDetail, DeliverySettings, DeliveryCommand, DeliverySelection, DeliveryPreloadInput } from './delivery'
 import { nativeShell, supportsNotificationMonitor } from '../../../../packages/platform-adapters'
 import type { InspirationProjectSummary, Environment, Organization, OrganizationMember, PortfolioRecord, PortfolioPhoto, PortfolioInput } from './types'
@@ -233,7 +234,7 @@ async function requestBlob(path: string, retry = true, cache: RequestCache = 'de
 
 /** 客户文件仍经过分享授权接口，错误返回沿用统一 API 错误，不把失败响应保存成照片。 */
 async function deliveryPublicBlob(path: string, code: string): Promise<Blob> {
-  const response = await fetch(`${API_BASE}${path}`, {headers:{'X-Delivery-Code':code},cache:'no-store'})
+  const response = await fetch(`${API_BASE}${path}`, {headers:deliveryCodeHeaders(code),cache:'no-store'})
   if (!response.ok) throw await parseFailure(response)
   return response.blob()
 }
@@ -255,8 +256,9 @@ export const api = {
   /** 仅申请独立通知会话；失败不触发Web刷新或清除Web凭据，交给异步通知初始化重试。 */
   notificationSession() { return notificationSessionRequest() },
   /** 独立交付模块复用会话代次校验；客户访问码只放请求头，不写 URL 或持久化存储。 */
-  deliveryList: () => request<{ items: DeliveryTask[] }>('/deliveries'),
-  deliveryCreate: (input: DeliverySettings) => request<DeliveryTask>('/deliveries', { method: 'POST', body: JSON.stringify(input) }),
+  /** 关联项目在服务端按会话和项目过滤，避免在最近 500 个交付中漏查。 */
+  deliveryList: (projectID?: string) => request<{ items: DeliveryTask[] }>(projectID ? `/deliveries?project_id=${encodeURIComponent(projectID)}` : '/deliveries'),
+  deliveryCreate: (input: DeliverySettings & { project_id?: string }) => request<DeliveryTask>('/deliveries', { method: 'POST', body: JSON.stringify(input) }),
   deliveryGet: (id: string) => request<DeliveryDetail>(`/deliveries/${encodeURIComponent(id)}`),
   deliveryAction: (id: string, input: DeliveryCommand) => request<{token: string}>(`/deliveries/${encodeURIComponent(id)}/actions`, {method:'POST',body:JSON.stringify(input)}),
   deliveryRate: (id: string, photo_ids: string[], rating: number) => request<{updated:number}>(`/deliveries/${encodeURIComponent(id)}/ratings`, {method:'POST',body:JSON.stringify({photo_ids,rating})}),
@@ -264,13 +266,21 @@ export const api = {
   deliverySaveOwnerPreload: (id: string, input: DeliveryPreloadInput) => request<{version:number}>(`/deliveries/${encodeURIComponent(id)}/preloads`, {method:'PUT',body:JSON.stringify(input)}),
   deliveryUpload: (id: string, body: FormData, signal?: AbortSignal) => request<{business_id:string}>(`/deliveries/${encodeURIComponent(id)}/photos`,{method:'POST',body,signal}),
   deliveryFile: (id: string, photo: string, original = false, thumbnail = false) => requestBlob(`/deliveries/${encodeURIComponent(id)}/photos/${encodeURIComponent(photo)}/file?original=${original ? 1 : 0}&thumbnail=${thumbnail ? 1 : 0}`, true, 'no-store'),
-  deliveryCreateExport: (id: string, kind: string, token = '', code = '', photo_ids: string[] = []) => request<import('./delivery').DeliveryExport>(token ? `/delivery-shares/${encodeURIComponent(token)}/exports` : `/deliveries/${encodeURIComponent(id)}/exports`,{method:'POST',headers:token?{'X-Delivery-Code':code}:{},body:JSON.stringify({kind,photo_ids})},!token),
-  deliveryExportStatus: (id: string, job: string, token = '', code = '') => request<import('./delivery').DeliveryExport>(token ? `/delivery-shares/${encodeURIComponent(token)}/exports/${job}` : `/deliveries/${encodeURIComponent(id)}/exports/${job}`,{headers:token?{'X-Delivery-Code':code}:{}},!token),
+  deliveryCreateExport: (id: string, kind: string, token = '', code = '', photo_ids: string[] = []) => request<import('./delivery').DeliveryExport>(token ? `/delivery-shares/${encodeURIComponent(token)}/exports` : `/deliveries/${encodeURIComponent(id)}/exports`,{method:'POST',headers:token?deliveryCodeHeaders(code):{},body:JSON.stringify({kind,photo_ids})},!token),
+  deliveryExportStatus: (id: string, job: string, token = '', code = '') => request<import('./delivery').DeliveryExport>(token ? `/delivery-shares/${encodeURIComponent(token)}/exports/${job}` : `/deliveries/${encodeURIComponent(id)}/exports/${job}`,{headers:token?deliveryCodeHeaders(code):{}},!token),
   deliveryExportFile: (id: string, job: string, token = '', code = '') => token ? deliveryPublicBlob(`/delivery-shares/${encodeURIComponent(token)}/exports/${job}/file`,code) : requestBlob(`/deliveries/${encodeURIComponent(id)}/exports/${job}/file`,true,'no-store'),
-  deliveryPublicGet: (token: string, code: string) => request<DeliveryDetail>(`/delivery-shares/${encodeURIComponent(token)}`, {headers:{'X-Delivery-Code':code}}, false),
-  deliverySelect: (token: string, code: string, input: DeliverySelection) => request(`/delivery-shares/${encodeURIComponent(token)}/selection`, {method:'PUT',headers:{'X-Delivery-Code':code},body:JSON.stringify(input)}, false),
-  deliverySavePublicPreload: (token: string, code: string, input: DeliveryPreloadInput) => request<{version:number}>(`/delivery-shares/${encodeURIComponent(token)}/preload`, {method:'PUT',headers:{'X-Delivery-Code':code},body:JSON.stringify(input)}, false),
-  deliveryReceive: (token: string, code: string) => request(`/delivery-shares/${encodeURIComponent(token)}/receive`, {method:'POST',headers:{'X-Delivery-Code':code}}, false),
+  deliveryPublicGet: (token: string, code: string) => request<DeliveryDetail>(`/delivery-shares/${encodeURIComponent(token)}`, {headers:deliveryCodeHeaders(code)}, false),
+  deliverySelect: (token: string, code: string, input: DeliverySelection) => request(`/delivery-shares/${encodeURIComponent(token)}/selection`, {method:'PUT',headers:deliveryCodeHeaders(code),body:JSON.stringify(input)}, false),
+  deliverySavePublicPreload: (token: string, code: string, input: DeliveryPreloadInput) => request<{version:number}>(`/delivery-shares/${encodeURIComponent(token)}/preload`, {method:'PUT',headers:deliveryCodeHeaders(code),body:JSON.stringify(input)}, false),
+  /** 两种验收动作来自客户分享会话，不附带摄影师的账号凭据。 */
+  deliveryRequestRevisions: (token: string, code: string, batch: number, items: { photo_id: string; note: string }[]) =>
+    request(`/delivery-shares/${encodeURIComponent(token)}/revisions`, {
+      method: 'POST', headers: deliveryCodeHeaders(code), body: JSON.stringify({ batch, items }),
+    }, false),
+  deliveryReceive: (token: string, code: string, batch: number) =>
+    request(`/delivery-shares/${encodeURIComponent(token)}/receive`, {
+      method: 'POST', headers: deliveryCodeHeaders(code), body: JSON.stringify({ batch }),
+    }, false),
   deliveryPublicFile: (token: string, code: string, photo: string, original = false, thumbnail = false) => deliveryPublicBlob(`/delivery-shares/${encodeURIComponent(token)}/photos/${encodeURIComponent(photo)}/file?original=${original?1:0}&thumbnail=${thumbnail?1:0}`, code),
   /** 作品集接口与灵感图库独立；归属由会话确定。 */
   portfolios() { return request<{items: PortfolioRecord[]}>('/portfolios') },

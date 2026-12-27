@@ -5,7 +5,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Calendar, Camera, Collection, Document, Picture, Refresh } from '@element-plus/icons-vue'
 import { api } from '../../api/client'
 import { ApiError, type PortfolioRecord, type ProjectRecord, type ProjectReview, type ProjectScheduleLink, type ScheduleOccurrence } from '../../api/types'
-import { deliveryPrefill, hasCompleteShooting, projectNextActionKey, shootingTimeLabel } from '../workflowPresentation'
+import type { DeliveryTask } from '../../api/delivery'
+import { hasCompleteShooting, projectNextActionKey, shootingTimeLabel } from '../workflowPresentation'
 
 const props = defineProps<{
   source: ProjectRecord
@@ -55,13 +56,10 @@ const shootMeta = computed(() => [
   props.source.shooting?.kind ? t(`projects.shooting.${props.source.shooting.kind}`) : '',
 ].filter(Boolean).join(' · '))
 const reviewReady = computed(() => Boolean(review.value))
-const deliveryLink = computed(() => {
-  const prefill = deliveryPrefill(props.source.title, props.source.shooting, locale.value)
-  return {
-    path: '/delivery',
-    query: { create: '1', title: prefill.title, customer: prefill.customer, description: prefill.description },
-  }
-})
+/** 仅将策划 UUID 带入交付页，客户和拍摄信息由目标页在当前会话中读取，不写进历史地址。 */
+const deliveryLink = computed(() => ({ path: '/delivery', query: { create:'1', project_id: props.source.business_id } }))
+const deliveries = ref<DeliveryTask[]>([])
+let relationRequest = 0
 watch(busy, value => emit('busy', value), { flush: 'sync' })
 watch(() => props.source.revision, () => {
   if (!scheduleBusy.value) link.value = { schedule_id: props.source.schedule_id, owned: props.source.schedule_owned }
@@ -69,9 +67,13 @@ watch(() => props.source.revision, () => {
 
 /** 只读取独立关系数据，失败保留重试入口；卸载后丢弃迟到响应。 */
 async function loadRelations() {
+  const stamp = ++relationRequest
   sideError.value = false
-  const result = await Promise.allSettled([api.projectReview(props.source.business_id), api.projectPortfolios(props.source.business_id)])
-  if (!active) return
+  const project = props.source.business_id
+  const result = await Promise.allSettled([api.projectReview(project), api.projectPortfolios(project), api.deliveryList(project)])
+  if (!active || stamp !== relationRequest || project !== props.source.business_id) return
+  if (result[2].status === 'fulfilled') deliveries.value = result[2].value.items.filter(item => item.project_id === project)
+  else sideError.value = true
   if (result[0].status === 'fulfilled') review.value = result[0].value
   else sideError.value = true
   if (result[1].status === 'fulfilled') linkedPortfolios.value = result[1].value.items
@@ -214,7 +216,13 @@ onBeforeUnmount(() => { active = false; if (autoTimer) clearTimeout(autoTimer); 
       <div class="workflow-shortcuts">
         <button type="button" :disabled="readOnly" @click="emit('open-inspiration')"><el-icon><Collection /></el-icon><span><strong>{{ t('projects.workflow.fromInspiration') }}</strong><small>{{ t('projects.workflow.fromInspirationHint') }}</small></span></button>
         <button type="button" :disabled="readOnly" @click="emit('open-media')"><el-icon><Camera /></el-icon><span><strong>{{ t('projects.workflow.fromGallery') }}</strong><small>{{ t('projects.workflow.fromGalleryHint') }}</small></span></button>
-        <RouterLink :to="deliveryLink"><el-icon><Picture /></el-icon><span><strong>{{ t('projects.workflow.openDelivery') }}</strong><small>{{ t('projects.workflow.openDeliveryHint') }}</small></span></RouterLink>
+        <RouterLink v-if="!readOnly" :to="deliveryLink"><el-icon><Picture /></el-icon><span><strong>{{ t('projects.workflow.openDelivery') }}</strong><small>{{ t('projects.workflow.openDeliveryHint') }}</small></span></RouterLink>
+      </div>
+      <div v-if="deliveries.length" class="project-deliveries">
+        <RouterLink v-for="item in deliveries" :key="item.business_id" :to="`/delivery/tasks/${item.business_id}`">
+          <strong>{{ item.title }}</strong>
+          <span>{{ t(`delivery.stage_${item.stage}`) }} · {{ t(`delivery.status_${item.status}`) }}<template v-if="item.received_at"> · {{ t('delivery.received') }}</template></span>
+        </RouterLink>
       </div>
     </section>
 
@@ -264,6 +272,9 @@ onBeforeUnmount(() => { active = false; if (autoTimer) clearTimeout(autoTimer); 
 </template>
 
 <style scoped>
+.project-deliveries{display:grid;gap:4px;margin-top:12px}
+.project-deliveries a{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;min-height:44px;gap:8px;overflow-wrap:anywhere}
+.project-deliveries span{font-size:13px;color:var(--el-text-color-regular)}
 .workflow-panel { margin-top: 32px; }
 .workflow-overview { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 24px; border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 12px; background: var(--surface); }
 .workflow-overview.status-executed { border-left-color: var(--danger); }

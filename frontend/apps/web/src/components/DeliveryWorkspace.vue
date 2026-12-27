@@ -1,26 +1,32 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, Download, Search, Setting, Share, Check, Picture, ZoomIn, Delete, Plus } from '@element-plus/icons-vue'
+import { Upload, Download, Search, Setting, Share, Picture, Plus, MoreFilled, ArrowLeft, ArrowRight, Filter, Folder, Refresh, Document, Select, ChatDotRound } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
 import { api } from '../api/client'
 import { ApiError } from '../api/types'
 import type { DeliveryTask, DeliveryDetail, DeliveryPhoto, DeliverySettings } from '../api/delivery'
 import { exportFile } from '../platform'
-import { isAndroid, MAX_NATIVE_EXPORT_BYTES } from '../../../../packages/platform-adapters'
+import { isAndroid, isWindowsPC, MAX_NATIVE_EXPORT_BYTES } from '../../../../packages/platform-adapters'
 import { portfolioPublicBase } from '../views/portfolioPublicBase'
-import { matchOriginals, selectionCSV } from '../delivery/matching'
+import { csvCell, matchOriginals, selectionCSV } from '../delivery/matching'
 import { localOriginalZip } from '../delivery/localZip'
-import { matchesPreload, matchesRating, ratingCounts, type RatingFilter } from '../delivery/rating'
+import { ratingCounts } from '../delivery/rating'
+import { canSubmitCount, noteText, settingsForm, roundProofs, publishedFinals, exportParts } from '../delivery/workflow'
+import { deliveryPrefill } from '../projects/workflowPresentation'
+import { loadDeliveryImage } from '../images/detailImages'
+import DeliveryLocalCopy from './DeliveryLocalCopy.vue'
+import type { DeliveryRevision } from '../api/delivery'
 import { sortShootingOrder } from '../delivery/ordering'
 import { detectHorizontalSwipe, type SwipePoint } from '../delivery/swipe'
 import { DEFAULT_UPLOAD_CONCURRENCY, runUploadPool } from '../delivery/uploadQueue'
 import DeliveryImage from './DeliveryImage.vue'
+import DeliveryMenu from './DeliveryMenu.vue'
+import DeliveryGallery from './DeliveryGallery.vue'
 import DeliveryStars from './DeliveryStars.vue'
 import DeliveryCleanupDialog from './DeliveryCleanupDialog.vue'
-import CreateFab from './CreateFab.vue'
 import LanguageSwitcher from './LanguageSwitcher.vue'
 import ThemeSwitcher from './ThemeSwitcher.vue'
 
@@ -33,44 +39,91 @@ const tab=ref('upload');const search=ref('');const taskFilter=ref('');const phot
 const selected=ref<string[]>([]);const notes=ref<Record<string,string>>({});const dirty=ref(false);const saving=ref(false);const saveError=ref(false)
 const clientRatings=ref<Record<string,number>>({});const downloadStars=ref<number[]>([4])
 const preloadWanted=ref<string[]>([]);const preloadSkipped=ref<string[]>([]);const preloadVersion=ref(0);const preloadDirty=ref(false);const preloadSaving=ref(false);const preloadError=ref(false)
-const batchRating=ref<number|''>('');const cleanupOpen=ref(false);const pendingRatings=new Map<string,number>();const ratingSaving=ref(false)
+const cleanupOpen=ref(false);const pendingRatings=new Map<string,number>();const ratingSaving=ref(false)
+const ratingFailed=ref(false)
 const exportProgress=ref('');const syncAt=ref<Date|null>(null);const syncing=ref(false);const syncFailed=ref(false);
 const settingsOpen=ref(false);const shareOpen=ref(false);const historyOpen=ref(false);const link=ref('');const qr=ref('');const createMode=ref(false)
 const directoryPicker=ref<HTMLInputElement>();const picker=ref<HTMLInputElement>();const localPicker=ref<HTMLInputElement>();const uploadKind=ref<'proof'|'final'>('proof')
-const queue=ref<{file:File;status:string;kind:'proof'|'final';group:string;error?:string;attempts?:number;networkError?:boolean}[]>([]);const cancelled=ref(false);const uploading=ref(false);const uploadControllers=new Set<AbortController>()
+const queue=ref<{file:File;status:string;kind:'proof'|'final';group:string;revision?:string;uploadID?:string;error?:string;attempts?:number;networkError?:boolean}[]>([]);const cancelled=ref(false);const uploading=ref(false);const uploadControllers=new Set<AbortController>()
 const viewer=ref<DeliveryPhoto>();const matchOpen=ref(false);const matches=ref<ReturnType<typeof matchOriginals>>([])
-const form=ref<DeliverySettings>(defaults())
-let draftKey='';let generation=0;let timer:ReturnType<typeof setTimeout>|undefined;let preloadTimer:ReturnType<typeof setTimeout>|undefined;let ratingTimer:ReturnType<typeof setTimeout>|undefined;let syncTimer:ReturnType<typeof setInterval>|undefined;let disposed=false
+const form=ref<DeliverySettings>(settingsForm())
+let draftKey='';let generation=0;let readGeneration=0;let timer:ReturnType<typeof setTimeout>|undefined;let preloadTimer:ReturnType<typeof setTimeout>|undefined;let ratingTimer:ReturnType<typeof setTimeout>|undefined;let syncTimer:ReturnType<typeof setInterval>|undefined;let disposed=false
 let planningCreateHandled=false
 
-function defaults():DeliverySettings{return {title:'',customer:'',description:'',internal_note:'',limit_mode:'max',selection_limit:20,publish_min_rating:2,deadline:null,expires_at:null,allow_original:false,allow_download:true,access_code:'',clear_access_code:false}}
-async function adoptServerSelection(){try{await ElMessageBox.confirm(tr('discardDraft'),tr('confirm'),{confirmButtonText:tr('confirm'),cancelButtonText:tr('cancel')});await load(false);selected.value=[...(round.value?.selected_ids||[])];notes.value={...(round.value?.notes||{})};applyClientRatings();dirty.value=false;saveError.value=false;if(draftKey)sessionStorage.removeItem(draftKey)}catch{/* 取消保留草稿。 */}}
+const assigningGroup=ref('')
+const batchMode=ref(false)
+const copyOpen=ref(false)
+const projectID=computed(()=>typeof route.query.project_id==='string'?route.query.project_id:'')
+const feedback=ref<Record<string,string>>({})
+const showVersions=ref(false)
+const viewerStage=ref<HTMLElement>()
+const viewerIndex=computed(()=>photos.value.findIndex(item=>item.business_id===viewer.value?.business_id))
+const clock=ref(Date.now())
+const clockTimer=setInterval(()=>{clock.value=Date.now()},1000)
+const saveConflict=ref(false)
+const submitting=ref(false)
+const accessNeeded=ref(false)
+const savedDraftRound=ref(0)
+const revisionFile=ref<HTMLInputElement>()
+const revisionTicket=ref('')
+const activeTask=computed(()=>task.value?.status==='active')
+const blocked=computed(()=>busy.value||uploading.value||loading.value)
+const isWindows=isWindowsPC()
+/** 采用服务端版本前必须重新读取成功；失败仍保留当前页草稿。 */
+async function adoptServerSelection(){
+ if(!await ask(tr('discardDraft')) || !await load(false))return
+ takeSelection()
+ removeDraft()
+}
+function takeSelection(){
+ selected.value=[...(round.value?.selected_ids||[])]
+ notes.value={...(round.value?.notes||{})}
+ applyClientRatings()
+ savedDraftRound.value=round.value?.number||0
+ dirty.value=false
+ saveError.value=false
+ saveConflict.value=false
+}
+function removeDraft(){
+ try{if(draftKey)sessionStorage.removeItem(draftKey)}catch{/* 禁用存储时仍可在内存选片。 */}
+}
 const task=computed(()=>detail.value?.task)
 const round=computed(()=>detail.value?.rounds.find(r=>r.number===task.value?.current_round))
 const notPublished=computed(()=>props.public&&!round.value)
 const stages=['upload','cull','select','retouch']
 const currentStage=computed(()=>task.value?.stage==='delivered'?'retouch':task.value?.stage||'upload')
 const filteredTasks=computed(()=>tasks.value.filter(v=>(!taskFilter.value||v.status===taskFilter.value)&&`${v.title} ${v.customer}`.toLocaleLowerCase().includes(search.value.toLocaleLowerCase())))
-const photos=computed(()=>{
- const kind=props.public ? (tab.value==='retouch'?'final':'proof') : tab.value==='retouch'?'final':'proof'
- return sortShootingOrder((detail.value?.photos||[]).filter(p=>{
-  if(p.kind!==kind)return false
-  if(props.public&&tab.value==='download'&&!downloadStars.value.includes(clientRatings.value[p.business_id]||0))return false
+const allPhotos=computed(()=>detail.value?.photos||[])
+const photoMap=computed(()=>new Map(allPhotos.value.map(p=>[p.business_id,p])))
+const savedProofs=computed(()=>roundProofs(allPhotos.value,round.value))
+const proofPhotos=computed(()=>allPhotos.value.filter(p=>p.kind==='proof'))
+const selectedPhotos=computed(()=>sortShootingOrder(savedProofs.value.filter(p=>selected.value.includes(p.business_id))))
+const currentFinals=computed(()=>publishedFinals(allPhotos.value))
+const drafts=computed(()=>allPhotos.value.filter(p=>p.kind==='final'&&!p.published_batch))
+const finals=computed(()=>props.public?currentFinals.value:showVersions.value?allPhotos.value.filter(p=>p.kind==='final'):[...drafts.value,...currentFinals.value])
+const finalCount=computed(()=>finals.value.length)
+const revisions=computed(()=>detail.value?.revisions||[])
+const pendingRevisions=computed(()=>revisions.value.filter(item=>item.status==='pending'))
+const canRequest=computed(()=>props.public&&activeTask.value&&task.value?.stage==='delivered'&&task.value?.allow_revision&&!task.value.received_at)
+const requests=computed(()=>Object.entries(feedback.value).map(([photo_id,note])=>({photo_id,note:note.trim()})).filter(item=>item.note))
+const canReceive=computed(()=>task.value?.stage==='delivered'&&!task.value.received_at&&!pendingRevisions.value.length&&!requests.value.length)
+const canDownloadFinal=computed(()=>!props.public||!!(task.value?.allow_download&&(!task.value.allow_revision||task.value.received_at)))
+const userRatings=computed(()=>props.public||tab.value==='select')
+/** 浏览阶段和业务阶段互不写入，选择视图只按冻结快照及客户自己的星级筛选。 */
+const stagePhotos=computed(()=>tab.value==='retouch'?finals.value:userRatings.value?savedProofs.value:proofPhotos.value)
+const photos=computed(()=>sortShootingOrder(stagePhotos.value.filter(p=>{
+  if(tab.value==='download'&&!downloadStars.value.includes(clientRating(p)))return false
   if(search.value&&!p.filename.toLocaleLowerCase().includes(search.value.toLocaleLowerCase()))return false
   if(group.value&&p.group_name!==group.value)return false
   if(!photoFilter.value)return true
   if(photoFilter.value==='selected')return selected.value.includes(p.business_id)
   if(photoFilter.value==='wanted')return preloadWanted.value.includes(p.business_id)
-  if(photoFilter.value==='skipped')return preloadSkipped.value.includes(p.business_id)
-  if(photoFilter.value==='unseen')return matchesPreload(p,'unseen',preloadWanted.value,preloadSkipped.value)
-  return matchesRating(p,photoFilter.value as RatingFilter)
- }))
-})
+  if(photoFilter.value==='pending')return pendingRevisions.value.some(item=>item.photo_id===p.business_id)
+  if(photoFilter.value==='draft')return !p.published_batch
+  return (userRatings.value?clientRating(p):p.rating)===Number(photoFilter.value)
+ })))
 const visible=computed(()=>photos.value.slice((page.value-1)*60,page.value*60))
-const groups=computed(()=>[...new Set((detail.value?.photos||[]).map(p=>p.group_name).filter(Boolean))])
-const selectedPhotos=computed(()=>(detail.value?.photos||[]).filter(p=>selected.value.includes(p.business_id)))
-const finalCount=computed(()=>(detail.value?.photos||[]).filter(p=>p.kind==='final').length)
-const proofPhotos=computed(()=>(detail.value?.photos||[]).filter(p=>p.kind==='proof'))
+const groups=computed(()=>[...new Set(stagePhotos.value.map(p=>p.group_name).filter(Boolean))])
 const clientStarCounts=computed(()=>{
  const counts:Record<number,number>={1:0,2:0,3:0,4:0,5:0}
  for(const id of round.value?.photo_ids||[]){
@@ -79,9 +132,11 @@ const clientStarCounts=computed(()=>{
  }
  return counts
 })
-const downloadIDs=computed(()=>(round.value?.photo_ids||[]).filter(id=>downloadStars.value.includes(clientRatings.value[id]||0)))
+const downloadIDs=computed(()=>photos.value.map(p=>p.business_id))
 const matchedCount=computed(()=>matches.value.filter(m=>m.file).length)
-const canSelect=computed(()=>props.public&&round.value?.status==='open'&&task.value?.status==='active'&&task.value.stage==='select')
+const expired=computed(()=>!!round.value?.deadline&&Date.parse(round.value.deadline)<=clock.value)
+const canSelect=computed(()=>props.public&&round.value?.status==='open'&&activeTask.value&&task.value?.stage==='select'&&!expired.value&&!submitting.value)
+const countValid=computed(()=>!!round.value&&canSubmitCount(round.value,selected.value.length))
 const availableFinal=computed(()=>(detail.value?.photos||[]).some(p=>p.kind==='final'&&p.published_batch>0))
 const missingFinals=computed(()=>selectedPhotos.value.filter(p=>!(detail.value?.photos||[]).some(f=>f.kind==='final'&&f.source_id===p.business_id)))
 const starCounts=computed(()=>ratingCounts(detail.value?.photos||[]))
@@ -90,57 +145,119 @@ const publishableCount=computed(()=>proofPhotos.value.filter(p=>!p.rating||p.rat
 const preloadRoundNumber=computed(()=>props.public?(round.value?.number||0):0)
 const canPreload=computed(()=>props.public?!!round.value&&!!task.value?.allow_original:task.value?.status==='active')
 const preloadWantedCount=computed(()=>preloadWanted.value.length)
-const preloadUnseenCount=computed(()=>{
- const known=new Set([...preloadWanted.value,...preloadSkipped.value])
- return props.public?(round.value?.photo_ids||[]).filter(id=>!known.has(id)).length:proofPhotos.value.filter(p=>!known.has(p.business_id)).length
-})
 const cleanupLowStar=computed(()=>proofPhotos.value.filter(p=>(Number(p.rating)||0)>=1&&(Number(p.rating)||0)<=2))
 const failedCount=computed(()=>queue.value.filter(item=>item.status==='failed').length)
 const queuedCount=computed(()=>queue.value.filter(item=>item.status==='queued').length)
 const formatDate=(v:string)=>new Intl.DateTimeFormat(locale.value,{dateStyle:'medium',timeStyle:'short'}).format(new Date(v))
 const number=(v:number)=>new Intl.NumberFormat(locale.value).format(v)
-watch([search,group,photoFilter,tab],()=>{page.value=1;checked.value=[]})
-watch(tab,()=>{photoFilter.value=''})
-
+watch([search,group,photoFilter,tab,showVersions],()=>{page.value=1;checked.value=[]})
+watch(tab,()=>{photoFilter.value='';group.value='';search.value='';batchMode.value=false;viewer.value=undefined})
+watch(batchMode,()=>{checked.value=[]})
+watch(photos,items=>{page.value=Math.max(1,Math.min(page.value,Math.ceil(items.length/60)))})
+watch(viewer,photo=>{
+ if(!photo)return
+ if(!viewerStage.value)void nextTick(()=>viewerStage.value?.focus())
+ const index=viewerIndex.value
+ if(index<0)return
+ // 仅预取当前图前后相邻的预览，复用公私授权缓存。
+ for(const other of [photos.value[index-1],photos.value[index+1]]){
+  if(other&&task.value)void loadDeliveryImage(task.value.business_id,other.business_id,token.value,code.value).catch(()=>{})
+ }
+})
 /** 每次路由加载独立代次；公开访问码仅存内存，不写 URL、本地存储或日志。 */
 async function load(reset=true){
- const stamp=++generation;loading.value=true;error.value=''
+ const stamp=++readGeneration
+ if(reset)loading.value=true
+ error.value=''
  try{
   if(props.public||id.value){
    const result=props.public?await api.deliveryPublicGet(token.value,code.value):await api.deliveryGet(id.value)
-   if(stamp!==generation||disposed)return;detail.value=result;unlocked.value=true
-   if(reset){tab.value=props.public?(result.task.stage==='delivered'?'retouch':'select'):result.task.stage==='delivered'?'retouch':result.task.stage;selected.value=[...(round.value?.selected_ids||[])];notes.value={...(round.value?.notes||{})};dirty.value=false;applyPreloads();applyClientRatings();if(props.public)await restoreDraft()}
-  }else{const result=await api.deliveryList();if(stamp===generation)tasks.value=result.items}
- }catch{if(stamp===generation)error.value=tr(props.public?'accessError':'loadError')}
- finally{if(stamp===generation)loading.value=false}
+   if(stamp!==readGeneration||disposed)return false
+   detail.value=result
+   unlocked.value=true
+   accessNeeded.value=false
+   if(viewer.value)viewer.value=photoMap.value.get(viewer.value.business_id)
+   if(reset){
+    tab.value=props.public?(result.task.stage==='delivered'?'retouch':'select'):currentStage.value
+    takeSelection()
+    applyPreloads()
+    if(props.public)await restoreDraft()
+    else if(route.query.settings==='1')openSettings()
+   }
+  }else{
+   const result=await api.deliveryList(projectID.value||undefined)
+   if(stamp!==readGeneration||disposed)return false
+   tasks.value=result.items
+   await openPlanningCreate()
+  }
+  return true
+ }catch(e){
+  if(stamp!==readGeneration||disposed)return false
+  if(props.public&&e instanceof ApiError&&[401,403,404].includes(e.status)){
+   accessNeeded.value=e.status===401
+   if(!accessNeeded.value||code.value)error.value=tr(accessNeeded.value?'codeError':'accessError')
+   unlocked.value=false
+   detail.value=undefined
+   viewer.value=undefined
+  }else error.value=tr(e instanceof ApiError&&e.status===429?'slowDown':'loadError')
+  return false
+ }finally{if(stamp===readGeneration)loading.value=false}
 }
-watch(()=>route.fullPath,()=>{generation++;detail.value=undefined;search.value='';group.value='';queue.value=[];link.value='';qr.value='';shareOpen.value=false;unlocked.value=false;planningCreateHandled=false;preloadWanted.value=[];preloadSkipped.value=[];preloadVersion.value=0;preloadDirty.value=false;preloadError.value=false;openPlanningCreate();void load()}, {immediate:true})
-function beforeUnload(event:BeforeUnloadEvent){if(dirty.value||uploading.value||preloadDirty.value){event.preventDefault();event.returnValue=''}}
+watch(()=>route.fullPath,()=>{
+ generation++
+ detail.value=undefined
+ search.value='';group.value='';queue.value=[];link.value='';qr.value='';shareOpen.value=false
+ unlocked.value=false;planningCreateHandled=false;preloadWanted.value=[];preloadSkipped.value=[];preloadVersion.value=0
+ preloadDirty.value=false;preloadError.value=false;code.value='';feedback.value={};viewer.value=undefined
+ void load()
+},{immediate:true})
+function unsaved(){return dirty.value||saving.value||uploading.value||preloadDirty.value||ratingSaving.value||pendingRatings.size>0||requests.value.length>0||queuedCount.value>0}
+function beforeUnload(event:BeforeUnloadEvent){if(unsaved()){event.preventDefault();event.returnValue=''}}
 window.addEventListener('beforeunload',beforeUnload)
-onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);document.removeEventListener('visibilitychange',onSelectionVisibilityChange);window.removeEventListener('online',onUploadOnline);stopSelectionSync();disposed=true;generation++;for(const controller of uploadControllers)controller.abort();if(timer)clearTimeout(timer);if(ratingTimer)clearTimeout(ratingTimer);if(preloadTimer)clearTimeout(preloadTimer);cancelled.value=true})
-onBeforeRouteLeave(async()=>{if(uploading.value||dirty.value||preloadDirty.value){try{await ElMessageBox.confirm(tr('leaveWarning'),tr('confirm'),{confirmButtonText:tr('leave'),cancelButtonText:tr('stay')});return true}catch{return false}};return true})
+onBeforeUnmount(()=>{
+ window.removeEventListener('beforeunload',beforeUnload)
+ document.removeEventListener('visibilitychange',onSelectionVisibilityChange)
+ window.removeEventListener('online',onUploadOnline)
+ clearInterval(clockTimer)
+ stopSelectionSync()
+ disposed=true;generation++;readGeneration++
+ for(const controller of uploadControllers)controller.abort()
+ clearTimeout(timer);clearTimeout(ratingTimer);clearTimeout(preloadTimer)
+ cancelled.value=true
+})
+onBeforeRouteLeave(async()=>{
+ if(!props.public&&pendingRatings.size)await flushRatings()
+ return !unsaved()||await ask(tr('leaveWarning'),tr('leave'))
+})
 function fail(key='operationError'){ElMessage.error(tr(key))}
+async function ask(message:string,label=tr('confirm')){
+ try{
+  await ElMessageBox.confirm(message,tr('confirm'),{confirmButtonText:label,cancelButtonText:tr('cancel'),type:'warning'})
+  return true
+ }catch{return false}
+}
 
 /**
  * 管理端选片页每 5 秒读取一次客户草稿/提交。只在页面可见、无上传/保存/动作在途时替换详情，
  * 避免覆盖正在进行的操作；客户从草稿变为已提交时提示摄影师确认。
  */
 async function syncSelection(){
- if(props.public||!task.value||!round.value||tab.value!=='select'||busy.value||uploading.value||saving.value||preloadSaving.value||syncing.value)return
- if(document.visibilityState!=='visible')return
- if(!['open','submitted','confirmed'].includes(round.value.status))return
- syncing.value=true;const stamp=generation
+ if(props.public||!task.value||!round.value||!['select','retouch'].includes(tab.value)||blocked.value||saving.value||preloadDirty.value||syncing.value||ratingSaving.value||pendingRatings.size)return
+ if(document.visibilityState!=='visible'||settingsOpen.value)return
+ syncing.value=true
+ const stamp=readGeneration
  const previousStatus=round.value.status
  try{
   const fresh=await api.deliveryGet(id.value)
-  if(stamp!==generation||disposed)return
+  if(stamp!==readGeneration||disposed||blocked.value||settingsOpen.value||preloadDirty.value||pendingRatings.size||ratingSaving.value)return
   detail.value=fresh
-  const latest=round.value
-  if(latest){selected.value=[...(latest.selected_ids||[])];notes.value={...(latest.notes||{})};applyClientRatings()}
+  takeSelection()
+  applyPreloads()
+  if(viewer.value)viewer.value=photoMap.value.get(viewer.value.business_id)
   syncAt.value=new Date();syncFailed.value=false
-  if(previousStatus==='open'&&latest?.status==='submitted')ElMessage.success(tr('selectionSubmittedNotice'))
- }catch{if(stamp===generation&&!disposed)syncFailed.value=true}
- finally{if(stamp===generation)syncing.value=false}
+  if(previousStatus==='open'&&round.value?.status==='submitted')ElMessage.success(tr('selectionSubmittedNotice'))
+ }catch{if(stamp===readGeneration&&!disposed)syncFailed.value=true}
+ finally{syncing.value=false}
 }
 function stopSelectionSync(){
  if(syncTimer){clearInterval(syncTimer);syncTimer=undefined}
@@ -162,7 +279,7 @@ function syncLabel(){
  return tr('selectionSyncedAt',{time:new Intl.DateTimeFormat(locale.value,{timeStyle:'medium'}).format(syncAt.value)})
 }
 watch([()=>tab.value,()=>task.value?.business_id,()=>round.value?.status],()=>{
- const active=!props.public&&tab.value==='select'&&!!round.value&&['open','submitted','confirmed'].includes(round.value.status)
+ const active=!props.public&&['select','retouch'].includes(tab.value)&&!!round.value&&['open','submitted','confirmed'].includes(round.value.status)
  if(active){startSelectionSync();void syncSelection()}else stopSelectionSync()
 },{immediate:true})
 
@@ -188,10 +305,6 @@ function applyClientRatings(){
  clientRatings.value=map
 }
 function clientRating(photo:DeliveryPhoto){return clientRatings.value[photo.business_id]||0}
-function clientRatingText(photo:DeliveryPhoto){
- const value=clientRating(photo)
- return value>=1&&value<=5?tr(`clientStar_${value}`):tr('clientStarUnrated')
-}
 function syncSelectedFromRatings(){
  selected.value=(round.value?.photo_ids||[]).filter(id=>clientRatings.value[id]===5)
 }
@@ -204,7 +317,9 @@ function setClientRating(photo:DeliveryPhoto,value:number){
  syncSelectedFromRatings()
  changed()
 }
+let preloadChange=0
 function preloadChanged(){
+ preloadChange++
  if(!canPreload.value)return
  preloadDirty.value=true;preloadError.value=false
  if(preloadTimer)clearTimeout(preloadTimer)
@@ -215,20 +330,20 @@ async function savePreload(){
  if(preloadSaving.value||!preloadDirty.value)return
  if(preloadTimer)clearTimeout(preloadTimer)
  if(props.public&&!round.value)return
- preloadSaving.value=true;const stamp=generation
+ preloadSaving.value=true;const stamp=generation;const changedAt=preloadChange
  const payload={round:preloadRoundNumber.value,version:preloadVersion.value,wanted_ids:[...preloadWanted.value],skipped_ids:[...preloadSkipped.value]}
  try{
   const result=props.public
    ?await api.deliverySavePublicPreload(token.value,code.value,payload)
    :await api.deliverySaveOwnerPreload(id.value,payload)
   if(stamp!==generation)return
-  preloadVersion.value=result.version;preloadDirty.value=false;preloadError.value=false
+  preloadVersion.value=result.version;preloadDirty.value=changedAt!==preloadChange;preloadError.value=false
  }catch{if(stamp===generation){preloadError.value=true;preloadDirty.value=true}}
  finally{preloadSaving.value=false;if(preloadDirty.value&&!preloadError.value&&stamp===generation)preloadTimer=setTimeout(()=>{void savePreload()},700)}
 }
 async function adoptPreload(){
  if(preloadSaving.value)return
- await load(false);applyPreloads()
+ if(await ask(tr("discardDraft"))&&await load(false))applyPreloads()
 }
 function preloadState(photo:DeliveryPhoto):'wanted'|'skipped'|'unseen'{
  if(preloadWanted.value.includes(photo.business_id))return 'wanted'
@@ -245,16 +360,6 @@ function togglePreloadWanted(photo:DeliveryPhoto){
  }
  preloadChanged()
 }
-function togglePreloadSkipped(photo:DeliveryPhoto){
- if(!canPreload.value)return
- const index=preloadSkipped.value.indexOf(photo.business_id)
- if(index>=0)preloadSkipped.value.splice(index,1)
- else{
-  preloadSkipped.value.push(photo.business_id)
-  const wanted=preloadWanted.value.indexOf(photo.business_id);if(wanted>=0)preloadWanted.value.splice(wanted,1)
- }
- preloadChanged()
-}
 function addCheckedToPreload(){
  const ids=new Set(checked.value)
  let changed=false
@@ -265,18 +370,7 @@ function addCheckedToPreload(){
  }
  if(changed){preloadChanged();ElMessage.success(tr('preloadAdded'))}
 }
-/** 把当前筛选中尚未处理（未看）的照片全部加入预下载，便于一次导出。 */
-function addAllUnseen(){
- let changed=false
- for(const photo of photos.value){
-  if(preloadWanted.value.includes(photo.business_id))continue
-  if(preloadSkipped.value.includes(photo.business_id))continue
-  preloadWanted.value.push(photo.business_id);changed=true
- }
- if(changed)preloadChanged()
-}
-
-/** 星级批量保存使用短延迟合并点击；失败后重读服务器事实，避免界面与数据库长期不一致。 */
+/** 星级批量保存使用短延迟合并点击；保留失败项直至重试成功。 */
 function scheduleRatingFlush(){
  if(ratingTimer)clearTimeout(ratingTimer)
  ratingTimer=setTimeout(()=>{void flushRatings()},350)
@@ -295,95 +389,210 @@ function setPhotoRating(photo:DeliveryPhoto,value:number){
  if(busy.value||uploading.value)return
  ratePhotos([photo.business_id],value)
 }
-function rateChecked(value:number|''){
- if(value===''||!checked.value.length)return
- ratePhotos([...checked.value],Number(value))
- batchRating.value=''
+function rateChecked(value:number){
+ if(!checked.value.length)return
+ ratePhotos([...checked.value],value)
 }
-async function flushRatings(){
- if(ratingSaving.value||!pendingRatings.size)return
+let ratingFlight:Promise<boolean>|undefined
+/** 将落库屏障复用给发布、刷新、清理和退出。失败保留未保存的星级，用户可重试。 */
+function flushRatings():Promise<boolean>{
+ clearTimeout(ratingTimer)
+ if(ratingFlight)return ratingFlight
+ if(!pendingRatings.size)return Promise.resolve(true)
  ratingSaving.value=true
- const groups=new Map<number,string[]>()
- for(const [id,value] of pendingRatings){
-  const list=groups.get(value)||[]
-  list.push(id);groups.set(value,list)
- }
- pendingRatings.clear()
- try{
-  for(const [value,ids] of groups)await api.deliveryRate(id.value,ids,value)
- }catch{ElMessage.error(tr('ratingError'));await load(false)}
- finally{
-  ratingSaving.value=false
-  if(pendingRatings.size)scheduleRatingFlush()
- }
+ ratingFailed.value=false
+ ratingFlight=writeRatings().finally(()=>{ratingSaving.value=false;ratingFlight=undefined})
+ return ratingFlight
 }
-function openCleanup(){cleanupOpen.value=true}
-async function onPurged(){cleanupOpen.value=false;await load(false)}
+async function writeRatings(){
+ while(pendingRatings.size&&!disposed){
+  const value=pendingRatings.values().next().value!
+  const ids=[...pendingRatings].filter(([,rating])=>value===rating).map(([key])=>key)
+  try{await api.deliveryRate(id.value,ids,value)}
+  catch{ratingFailed.value=true;fail('ratingError');return false}
+  for(const key of ids)if(pendingRatings.get(key)===value)pendingRatings.delete(key)
+ }
+ return !disposed
+}
+async function openCleanup(){if(await flushRatings()&&await load(false))cleanupOpen.value=true}
+async function onPurged(){cleanupOpen.value=false;checked.value=[];if(await load(false))applyPreloads()}
 async function exportLowStars(ids:string[]){cleanupOpen.value=false;await downloadZip('proof',ids)}
+async function refresh(){
+ if(!await flushRatings())return
+ if(preloadDirty.value||dirty.value){fail('saveFirst');return}
+ if(requests.value.length&&!await ask(tr('discardRevision')))return
+ feedback.value={};feedbackBatch.value=undefined
+ if(await load(false)){takeSelection();applyPreloads()}
+}
 function viewerRate(value:number){
  if(!viewer.value||viewer.value.kind!=='proof'||props.public)return
  setPhotoRating(viewer.value,value)
 }
-/** 大图查看时按 1—5 直接标星，0 清除；不拦截其他快捷键。 */
+/** 大图快捷键仅在看图时生效，不截取输入框和菜单操作。 */
 function viewerKey(event:KeyboardEvent){
- if(props.public||!viewer.value||viewer.value.kind!=='proof')return
- if(/^[0-5]$/.test(event.key)){event.preventDefault();viewerRate(Number(event.key))}
+ if(!viewer.value||event.ctrlKey||event.altKey||event.metaKey||event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement)return
+ if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+  event.preventDefault()
+  nextPhoto(event.key==='ArrowLeft'?-1:1)
+ }else if(/^[0-5]$/.test(event.key)&&viewer.value.kind==='proof'&&tab.value!=='download'){
+  if(props.public&&canSelect.value&&!saveConflict.value)setClientRating(viewer.value,Number(event.key))
+  else if(!userRatings.value)viewerRate(Number(event.key))
+ }
 }
-/** 卡片点击统一打开大图；客户星级通过卡片上的星标控件设置，避免误触选片。 */
 function cardClick(photo:DeliveryPhoto){
- viewer.value=photo
+ if(!batchMode.value){viewer.value=photo;return}
+ const key=photo.business_id
+ checked.value=checked.value.includes(key)?checked.value.filter(v=>v!==key):[...checked.value,key]
 }
-
-/** 管理操作串行提交当前任务版本，成功后重读服务端事实。 */
+/** 管理写入成功后重新读取权威版本。错误与取消不能流入后续分享动作。 */
 async function action(name:string,value?:string,extra:Record<string,unknown>={}){
- if(!task.value||busy.value||uploading.value)return
- if(name==='share'&&!round.value){ElMessage.warning(tr('shareNeedsPublish'));return}
+ if(!task.value||blocked.value)return false
+ if(name==='share'&&!round.value){fail('shareNeedsPublish');return false}
  busy.value=true
  try{
+  if(!await flushRatings())return false
+  const base=name==='share'?publicBase():''
   const result=await api.deliveryAction(id.value,{version:task.value.version,action:name,value,...extra})
-  if(name==='share'){link.value=new URL(`d/${result.token}`, publicBase()).href;qr.value=await QRCode.toDataURL(link.value,{width:480,margin:2});shareOpen.value=true}
-  await load(false);if(name==='publish'||name==='reopen'||name==='confirm'){selected.value=[...(round.value?.selected_ids||[])];notes.value={...(round.value?.notes||{})};applyClientRatings();tab.value=currentStage.value;applyPreloads()}
-  if(name==='publish_final')tab.value='retouch';ElMessage.success(tr('saved'))
- }catch{fail();await load(false)}finally{busy.value=false}
+  if(disposed)return false
+  if(name==='share'){
+   link.value=new URL(`d/${result.token}`,base).href
+   qr.value=''
+   shareOpen.value=true
+   try{qr.value=await QRCode.toDataURL(link.value,{width:480,margin:2})}catch{fail('qrError')}
+  }else if(name==='revoke'){link.value='';qr.value='';shareOpen.value=false}
+  if(!await load(false))return false
+  takeSelection()
+  if(!preloadDirty.value)applyPreloads()
+  if(['stage','publish','reopen','confirm','publish_final'].includes(name))tab.value=currentStage.value
+  if(name==='group'){assigningGroup.value='';batchMode.value=false}
+  ElMessage.success(tr('saved'))
+  return true
+ }catch(e){
+  fail(e instanceof Error&&e.message==='public_url_unavailable'?'baseMissing':e instanceof ApiError&&e.status===409?'stateChanged':'operationError')
+  if(await load(false))takeSelection()
+  return false
+ }finally{busy.value=false}
 }
 async function confirmAction(name:string,value?:string){
- if(name==='share'&&!round.value){ElMessage.warning(tr('shareNeedsPublish'));return}
- try{await ElMessageBox.confirm(tr(`confirm_${name}`),tr('confirm'),{confirmButtonText:tr('confirm'),cancelButtonText:tr('cancel')});await action(name,value)}catch{/* 取消不改变任务。 */}
+ if(await ask(tr(`confirm_${name}`)))await action(name,value)
 }
-/** 发布客户选片后立即生成链接和二维码，避免只生成链接却没有可看照片。 */
+async function shareTask(reset=false){
+ if(!reset&&link.value&&task.value?.shared){shareOpen.value=true;return}
+ if(task.value?.shared&&!await ask(tr('confirm_share')))return
+ await action('share')
+}
+const publishDescription=computed(()=>{
+ const t=task.value
+ if(!t)return ''
+ return tr('publishSummary',{count:number(publishableCount.value),min:t.publish_min_rating,unrated:number(starCounts.value[0]||0),rule:tr(`limit_${t.limit_mode}`),limit:t.limit_mode==='unlimited'?'':number(t.selection_limit)})
+})
+/** 仅首轮成功才创建新链接；退回时保留已有分享授权。确认前等待星级合并写入。 */
 async function publishAndShare(){
- if(!task.value||busy.value||uploading.value)return
- try{await ElMessageBox.confirm(tr('confirm_publish'),tr('confirm'),{confirmButtonText:tr('confirm'),cancelButtonText:tr('cancel')})}catch{return}
- await action('publish')
- if(round.value)await action('share')
+ if(!task.value||blocked.value||!await flushRatings())return
+ // 分享前核对另一设备是否已改过星级或发布过新轮次，使用最新规则与数量供确认。
+ if(!await load(false))return
+ if(!task.value||task.value.status!=='active'||pendingRevisions.value.length){fail('stateChanged');return}
+ if(!publishableCount.value){fail('noPublishable');return}
+ if(task.value.limit_mode==='exact'&&publishableCount.value<task.value.selection_limit){fail('fewPhotos');return}
+ if(task.value.deadline&&Date.parse(task.value.deadline)<=Date.now()){fail('deadlinePassed');return}
+ const first=!round.value
+ if(first){try{publicBase()}catch{fail('baseMissing');return}}
+ const summary=publishDescription.value
+ const version=task.value.version
+ if(!await ask(summary+' '+tr(first?'firstPublish':'confirm_reopen')))return
+ if(version!==task.value.version||summary!==publishDescription.value){fail('stateChanged');return}
+ if(await action(first?'publish':'reopen')&&first&&round.value&&!task.value?.shared)await action('share')
 }
-function openSettings(create=false,preset:Partial<DeliverySettings>={}){createMode.value=create;form.value=create?{...defaults(),...preset}:{...defaults(),...task.value,access_code:'',clear_access_code:false};settingsOpen.value=true}
-/** 策划入口只传递安全摘要；选片任务仍由当前登录用户显式保存后创建。 */
-function openPlanningCreate(){
+function openSettings(create=false,preset:Partial<DeliverySettings>={}){
+ createMode.value=create
+ form.value=create?{...settingsForm(),...preset}:settingsForm(task.value)
+ settingsOpen.value=true
+}
+/** 策划关联只接受已鉴权的 UUID，保留旧版只预填表单、不猜配关系的入口。 */
+async function openPlanningCreate(){
  if(props.public||id.value||planningCreateHandled||route.query.create!=='1')return
  planningCreateHandled=true
+ if(projectID.value){
+  const project=await api.project(projectID.value)
+  if(!disposed&&project.business_id===projectID.value)openSettings(true,deliveryPrefill(project.title,project.shooting,locale.value))
+  return
+ }
  const read=(value:unknown)=>typeof value==='string'?value.slice(0,4000):''
- openSettings(true,{
-  title:read(route.query.title).slice(0,120),
-  customer:read(route.query.customer).slice(0,120),
-  description:read(route.query.description),
- })
+ openSettings(true,{title:read(route.query.title).slice(0,120),customer:read(route.query.customer).slice(0,120),description:read(route.query.description)})
 }
 async function saveSettings(){
- if(!form.value.title.trim()){fail('titleRequired');return};busy.value=true
- try{if(createMode.value){const result=await api.deliveryCreate(form.value);settingsOpen.value=false;await router.push(`/delivery/tasks/${result.business_id}`)}else if(task.value){await api.deliveryAction(id.value,{version:task.value.version,action:'settings',settings:form.value});settingsOpen.value=false;await load(false)}}catch{fail()}finally{busy.value=false}
+ if(Array.from(form.value.access_code||'').length>64){fail('codeLength');return}
+ if(!form.value.title.trim()){fail('titleRequired');return}
+ if(!createMode.value){
+  if(await action('settings',undefined,{settings:form.value}))settingsOpen.value=false
+  return
+ }
+ if(busy.value)return
+ busy.value=true
+ try{
+  const result=await api.deliveryCreate({...form.value,project_id:projectID.value||undefined})
+  settingsOpen.value=false
+  const path=`/delivery/tasks/${result.business_id}`
+  if(route.query.create==='1')await router.replace(path)
+  else await router.push(path)
+ }catch{fail()}finally{busy.value=false}
+}
+/** 返修意见按本次查看的发布批次整体提交，失败保留输入，禁止默默改投其他版本。 */
+const feedbackBatch=ref<number>()
+function setFeedback(photo:DeliveryPhoto,value:string){
+ if(!requests.value.length)feedbackBatch.value=task.value?.latest_batch
+ feedback.value[photo.business_id]=noteText(value)
+}
+async function sendFeedback(){
+ const batch=feedbackBatch.value
+ if(!canRequest.value||!batch||!requests.value.length||blocked.value)return
+ if(!await ask(tr('revisionConfirm',{count:number(requests.value.length)})))return
+ busy.value=true
+ try{
+  await api.deliveryRequestRevisions(token.value,code.value,batch,requests.value)
+  feedback.value={}
+  feedbackBatch.value=undefined
+  await load(false)
+  ElMessage.success(tr('saved'))
+ }catch(e){fail(e instanceof ApiError&&e.status===409?'stateChanged':'operationError')}finally{busy.value=false}
+}
+async function returnRevision(item:DeliveryRevision){
+ try{
+  const answer=await ElMessageBox.prompt(tr('returnReason'),tr('returnRevision'),{inputType:'textarea',inputValidator:v=>!!v?.trim()&&Array.from(v.trim()).length<=2000,inputErrorMessage:tr('noteLimit'),confirmButtonText:tr('confirm'),cancelButtonText:tr('cancel')})
+  await action('return_revision',answer.value.trim(),{revision_id:item.business_id})
+ }catch{/* 取消时保留待返修状态。 */}
+}
+async function exportRevisions(){
+ const rows=pendingRevisions.value.map(item=>[item.photo_id,photoMap.value.get(item.photo_id)?.filename||'',item.note].map(csvCell).join(','))
+ await exportFile(new Blob(['\ufeffphoto_id,filename,note\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}),'revisions.csv').catch(()=>fail('downloadError'))
+}
+function uploadRevision(ticket:string){
+ revisionTicket.value=ticket
+ revisionFile.value?.click()
+}
+function chooseRevision(event:Event){
+ const input=event.target as HTMLInputElement
+ uploadKind.value='final'
+ if(input.files?.length)enqueueFiles([input.files[0]!],revisionTicket.value)
+ input.value=''
+ revisionTicket.value=''
 }
 function chooseUpload(kind:'proof'|'final'){uploadKind.value=kind;picker.value?.click()}
 /** 文件选择与拖入共用队列；目录选择只接收支持的位图，不把未知格式静默当作成功。 */
-function enqueueFiles(files:File[]){
+function enqueueFiles(files:File[],revision?:string){
  if(!task.value||task.value.status!=='active'||props.public||uploading.value||busy.value)return
  const accepted=files.filter(f=>/\.(jpe?g|png|webp|gif)$/i.test(f.name))
  if(accepted.length!==files.length)ElMessage.info(tr('unsupportedFiles'))
- queue.value.push(...accepted.map(file=>({file,status:'queued',kind:uploadKind.value,group:group.value||file.webkitRelativePath.split('/').slice(0,-1).join('/').slice(0,120)})))
+ queue.value.push(...accepted.map(file=>({file,status:'queued',kind:uploadKind.value,revision,uploadID:globalThis.crypto?.randomUUID?.(),group:file.webkitRelativePath.split('/').slice(0,-1).join('/').slice(0,120)})))
  void runQueue()
 }
 function addFiles(event:Event){const input=event.target as HTMLInputElement;enqueueFiles(Array.from(input.files||[]));input.value=''}
-function dropFiles(event:DragEvent){if(props.public)return;event.preventDefault();uploadKind.value=tab.value==='retouch'?'final':'proof';enqueueFiles(Array.from(event.dataTransfer?.files||[]))}
+function dropFiles(event:DragEvent){
+ event.preventDefault()
+ if(props.public||tab.value==='select'||(tab.value==='retouch'&&round.value?.status!=='confirmed'))return
+ uploadKind.value=tab.value==='retouch'?'final':'proof'
+ enqueueFiles(Array.from(event.dataTransfer?.files||[]))
+}
 function chooseDirectory(){uploadKind.value=tab.value==='retouch'?'final':'proof';directoryPicker.value?.click()}
 
 /** 上传失败原因优先展示服务端业务说明；网络和登录问题使用本地化提示。 */
@@ -403,7 +612,7 @@ function retryableUploadError(error:unknown){
  return error.code==='network'||[408,429,500,502,503,504].includes(error.status)
 }
 /** 单张上传遇到临时网络错误自动退避重试；业务错误立即失败，避免无意义重试。 */
-async function uploadQueueItem(item:{file:File;status:string;kind:'proof'|'final';group:string;error?:string;attempts?:number;networkError?:boolean},round:string):Promise<void>{
+async function uploadQueueItem(item:{file:File;status:string;kind:'proof'|'final';group:string;revision?:string;uploadID?:string;error?:string;attempts?:number;networkError?:boolean},round:string):Promise<void>{
  if(cancelled.value||item.status!=='queued')return
  item.status='uploading';item.error='';item.networkError=false
  const body=new FormData()
@@ -411,6 +620,8 @@ async function uploadQueueItem(item:{file:File;status:string;kind:'proof'|'final
  body.append('kind',item.kind)
  body.append('round',round)
  body.append('group_name',item.group)
+ if(item.revision)body.append('revision_id',item.revision)
+ if(item.uploadID)body.append('upload_id',item.uploadID)
  const controller=new AbortController()
  uploadControllers.add(controller)
  let timedOut=false
@@ -459,7 +670,11 @@ async function runQueue(){
   await runUploadPool(pending,DEFAULT_UPLOAD_CONCURRENCY,item=>uploadQueueItem(item,round),()=>cancelled.value)
  }finally{
   uploading.value=false
-  if(!disposed){await load(false);reconcileQueue()}
+  if(!disposed){
+   // 结束时释放已上传的 File 引用，保留客户可以继续或重试的条目。
+   if(queue.value.every(item=>item.status==='done'))queue.value=[]
+   if(await flushRatings())await load(false)
+  }
  }
 }
 /** 只重试失败项；继续上传只处理停止后仍处于 queued 的项，两个动作互不混淆。 */
@@ -479,14 +694,6 @@ function continueUploads(){
 }
 function clearFailed(){
  queue.value=queue.value.filter(item=>item.status!=='failed')
-}
-/** 服务端已存在同名同类型照片时视为已完成，避免重复上传或中断后重试一直失败。 */
-function reconcileQueue(){
- const uploaded=new Set((detail.value?.photos||[]).map(photo=>`${photo.kind}:${photo.filename}`))
- for(const item of queue.value){
-  if(item.status!=='queued'&&item.status!=='failed')continue
-  if(uploaded.has(`${item.kind}:${item.file.name}`)){item.status='done';item.error='';item.networkError=false}
- }
 }
 /** 网络恢复后只自动恢复网络失败的项，重复文件等业务失败仍需用户处理。 */
 function onUploadOnline(){
@@ -509,7 +716,7 @@ async function restoreDraft(){
   const draft=JSON.parse(raw) as {round:number;version:number;selected_ids:string[];ratings?:Record<string,number>;notes:Record<string,string>}
   if(round.value?.status!=='open'||draft.round!==round.value.number){sessionStorage.removeItem(draftKey);return}
   if(!Array.isArray(draft.selected_ids)||draft.selected_ids.some(v=>!round.value!.photo_ids.includes(v)))return
-  selected.value=draft.selected_ids;notes.value=draft.notes||{};if(draft.ratings)clientRatings.value={...draft.ratings};dirty.value=true;saveError.value=draft.version!==round.value.version
+  selected.value=draft.selected_ids;notes.value=draft.notes||{};if(draft.ratings)clientRatings.value={...draft.ratings};dirty.value=true;saveError.value=draft.version!==round.value.version;saveConflict.value=saveError.value
   ElMessage.info(tr(saveError.value?'draftConflict':'draftRestored'))
   if(!saveError.value)timer=setTimeout(()=>{void saveSelection(false)},700)
  }catch{/* 无效或被手动修改的本地草稿不影响服务器记录。 */}
@@ -517,31 +724,54 @@ async function restoreDraft(){
 
 /** 同一页面只允许一个选片请求在途；新操作在返回后继续同步，版本冲突保留本地选择供用户检查。 */
 async function saveSelection(submit:boolean){
- if(!round.value||saving.value)return
- if(timer)clearTimeout(timer)
- saving.value=true;const ids=[...selected.value];const ratings={...clientRatings.value};const copy={...notes.value};const r=round.value;dirty.value=false
+ if(!round.value||saving.value||!canSelect.value||savedDraftRound.value!==round.value.number)return
+ if(submit&&!countValid.value){fail('exactRequired');return}
+ clearTimeout(timer)
+ saving.value=true;submitting.value=submit
+ const r=round.value
+ const payload={round:r.number,version:r.version,selected_ids:[...selected.value],ratings:{...clientRatings.value},notes:{...notes.value},submit}
+ dirty.value=false
  try{
-  await api.deliverySelect(token.value,code.value,{round:r.number,version:r.version,selected_ids:ids,ratings,notes:copy,submit})
-  await load(false)
-  if(!dirty.value){selected.value=[...(round.value?.selected_ids||[])];notes.value={...(round.value?.notes||{})};applyClientRatings()}
-  saveError.value=false;if(dirty.value)persistDraft();else if(draftKey)sessionStorage.removeItem(draftKey)
- }catch{dirty.value=true;saveError.value=true;persistDraft();fail('selectionError');await load(false)}
- finally{saving.value=false;if(dirty.value&&!saveError.value)timer=setTimeout(()=>{void saveSelection(false)},500)}
+  await api.deliverySelect(token.value,code.value,payload)
+  if(disposed)return
+  if(!await load(false))throw new Error('selection_refresh')
+  if(!dirty.value||submit){takeSelection();removeDraft()}
+  else if(round.value?.number===payload.round&&round.value.version===payload.version+1)persistDraft()
+  else{saveError.value=true;saveConflict.value=true}
+  if(submit)ElMessage.success(tr('submitted'))
+ }catch(e){
+  if(disposed)return
+  dirty.value=true;saveError.value=true;persistDraft()
+  saveConflict.value=e instanceof ApiError&&e.status===409
+  if(saveConflict.value)await load(false)
+  fail(saveConflict.value?'draftConflict':'selectionError')
+ }finally{
+  saving.value=false;submitting.value=false
+  if(!disposed&&dirty.value&&!saveError.value)timer=setTimeout(()=>{void saveSelection(false)},500)
+ }
 }
-async function submitSelection(){try{await ElMessageBox.confirm(tr('confirm_submit'),tr('confirm'),{confirmButtonText:tr('submit'),cancelButtonText:tr('cancel')});await saveSelection(true)}catch{/* 取消保留草稿。 */}}
+async function submitSelection(){
+ if(!countValid.value){fail('exactRequired');return}
+ if(!await ask(tr('confirm_submit'),tr('submit')))return
+ // 确认期间定时草稿可能在途，等待它取得最新版本后再提交。
+ while(saving.value&&!disposed)await new Promise(resolve=>setTimeout(resolve,60))
+ if(!disposed&&!saveError.value)await saveSelection(true)
+}
+function setNote(key:string,value:string){
+ if(!canSelect.value||saveConflict.value)return
+ notes.value[key]=noteText(value)
+ changed()
+}
 async function download(photo:DeliveryPhoto){busy.value=true;try{const blob=props.public?await api.deliveryPublicFile(token.value,code.value,photo.business_id,true):await api.deliveryFile(id.value,photo.business_id,true);await exportFile(blob,photo.filename)}catch{fail('downloadError')}finally{busy.value=false}}
 /** 异步作业明确区分排队、生成和下载；离开页面停止轮询，后台作业保持可恢复。 */
 async function downloadZip(kind:string,explicitIds?:string[]){
  busy.value=true;exportProgress.value=tr('exportQueued');const stamp=generation
  try{
-  let files=(detail.value?.photos||[]).filter(p=>p.kind===kind)
-  if(kind==='final')files=files.filter(p=>p.published_batch>0)
-  else if(explicitIds?.length){const wanted=new Set(explicitIds);files=files.filter(p=>wanted.has(p.business_id))}
-  else if(!props.public)files=files.filter(p=>selected.value.includes(p.business_id))
-  const budget=isAndroid()?MAX_NATIVE_EXPORT_BYTES-1024*1024:256*1024*1024
-  const batches:DeliveryPhoto[][]=[];let current:DeliveryPhoto[]=[];let bytes=0
-  for(const photo of files){if(photo.bytes>budget)throw new Error('single_file_too_large');if(current.length&&bytes+photo.bytes>budget){batches.push(current);current=[];bytes=0};current.push(photo);bytes+=photo.bytes+512}
-  if(current.length)batches.push(current)
+  let files=kind==='final'?currentFinals.value:proofPhotos.value
+  if(explicitIds){const wanted=new Set(explicitIds);files=files.filter(p=>wanted.has(p.business_id))}
+  else if(kind==='proof'&&!props.public)files=selectedPhotos.value
+  if(!files.length)return
+  const batches=exportParts(files,isAndroid()?MAX_NATIVE_EXPORT_BYTES-1024*1024:256*1024*1024)
   for(let index=0;index<batches.length;index++){
    const batch=batches[index]!
    let job=await api.deliveryCreateExport(id.value,kind,props.public?token.value:'',code.value,batch.map(p=>p.business_id))
@@ -567,8 +797,16 @@ async function exportLocal(){busy.value=true;try{const items=matches.value.filte
 function publicBase():string{const base=portfolioPublicBase(import.meta.env.VITE_PUBLIC_WEB_BASE_URL,import.meta.env.VITE_ANDROID_WEB_UPDATE_URL,location.origin);if(!base)throw new Error('public_url_unavailable');return base}
 async function copyLink(){try{const {clipboardAdapter}=await import('../../../../packages/platform-adapters');if(!clipboardAdapter.canWriteText())throw new Error('clipboard');await clipboardAdapter.writeText(link.value);ElMessage.success(tr('copied'))}catch{fail('copyError')}}
 async function saveQR(){try{await exportFile(await(await fetch(qr.value)).blob(),'delivery-qr.png')}catch{fail()}}
-async function receive(){busy.value=true;try{await api.deliveryReceive(token.value,code.value);await load(false)}catch{fail()}finally{busy.value=false}}
-function nextPhoto(delta:number){const list=photos.value;const i=list.findIndex(p=>p.business_id===viewer.value?.business_id);viewer.value=list[(i+delta+list.length)%list.length]}
+async function receive(){
+ const batch=task.value?.latest_batch
+ if(!batch||!canReceive.value||!await ask(tr('receiveConfirm')))return
+ busy.value=true
+ try{
+  await api.deliveryReceive(token.value,code.value,batch)
+  await load(false)
+ }catch{fail('stateChanged');await load(false)}finally{busy.value=false}
+}
+function nextPhoto(delta:number){const list=photos.value;if(!list.length)return;const i=list.findIndex(p=>p.business_id===viewer.value?.business_id);viewer.value=list[(i+delta+list.length)%list.length]}
 let swipeStart:SwipePoint|undefined
 /** 大图预览支持单指左右滑动切换；垂直滑动、长按和多指手势不拦截。 */
 function viewerTouchStart(event:TouchEvent){
@@ -587,80 +825,364 @@ function viewerTouchEnd(event:TouchEvent){
 }
 function viewerTouchCancel(){swipeStart=undefined}
 function selectionLabel(){return round.value?.limit_mode==='unlimited'?tr('selectedCount',{count:number(selected.value.length)}):tr('selectedLimit',{count:number(selected.value.length),limit:number(round.value?.selection_limit||0)})}
+const showProofTools=computed(()=>!props.public&&['upload','cull'].includes(tab.value))
+const readOnlyStars=computed(()=>props.public?(tab.value!=='select'||!canSelect.value||saveConflict.value):userRatings.value||!activeTask.value)
+function changeRating(photo:DeliveryPhoto,value:number){
+ if(readOnlyStars.value)return
+ if(props.public)setClientRating(photo,value)
+ else setPhotoRating(photo,value)
+}
+const publishBlocked=computed(()=>blocked.value||!activeTask.value||!!pendingRevisions.value.length||!!queuedCount.value||!!failedCount.value)
+
+function revisionFor(photo:DeliveryPhoto){return pendingRevisions.value.find(item=>item.photo_id===photo.business_id)}
+function canDownload(photo:DeliveryPhoto){return !props.public||(photo.kind==='proof'?task.value?.allow_original:canDownloadFinal.value)}
 </script>
 
 <template>
- <div class="delivery-app">
-  <header class="delivery-top" :class="{ 'has-navigation-drawer': !props.public && !id }"><div class="identity"><el-icon :size="24"><Picture/></el-icon><strong>{{ tr('title') }}</strong><span v-if="task" class="task-title">{{ task.title }}</span></div><div class="top-actions"><ThemeSwitcher/><LanguageSwitcher/><el-button v-if="!props.public&&task" :icon="Setting" :disabled="uploading" @click="openSettings()">{{ tr('settings') }}</el-button></div></header>
+ <div class="delivery-app" :class="{customer:props.public}">
+  <header class="delivery-top" :class="{ 'has-navigation-drawer': !props.public && !id }">
+   <RouterLink v-if="id" class="icon-link" to="/delivery" :aria-label="tr('tasks')"><el-icon><ArrowLeft/></el-icon></RouterLink>
+   <el-icon v-else class="brand-icon"><Picture/></el-icon>
+   <strong class="brand-label">{{ tr('title') }}</strong>
+   <h1 v-if="task" :title="task.title">{{ task.title }}</h1>
+   <div class="top-actions">
+    <template v-if="task&&!props.public">
+     <button v-if="round" type="button" class="icon-link" :disabled="blocked" :aria-label="tr(task.shared?(link?'viewShare':'resetShare'):'share')" :title="tr('share')" @click="shareTask()"><el-icon><Share/></el-icon></button>
+     <button type="button" class="icon-link" :disabled="blocked" :aria-label="tr('settings')" :title="tr('settings')" @click="openSettings()"><el-icon><Setting/></el-icon></button>
+    </template>
+    <DeliveryMenu :icon="MoreFilled" :label="tr('more')" icon-only>
+     <template v-if="task">
+      <strong>{{ task.title }}</strong>
+      <p v-if="task.description">{{ task.description }}</p>
+      <span v-if="task.status!=='active'">{{ tr(`status_${task.status}`) }}</span>
+      <template v-if="tab==='select'&&round">
+       <strong>{{ tr('overallNote') }}</strong>
+        <el-input v-if="props.public" :model-value="notes.overall" type="textarea" :rows="5" :disabled="!canSelect||saveConflict" :placeholder="tr('overallNote')" :aria-label="tr('overallNote')" @update:model-value="setNote('overall',$event)"/>
+        <template v-else>
+         <p>{{ round.notes?.overall||tr('noNotes') }}</p>
+         <p v-for="p in savedProofs.filter(p=>round?.notes?.[p.business_id])" :key="p.business_id">{{ p.filename }} · {{ round.notes?.[p.business_id] }}</p>
+        </template>
+       <strong>{{ tr('guide') }}</strong>
+        <p>{{ tr(task.allow_original?'clientStarGuide':'clientStarGuideNoDownload') }}</p>
+        <p>{{ tr(`limit_${round.limit_mode}`) }} {{ round.limit_mode!=='unlimited'?number(round.selection_limit):'' }}</p>
+        <span v-if="round.deadline">{{ tr('deadline') }} {{ formatDate(round.deadline) }}</span>
+      </template>
+      <template v-if="!props.public">
+       <RouterLink v-if="task.project_id" :to="`/projects/${task.project_id}`">{{ tr('project') }}</RouterLink>
+       <span v-if="tab==='select'&&round">{{ syncLabel() }}</span>
+       <el-button v-if="tab==='select'&&round" text :disabled="publishBlocked" @click="publishAndShare">{{ tr('reopen') }}</el-button>
+       <el-button text @click="historyOpen=true">{{ tr('history') }}</el-button>
+       <el-button v-if="task.shared" text :disabled="blocked" @click="shareTask(true)">{{ tr('resetShare') }}</el-button>
+       <el-button v-if="task.shared" type="danger" text :disabled="blocked" @click="confirmAction('revoke')">{{ tr('revoke') }}</el-button>
+      </template>
+      <el-button text :icon="Refresh" :disabled="blocked||saving" @click="refresh">{{ tr('refresh') }}</el-button>
+     </template>
+     <div class="preferences"><ThemeSwitcher/><LanguageSwitcher/></div>
+    </DeliveryMenu>
+   </div>
+  </header>
   <main id="main-content" class="delivery-main" v-loading="loading">
    <el-alert v-if="error" :title="error" type="error" :closable="false"><el-button @click="load()">{{ tr('retry') }}</el-button></el-alert>
-   <form v-if="props.public&&!unlocked" class="access-form" @submit.prevent="load()"><h1>{{ tr('openDelivery') }}</h1><el-input v-model="code" type="password" show-password :placeholder="tr('accessCode')" :aria-label="tr('accessCode')"/><el-button type="primary" native-type="submit" :loading="loading">{{ tr('open') }}</el-button></form>
-   <template v-else-if="!task&&!props.public">
-    <div class="section-heading"><h1>{{ tr('tasks') }}</h1><div class="inline-actions"><span>{{ number(filteredTasks.length) }}</span><el-button type="primary" :icon="Plus" @click="openSettings(true)">{{ tr('newSelectionProject') }}</el-button></div></div>
-    <div class="toolbar"><el-input v-model="search" :prefix-icon="Search" clearable :placeholder="tr('searchTasks')" :aria-label="tr('searchTasks')"/><el-select v-model="taskFilter" clearable :placeholder="tr('allStatuses')" :aria-label="tr('allStatuses')"><el-option v-for="s in ['active','paused','completed','archived','cancelled']" :key="s" :value="s" :label="tr(`status_${s}`)"/></el-select></div>
+   <form v-if="props.public&&!unlocked&&accessNeeded" class="access-form" @submit.prevent="load()"><h1>{{ tr('openDelivery') }}</h1><el-input v-model="code" type="password" show-password :placeholder="tr('accessCode')" :aria-label="tr('accessCode')"/><el-button type="primary" native-type="submit" :loading="loading">{{ tr('open') }}</el-button></form>
+   <template v-else-if="!id&&!task&&!props.public">
+    <div class="list-tools">
+     <h1>{{ tr('tasks') }} <small>{{ number(filteredTasks.length) }}</small></h1>
+     <DeliveryMenu :label="tr('searchTasks')" :icon="Search" icon-only :active="!!search||!!taskFilter">
+          <el-input v-model="search" :prefix-icon="Search" clearable :placeholder="tr('searchTasks')" :aria-label="tr('searchTasks')"/><el-select v-model="taskFilter" clearable :placeholder="tr('allStatuses')" :aria-label="tr('allStatuses')"><el-option v-for="s in ['active','paused','completed','archived','cancelled']" :key="s" :value="s" :label="tr(`status_${s}`)"/></el-select>
+     </DeliveryMenu>
+     <button class="primary" type="button" :aria-label="tr('newSelectionProject')" @click="openSettings(true)"><el-icon><Plus/></el-icon>{{ tr('createShort') }}</button>
+    </div>
     <el-empty v-if="!filteredTasks.length&&!loading" :description="tr('noTasks')" />
-    <div class="task-grid"><RouterLink v-for="item in filteredTasks" :key="item.business_id" :data-shared-transition="item.business_id" :to="`/delivery/tasks/${item.business_id}`" class="task-card"><div class="task-card-top"><el-tag effect="plain">{{ tr(`stage_${item.stage}`) }}</el-tag><span>{{ tr(`status_${item.status}`) }}</span></div><h2>{{ item.title }}</h2><p>{{ item.customer }}</p><time>{{ formatDate(item.updated_at) }}</time></RouterLink></div>
+    <div class="task-grid">
+     <article v-for="item in filteredTasks" :key="item.business_id" class="task-card">
+      <div class="task-card-top">
+       <el-tag effect="plain">{{ tr(`stage_${item.stage}`) }}</el-tag>
+       <DeliveryMenu :label="tr('more')" :icon="MoreFilled" icon-only>
+        <RouterLink :to="`/delivery/tasks/${item.business_id}`">{{ tr('open') }}</RouterLink>
+        <RouterLink v-if="item.project_id" :to="`/projects/${item.project_id}`">{{ tr('project') }}</RouterLink>
+        <el-button @click="router.push({path:'/delivery/tasks/'+item.business_id,query:{settings:'1'}})">{{ tr('settings') }}</el-button>
+       </DeliveryMenu>
+      </div>
+      <RouterLink class="task-link" :data-shared-transition="item.business_id" :to="`/delivery/tasks/${item.business_id}`">
+       <h2>{{ item.title }}</h2><p v-if="item.customer">{{ item.customer }}</p>
+       <span>{{ tr(`status_${item.status}`) }} · </span><time>{{ formatDate(item.updated_at) }}</time>
+      </RouterLink>
+     </article>
+    </div>
    </template>
    <template v-else-if="task">
-    <div class="task-heading"><div><h1>{{ task.title }}</h1><p v-if="task.description">{{ task.description }}</p></div><el-tag>{{ tr(`status_${task.status}`) }}</el-tag></div>
-    <nav v-if="!props.public" class="stage-nav" :aria-label="tr('stages')"><button v-for="(s,i) in stages" :key="s" :class="{active:tab===s,current:currentStage===s}" @click="tab=s"><span class="stage-number">{{ i+1 }}</span><span>{{ tr(`stage_${s}`) }}</span><small v-if="currentStage===s">{{ tr('current') }}</small></button></nav>
-    <div v-else class="customer-tabs"><el-button :type="tab==='select'?'primary':'default'" @click="tab='select'">{{ tr('selection') }}</el-button><el-button v-if="task.allow_original&&round" :type="tab==='download'?'primary':'default'" @click="tab='download'">{{ tr('downloadPhotos') }}</el-button><el-button v-if="availableFinal" :type="tab==='retouch'?'primary':'default'" @click="tab='retouch'">{{ tr('finals') }}</el-button></div>
-    <section class="stage-content" @dragover.prevent @drop="dropFiles"><p v-if="exportProgress" role="status" aria-live="polite">{{ exportProgress }}</p>
-     <div class="section-heading"><h2>{{ tab==='download'?tr('downloadTitle'):tr(`stage_${tab}`) }}</h2><div v-if="!props.public" class="inline-actions"><el-button :icon="Share" :disabled="busy||uploading" @click="confirmAction('share')">{{ tr('share') }}</el-button><el-button :disabled="busy||uploading||saving" @click="load()">{{ tr('refresh') }}</el-button><el-button @click="historyOpen=true">{{ tr('history') }}</el-button></div></div>
-     <template v-if="!props.public">
-      <div class="action-bar">
-       <template v-if="tab==='upload'"><el-button type="primary" :icon="Upload" :disabled="busy||uploading||task.status!=='active'" @click="chooseUpload('proof')">{{ tr('uploadProof') }}</el-button><el-button :disabled="busy||uploading||task.status!=='active'" @click="chooseDirectory">{{ tr('uploadDirectory') }}</el-button><el-button :disabled="busy||uploading" @click="action('stage','cull');tab='cull'">{{ tr('startCull') }}</el-button><el-button :disabled="busy||uploading" @click="publishAndShare">{{ tr('publishAndShare') }}</el-button></template>
-       <template v-if="tab==='cull'"><el-select v-model="batchRating" :placeholder="tr('ratingBatch')" :disabled="!checked.length||busy||uploading" @change="rateChecked"><el-option v-for="n in [5,4,3,2,1]" :key="n" :value="n" :label="tr('ratingStars',{count:n})"/><el-option :value="0" :label="tr('ratingClear')"/></el-select><el-button :disabled="!checked.length||busy||uploading" @click="addCheckedToPreload">{{ tr('preload') }}</el-button><el-button :icon="Delete" :disabled="busy||uploading" @click="openCleanup">{{ tr('cleanup') }}（{{ cleanupLowStar.length }}）</el-button><el-button :icon="Download" :disabled="!preloadWanted.length||busy||uploading" @click="downloadZip('proof',preloadWanted)">{{ tr('preloadOwnerExport') }}（{{ preloadWantedCount }}）</el-button><el-button type="primary" :disabled="busy||uploading" @click="publishAndShare">{{ tr('publishAndShare') }}</el-button></template>
-       <template v-if="tab==='select'"><el-tag v-if="round">{{ tr(`round_${round.status}`) }} · {{ selectionLabel() }}</el-tag><span class="selection-sync" :class="{error:syncFailed}">{{ syncLabel() }}</span><el-button v-if="round?.status==='submitted'" type="primary" :disabled="busy||uploading" @click="confirmAction('confirm')">{{ tr('confirmSelection') }}</el-button><el-button v-if="round" :disabled="busy||uploading" @click="confirmAction('reopen')">{{ tr('reopen') }}</el-button><el-button v-if="selected.length" :disabled="busy" :icon="Download" @click="exportList">{{ tr('exportCSV') }}</el-button><el-button v-if="selected.length" :disabled="busy" @click="exportTXT">{{ tr('exportTXT') }}</el-button><el-button v-if="selected.length" :disabled="busy" @click="localPicker?.click()">{{ tr('matchOriginals') }}</el-button><el-button v-if="selected.length" :disabled="busy" @click="downloadZip('proof')">{{ tr('exportOriginals') }}</el-button></template>
-       <template v-if="tab==='retouch'"><el-button type="primary" :icon="Upload" :disabled="busy||uploading||task.status!=='active'" @click="chooseUpload('final')">{{ tr('uploadFinal') }}</el-button><el-button :disabled="busy||uploading||!finalCount" @click="confirmAction('publish_final')">{{ tr('publishFinal') }}</el-button><el-button :disabled="busy||!availableFinal" @click="downloadZip('final')">{{ tr('downloadFinals') }}</el-button><el-tag v-if="task.received_at" type="success">{{ tr('received') }}</el-tag></template>
+    <section class="stage-content" @dragover.prevent @drop="dropFiles">
+     <div class="command-row">
+      <nav v-if="!props.public" class="phase-tabs" :aria-label="tr('stages')">
+       <button v-for="stage in stages" :key="stage" type="button" :aria-current="currentStage===stage?'step':undefined" :aria-pressed="tab===stage" :aria-label="tr('stage_'+stage)" @click="tab=stage">
+        <span class="full-text">{{ tr('stage_'+stage) }}</span><span class="short-text">{{ tr('short_'+stage) }}</span>
+       </button>
+      </nav>
+      <nav v-else class="customer-tabs" :aria-label="tr('stages')">
+       <button type="button" :aria-pressed="tab==='select'" :aria-label="tr('selection')" @click="tab='select'">{{ tr('short_select') }}</button>
+       <button v-if="task.allow_original&&round" type="button" :aria-pressed="tab==='download'" :aria-label="tr('downloadPhotos')" @click="tab='download'">{{ tr('short_download') }}</button>
+       <button v-if="availableFinal" type="button" :aria-pressed="tab==='retouch'" :aria-label="tr('finals')" @click="tab='retouch'">{{ tr('short_retouch') }}</button>
+      </nav>
+      <div v-if="!notPublished" class="tools">
+       <DeliveryMenu :icon="Search" :label="tr('searchPhotos')" icon-only :active="!!search">
+      <el-input v-model="search" :prefix-icon="Search" clearable :placeholder="tr('searchPhotos')" :aria-label="tr('searchPhotos')"/>
+       </DeliveryMenu>
+       <DeliveryMenu :icon="Filter" :label="tr('filters')" icon-only :active="!!photoFilter||!!group||tab==='download'">
+        <template v-if="tab==='download'">
+         <strong>{{ tr('downloadStars') }}</strong>
+        <el-button v-for="n in [5,4,3,2,1]" :key="n" :type="downloadStars.includes(n)?'primary':'default'" :aria-pressed="downloadStars.includes(n)" @click="toggleDownloadStar(n)">{{ tr('ratingStars',{count:n}) }} ({{ clientStarCounts[n] }})</el-button>
+        </template>
+       <el-select v-if="tab!=='download'" v-model="photoFilter" clearable :placeholder="tr('allPhotos')" :aria-label="tr('allPhotos')">
+        <template v-if="tab==='retouch'">
+         <el-option v-if="!props.public" value="draft" :label="tr('draft')"/>
+         <el-option value="pending" :label="tr('revision_pending')"/>
+        </template>
+        <template v-else>
+         <el-option v-if="tab==='select'" value="selected" :label="tr('selectedOnly')"/>
+         <el-option value="0" :label="tr('ratingUnrated')"/>
+         <el-option v-for="n in [5,4,3,2,1]" :key="n" :value="String(n)" :label="tr('ratingStars',{count:n})"/>
+         <el-option v-if="showProofTools" value="wanted" :label="tr('preload')"/>
+        </template>
+       </el-select>
+       <el-select v-model="group" filterable clearable :placeholder="tr('group')" :aria-label="tr('group')">
+        <el-option v-for="g in groups" :key="g" :value="g" :label="g"/>
+       </el-select>
+       <el-button @click="search='';group='';photoFilter=''">{{ tr('clearFilters') }}</el-button>
+      </DeliveryMenu>
+       <template v-if="!props.public">
+        <button v-if="activeTask&&tab!=='select'" type="button" class="icon-link" :aria-label="tr(batchMode?'exitBatch':'batchMode')" :title="tr('batchMode')" :aria-pressed="batchMode" @click="batchMode=!batchMode"><el-icon><Select/></el-icon></button>
+       <DeliveryMenu v-if="batchMode" :label="tr('selectedCount',{count:checked.length})">
+        <el-button @click="checked=photos.map(p=>p.business_id)">{{ tr('selectFiltered') }}</el-button>
+        <el-button @click="checked=[]">{{ tr('clearChecked') }}</el-button>
+        <template v-if="showProofTools">
+         <span>{{ tr('ratingBatch') }}</span>
+         <DeliveryStars :model-value="0" :disabled="!checked.length||blocked" size="large" @change="rateChecked"/>
+         <el-button :disabled="!checked.length||blocked" @click="rateChecked(0)">{{ tr('ratingClear') }}</el-button>
+         <el-button :disabled="!checked.length||blocked" @click="addCheckedToPreload">{{ tr('preload') }}</el-button>
+        </template>
+        <el-select v-model="assigningGroup" allow-create filterable clearable default-first-option :placeholder="tr('group')" :aria-label="tr('group')">
+         <el-option v-for="g in groups" :key="g" :value="g" :label="g"/>
+        </el-select>
+        <el-button :disabled="!checked.length||blocked" @click="action('group',assigningGroup,{photo_ids:checked})">{{ tr('applyGroup') }}</el-button>
+       </DeliveryMenu>
+        <DeliveryMenu v-if="showProofTools" :icon="MoreFilled" :label="tr('stageActions')" icon-only>
+         <el-button v-if="tab==='upload'" text :icon="Folder" :disabled="blocked||!activeTask" @click="chooseDirectory">{{ tr('uploadDirectory') }}</el-button>
+         <el-button v-if="tab==='upload'&&!round&&task.stage==='upload'" text :disabled="blocked||!activeTask||!proofPhotos.length" @click="action('stage','cull')">{{ tr('startCull') }}</el-button>
+         <el-button v-if="tab==='upload'" text :disabled="publishBlocked||!proofPhotos.length" @click="publishAndShare">{{ tr(round?'reopen':'publishAndShare') }}</el-button>
+         <template v-else>
+        <span>{{ tr('ratingSummary',{five:starCounts[5],four:starCounts[4],three:starCounts[3],two:starCounts[2],one:starCounts[1],unrated:starCounts[0]}) }}</span>
+        <span>{{ publishDescription }}</span>
+        <el-button text @click="photoFilter='wanted'">{{ tr('preloadWantedCount',{count:preloadWantedCount}) }}</el-button>
+        <el-button text :disabled="!preloadWanted.length||blocked" @click="downloadZip('proof',preloadWanted)">{{ tr('preloadOwnerExport') }}</el-button>
+        <el-button text type="danger" :disabled="blocked||!activeTask||!cleanupLowStar.length" @click="openCleanup">{{ tr('cleanup') }} · {{ number(cleanupLowStar.length) }}</el-button>
+         </template>
+        </DeliveryMenu>
+        <DeliveryMenu v-if="tab==='select'&&selected.length" icon-only :label="tr('exportSelection')" :icon="Download">
+         <el-button text  :disabled="busy" :icon="Download" @click="exportList">{{ tr('exportCSV') }}</el-button><el-button text  :disabled="busy" @click="exportTXT">{{ tr('exportTXT') }}</el-button><el-button text  :disabled="busy" @click="localPicker?.click()">{{ tr('matchOriginals') }}</el-button><el-button text  :disabled="busy" @click="downloadZip('proof')">{{ tr('exportOriginals') }}</el-button>
+         <el-button text v-if="isWindows" :disabled="blocked" @click="copyOpen=true">{{ tr('localCopy') }}</el-button>
+        </DeliveryMenu>
+        <DeliveryMenu v-if="tab==='retouch'" icon-only :label="tr('versions')" :icon="Document">
+         <span>{{ tr('retouchCounts',{selected:number(selected.length),finals:number(finalCount),linked:number(finals.filter(p=>p.source_id&&selected.includes(p.source_id)).length)}) }}</span>
+         <p v-if="missingFinals.length">{{ tr('missingFinals',{count:missingFinals.length}) }} · {{ missingFinals.map(p=>p.filename).join(', ') }}</p>
+         <el-checkbox v-model="showVersions">{{ tr('allVersions') }}</el-checkbox>
+         <el-button text :disabled="blocked||!availableFinal" @click="downloadZip('final')">{{ tr('downloadFinals') }}</el-button>
+        </DeliveryMenu>
+        <template v-if="tab==='upload'">
+         <button type="button" class="primary" :disabled="blocked||!activeTask" @click="chooseUpload('proof')">{{ tr('uploadProof') }}</button>
+        </template>
+        <button v-if="tab==='cull'" type="button" class="primary" :disabled="publishBlocked||!proofPhotos.length" @click="publishAndShare">{{ tr(round?'short_reopen':'publishAndShare') }}</button>
+        <template v-if="tab==='select'&&round">
+         <span class="brief">{{ selectionLabel() }}</span>
+         <button v-if="round.status==='submitted'" type="button" class="primary" :disabled="blocked||!activeTask" @click="confirmAction('confirm')">{{ tr('short_confirm') }}</button>
+         <span v-else class="brief">{{ tr(`round_${round.status}`) }}</span>
+        </template>
+        <template v-if="tab==='retouch'">
+         <span v-if="task.received_at" class="brief">{{ tr('received') }}</span>
+         <button type="button" :class="drafts.length?'icon-link':'primary'" :aria-label="tr('uploadFinal')" :disabled="blocked||!activeTask||round?.status!=='confirmed'" @click="chooseUpload('final')"><el-icon v-if="drafts.length"><Upload/></el-icon><template v-else>{{ tr('uploadFinal') }}</template></button>
+         <button v-if="drafts.length" type="button" class="primary" :disabled="blocked||!activeTask||round?.status!=='confirmed'" @click="confirmAction('publish_final')">{{ tr('publishFinal') }} · {{ number(drafts.length) }}</button>
+        </template>
+       </template>
       </div>
-      <div v-if="!props.public&&tab==='cull'" class="cull-summary"><span>{{ tr('ratingSummary',{five:starCounts[5],four:starCounts[4],three:starCounts[3],two:starCounts[2],one:starCounts[1],unrated:starCounts[0]}) }}</span><span>{{ tr('publishByRating',{rating:publishMinRating,count:publishableCount}) }}</span><span v-if="preloadWantedCount">{{ tr('preloadWantedCount',{count:preloadWantedCount}) }}</span></div>
-      <p v-if="!props.public&&tab==='cull'" class="cull-hint">{{ tr('preloadOwnerHint') }}</p>
-      <p v-if="tab==='select'&&round?.notes?.overall" class="customer-note">{{ tr('overallNote') }}: {{ round.notes.overall }}</p><div v-if="tab==='retouch'&&missingFinals.length" class="missing-finals"><strong>{{ tr('missingFinals',{count:missingFinals.length}) }}</strong><span>{{ missingFinals.map(p=>p.filename).join(', ') }}</span></div><div v-if="tab==='retouch'" class="counts">{{ tr('retouchCounts',{selected:number(selected.length),finals:number(finalCount),linked:number((detail?.photos||[]).filter(p=>p.kind==='final'&&p.source_id&&selected.includes(p.source_id)).length)}) }}</div>
-     </template>
-     <template v-else>
-      <div v-if="tab==='select'&&round" class="action-bar"><strong>{{ selectionLabel() }}</strong><el-tag v-if="round">{{ tr(`round_${round.status}`) }}</el-tag><span v-if="round?.deadline">{{ tr('deadline') }} {{ formatDate(round.deadline) }}</span><span v-if="saving">{{ tr('saving') }}</span><el-button v-if="saveError" :disabled="saving" @click="adoptServerSelection">{{ tr('adoptServer') }}</el-button><el-button v-if="saveError" type="danger" :disabled="saving" @click="saveSelection(false)">{{ tr('retrySave') }}</el-button><el-button v-if="canSelect" type="primary" :disabled="saving||busy||saveError" @click="submitSelection">{{ tr('submit') }}</el-button><el-button v-if="task.allow_original&&round" :icon="Download" :disabled="busy" @click="tab='download'">{{ tr('downloadPhotos') }}</el-button></div>
-      <p v-if="tab==='select'&&round" class="select-hint">{{ tr('clientStarGuide') }}</p>
-      <div v-if="tab==='download'" class="action-bar"><strong>{{ tr('downloadStars') }}</strong><div class="star-download-group"><el-button v-for="n in [5,4,3,2,1]" :key="n" :type="downloadStars.includes(n)?'primary':'default'" size="small" @click="toggleDownloadStar(n)">{{ n }}★ ({{ clientStarCounts[n] }})</el-button></div><span>{{ tr('downloadSelectedCount',{count:downloadIDs.length}) }}</span><el-button type="primary" :icon="Download" :disabled="!downloadIDs.length||busy" @click="downloadZip('proof',downloadIDs)">{{ tr('downloadExport',{count:downloadIDs.length}) }}</el-button></div>
-      <p v-if="tab==='download'" class="select-hint">{{ tr('clientStarGuide') }} {{ tr('downloadHint') }}</p>
-
-      <div v-if="tab==='retouch'" class="action-bar"><el-button v-if="task.allow_download" type="primary" :disabled="busy" :icon="Download" @click="downloadZip('final')">{{ tr('downloadFinals') }}</el-button><el-button :disabled="busy||!!task.received_at" @click="receive">{{ task.received_at?tr('received'):tr('confirmReceive') }}</el-button></div>
-     </template>
-     <div v-if="queue.length&&!props.public" class="upload-queue"><div class="inline-actions"><strong>{{ tr('uploadProgress',{done:number(queue.filter(q=>q.status==='done').length),total:number(queue.length)}) }}</strong><span class="upload-concurrency">{{ tr('uploadConcurrency') }}</span><el-button v-if="uploading" @click="stopUploads">{{ tr('stopQueue') }}</el-button><template v-else><el-button :disabled="!failedCount" @click="retryFailedUploads">{{ tr('retryFailedCount',{count:failedCount}) }}</el-button><el-button :disabled="!queuedCount" @click="continueUploads">{{ tr('continueUploadCount',{count:queuedCount}) }}</el-button><el-button v-if="failedCount" @click="clearFailed">{{ tr('clearFailed') }}</el-button></template></div><ul><li v-for="(q,i) in queue.filter(q=>q.status!=='done')" :key="i"><span>{{ q.file.name }}</span><span>{{ tr(`upload_${q.status}`) }}</span><small v-if="q.error" class="upload-error">{{ q.error }}</small></li></ul></div>
-     <div v-if="!notPublished" class="toolbar"><el-input v-model="search" :prefix-icon="Search" clearable :placeholder="tr('searchPhotos')" :aria-label="tr('searchPhotos')"/><el-select v-if="!(props.public&&tab==='download')" v-model="photoFilter" clearable :placeholder="tr('allPhotos')" :aria-label="tr('allPhotos')"><template v-if="props.public&&tab==='select'"><el-option value="selected" :label="tr('selectedOnly')"/></template><template v-else-if="!props.public&&tab!=='retouch'"><el-option v-if="tab==='select'" value="selected" :label="tr('selectedOnly')"/><el-option value="0" :label="tr('ratingUnrated')"/><el-option v-for="n in [5,4,3,2,1]" :key="n" :value="String(n)" :label="tr('ratingStars',{count:n})"/><el-option value="wanted" :label="tr('preload')"/></template></el-select><el-select v-model="group" allow-create filterable clearable :placeholder="tr('group')" :aria-label="tr('group')"><el-option v-for="g in groups" :key="g" :value="g" :label="g"/></el-select><el-button v-if="!props.public&&checked.length" :disabled="busy||uploading" @click="action('group',group,{photo_ids:checked})">{{ tr('applyGroup') }}</el-button></div>
+      <div v-if="props.public&&round||tab==='retouch'&&revisions.length" :class="props.public?'customer-bar':'revision-tools'">
+       <template v-if="tab==='select'&&round">
+        <strong>{{ selectionLabel() }}</strong>
+        <button v-if="canSelect||submitting" class="primary" type="button" :disabled="saving||blocked||saveError" @click="submitSelection">{{ tr(saving?'saving':'submit') }}</button>
+        <span v-else>{{ tr(expired&&round.status==='open'?'expired':`round_${round.status}`) }}</span>
+       </template>
+       <template v-if="tab==='download'">
+        <span>{{ tr('downloadSelectedCount',{count:number(downloadIDs.length)}) }}</span>
+        <button class="primary" type="button" :disabled="!downloadIDs.length||blocked" @click="downloadZip('proof',downloadIDs)">{{ tr('download') }}</button>
+       </template>
+       <template v-if="tab==='retouch'">
+       <DeliveryMenu v-if="revisions.length||canRequest" :icon="ChatDotRound" :label="tr('revisionList',{count:pendingRevisions.length})" :active="!!pendingRevisions.length" wide>
+        <p v-if="canRequest&&!requests.length">{{ tr('revisionHint') }}</p>
+        <el-button v-if="!props.public&&pendingRevisions.length" :icon="Download" @click="exportRevisions">{{ tr('exportRevisions') }}</el-button>
+        <div v-for="r in revisions" :key="r.business_id" class="revision-item">
+         <button v-if="photoMap.has(r.photo_id)" class="text-link" @click="viewer=photoMap.get(r.photo_id)">{{ photoMap.get(r.photo_id)?.filename }}</button>
+         <span>{{ tr('revision_'+r.status) }} · {{ formatDate(r.created_at) }}</span>
+         <p>{{ r.note }}</p><p v-if="r.reply">{{ r.reply }}</p>
+         <template v-if="!props.public&&r.status==='pending'">
+          <span v-if="r.replacement_id">{{ tr('replacementDraft') }}</span>
+          <template v-else>
+           <el-button :disabled="blocked||!activeTask" @click="uploadRevision(r.business_id)">{{ tr('uploadRevision') }}</el-button>
+           <el-button :disabled="blocked||!activeTask" @click="returnRevision(r)">{{ tr('returnRevision') }}</el-button>
+          </template>
+         </template>
+        </div>
+       </DeliveryMenu>
+        <template v-if="props.public">
+         <button v-if="canDownloadFinal" :class="task.received_at?'primary':'icon-link'" type="button" :aria-label="tr('downloadFinals')" :disabled="blocked" @click="downloadZip('final')"><el-icon><Download/></el-icon><template v-if="task.received_at">{{ tr('short_download') }}</template></button>
+         <button v-if="canRequest&&requests.length" class="primary" type="button" :disabled="blocked" @click="sendFeedback">{{ tr('sendRevision',{count:requests.length}) }}</button>
+         <button v-else-if="!task.received_at" class="primary" type="button" :disabled="blocked||!canReceive" @click="receive">{{ tr('confirmReceive') }}</button>
+         <span v-else-if="!canDownloadFinal">{{ tr('received') }}</span>
+        </template>
+       </template>
+      </div>
+     </div>
+     <p v-if="exportProgress" role="status" aria-live="polite">{{ exportProgress }}</p>
+     <el-button v-if="ratingFailed" :loading="ratingSaving" @click="flushRatings">{{ tr('retryRatings') }}</el-button>
+     <div v-if="saveError" class="action-bar" role="alert">
+      <span>{{ tr(saveConflict?'draftConflict':'selectionError') }}</span>
+      <el-button :disabled="saving" @click="adoptServerSelection">{{ tr('adoptServer') }}</el-button>
+      <el-button v-if="canSelect&&savedDraftRound===round?.number" :disabled="saving" @click="saveSelection(false)">{{ tr('retrySave') }}</el-button>
+     </div>
+     <div v-if="preloadError" class="action-bar" role="alert">
+      <span>{{ tr('preloadError') }}</span>
+      <el-button @click="adoptPreload">{{ tr('preloadAdopt') }}</el-button>
+      <el-button @click="savePreload">{{ tr('retrySave') }}</el-button>
+     </div>
+      <DeliveryMenu v-if="(uploading||failedCount||queuedCount)&&!props.public" :label="tr('uploadProgress',{done:queue.filter(q=>q.status==='done').length,total:queue.length})+(failedCount?' · '+tr('upload_failed'):'')" wide><div class="inline-actions"><strong>{{ tr('uploadProgress',{done:number(queue.filter(q=>q.status==='done').length),total:number(queue.length)}) }}</strong><span class="upload-concurrency">{{ tr('uploadConcurrency') }}</span><el-button v-if="uploading" @click="stopUploads">{{ tr('stopQueue') }}</el-button><template v-else><el-button :disabled="!failedCount" @click="retryFailedUploads">{{ tr('retryFailedCount',{count:failedCount}) }}</el-button><el-button :disabled="!queuedCount" @click="continueUploads">{{ tr('continueUploadCount',{count:queuedCount}) }}</el-button><el-button v-if="failedCount" @click="clearFailed">{{ tr('clearFailed') }}</el-button></template></div><ul><li v-for="(q,i) in queue.filter(q=>q.status!=='done')" :key="i"><span>{{ q.file.name }}</span><span>{{ tr(`upload_${q.status}`) }}</span><small v-if="q.error" class="upload-error">{{ q.error }}</small></li></ul><el-button v-if="!uploading&&!queuedCount&&!failedCount" @click="queue=[]">{{ tr('clearDone') }}</el-button></DeliveryMenu>
      <el-empty v-if="!photos.length&&!loading" :description="tr(notPublished?'notPublished':'noPhotos')"/>
-     <div class="photo-grid"><article v-for="photo in visible" :key="photo.business_id" class="photo-card" :class="{selected:tab==='select'&&selected.includes(photo.business_id),preload:preloadWanted.includes(photo.business_id),skipped:preloadSkipped.includes(photo.business_id)}" @click="cardClick(photo)"><div class="photo-media"><DeliveryImage :task="task.business_id" :photo="photo.business_id" :filename="photo.filename" :token="props.public?token:undefined" :code="code" :retry-label="tr('retry')"/><button type="button" class="photo-view" :aria-label="tr('viewPhoto',{name:photo.filename})" @click.stop="viewer=photo"><el-icon><ZoomIn/></el-icon></button><span v-if="tab==='select'&&selected.includes(photo.business_id)" class="photo-mark"><el-icon><Check/></el-icon></span></div><div class="photo-info"><span :title="photo.filename">{{ photo.filename }}</span><el-checkbox v-if="!props.public" v-model="checked" :value="photo.business_id" :aria-label="tr('choosePhoto',{name:photo.filename})" @click.stop/></div><div v-if="!props.public&&photo.kind==='proof'" class="photo-rating" @click.stop><DeliveryStars :model-value="photo.rating" size="small" :disabled="busy||uploading" @change="setPhotoRating(photo,$event)"/></div><div v-if="props.public&&(tab==='select'||tab==='download')&&photo.kind==='proof'" class="photo-rating" @click.stop><DeliveryStars :model-value="clientRating(photo)" size="small" :disabled="tab==='download'||!canSelect||saveError" @change="setClientRating(photo,$event)"/></div><div v-if="!props.public&&photo.kind==='proof'" class="preload-actions"><el-button size="small" :type="preloadState(photo)==='wanted'?'warning':'default'" @click.stop="togglePreloadWanted(photo)">{{ preloadState(photo)==='wanted'?tr('preloadWanted'):tr('preload') }}</el-button></div><div class="photo-meta"><span v-if="!props.public&&photo.kind==='proof'">{{ photo.rating?tr('ratingStars',{count:photo.rating}):tr('ratingUnrated') }}</span><span v-if="!props.public&&tab==='select'&&clientRating(photo)">{{ tr('clientRating') }} {{ clientRating(photo) }}★</span><span v-if="props.public&&(tab==='select'||tab==='download')&&photo.kind==='proof'">{{ clientRatingText(photo) }}</span><span v-if="photo.kind==='final'">{{ photo.published_batch?tr('batch',{batch:photo.published_batch}):tr('draft') }}<template v-if="!props.public"> · {{ photo.source_id?tr('linked'):tr('unlinked') }}</template></span><span>{{ photo.group_name }}</span></div></article></div>
+     <DeliveryGallery :namespace="namespace" :task="task.business_id" :photos="visible" :token="token" :code="code" :client="userRatings" :ratings="clientRatings"
+      :checked="checked" :batch-mode="batchMode" :disabled="blocked" :readonly="readOnlyStars" @open="cardClick" @rate="changeRating">
+      <template #default="{photo}">
+       <span v-if="photo.kind==='final'">{{ photo.published_batch?tr('batch',{batch:photo.published_batch}):tr('draft') }}<template v-if="!props.public"> · {{ tr(photo.source_id?'linked':'unlinked') }}</template></span>
+       <el-button @click="viewer=photo">{{ tr('viewLarge') }}</el-button>
+       <el-button v-if="showProofTools&&canPreload" :disabled="blocked" @click="togglePreloadWanted(photo)">{{ tr(preloadState(photo)==='wanted'?'removePreload':'preload') }}</el-button>
+       <el-button v-if="canDownload(photo)" :disabled="blocked" @click="download(photo)">{{ tr('download') }}</el-button>
+       <el-input v-if="props.public&&tab==='select'&&round" :model-value="notes[photo.business_id]" type="textarea" :disabled="!canSelect||saveConflict" :placeholder="tr('photoNote')" :aria-label="tr('photoNote')" @update:model-value="setNote(photo.business_id,$event)"/>
+       <p v-else-if="!props.public&&round?.notes?.[photo.business_id]">{{ round.notes[photo.business_id] }}</p>
+       <p v-if="revisionFor(photo)">{{ revisionFor(photo)?.note }}</p>
+       <el-input v-else-if="canRequest&&photo.kind==='final'" :model-value="feedback[photo.business_id]" type="textarea" :disabled="blocked" :placeholder="tr('revisionNote')" :aria-label="tr('revisionNote')" @update:model-value="setFeedback(photo,$event)"/>
+      </template>
+     </DeliveryGallery>
      <el-pagination v-if="photos.length>60" v-model:current-page="page" :page-size="60" :total="photos.length" layout="prev, pager, next"/>
-     <el-input v-if="props.public&&tab==='select'&&round" v-model="notes.overall" type="textarea" :disabled="!canSelect||saveError" :maxlength="1500" :placeholder="tr('overallNote')" :aria-label="tr('overallNote')" @input="changed"/>
-    </section>
+     </section>
    </template>
   </main>
+  <input ref="revisionFile" class="file-picker" type="file" accept="image/jpeg,image/png,image/webp,image/gif" @change="chooseRevision"/>
+  <DeliveryLocalCopy v-if="isWindows&&!props.public" v-model="copyOpen" :photos="selectedPhotos"/>
   <input ref="directoryPicker" class="file-picker" type="file" webkitdirectory multiple @change="addFiles"/><input ref="picker" class="file-picker" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple @change="addFiles"/><input ref="localPicker" class="file-picker" type="file" webkitdirectory multiple @change="matchFiles"/>
-  <el-dialog v-model="settingsOpen" :title="createMode?tr('newSelectionProject'):tr('settings')" width="min(640px,94vw)" :close-on-click-modal="false"><el-form label-position="top" @submit.prevent="saveSettings"><el-form-item :label="tr('name')"><el-input v-model="form.title" maxlength="120"/></el-form-item><el-form-item :label="tr('customer')"><el-input v-model="form.customer" maxlength="120"/></el-form-item><el-form-item :label="tr('description')"><el-input v-model="form.description" type="textarea" maxlength="4000"/></el-form-item><el-form-item :label="tr('internalNote')"><el-input v-model="form.internal_note" type="textarea" maxlength="4000"/></el-form-item><div class="form-row"><el-form-item :label="tr('limitMode')"><el-select v-model="form.limit_mode"><el-option v-for="m in ['unlimited','max','exact']" :key="m" :value="m" :label="tr(`limit_${m}`)"/></el-select></el-form-item><el-form-item v-if="form.limit_mode!=='unlimited'" :label="tr('limit')"><el-input-number v-model="form.selection_limit" :min="1" :max="10000"/></el-form-item></div><el-form-item :label="tr('publishMinRating')"><el-select v-model="form.publish_min_rating"><el-option v-for="n in [1,2,3,4,5]" :key="n" :value="n" :label="tr('ratingStars',{count:n})"/></el-select><p class="form-hint">{{ tr('publishMinRatingHint') }}</p></el-form-item><el-form-item :label="tr('deadline')"><el-date-picker v-model="form.deadline" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ"/></el-form-item><el-form-item :label="tr('expiry')"><el-date-picker v-model="form.expires_at" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ"/></el-form-item><el-form-item :label="tr('accessCode')"><el-input v-model="form.access_code" type="password" show-password autocomplete="new-password" :placeholder="task?.has_access_code?tr('keepCode'):tr('optionalCode')" maxlength="64"/></el-form-item><el-checkbox v-model="form.clear_access_code">{{ tr('clearCode') }}</el-checkbox><div><el-checkbox v-model="form.allow_original">{{ tr('allowOriginal') }}</el-checkbox></div><div><el-checkbox v-model="form.allow_download">{{ tr('allowDownload') }}</el-checkbox></div></el-form><div v-if="task&&!createMode" class="task-lifecycle"><el-select :model-value="task.status" :disabled="busy" @change="(v:string)=>confirmAction('status',v)"><el-option v-for="s in ['active','paused','completed','archived','cancelled']" :key="s" :value="s" :label="tr(`status_${s}`)"/></el-select><el-button v-if="task.shared" type="danger" plain :disabled="busy" @click="confirmAction('revoke')">{{ tr('revoke') }}</el-button></div><template #footer><el-button @click="settingsOpen=false">{{ tr('cancel') }}</el-button><el-button type="primary" :loading="busy" @click="saveSettings">{{ tr('save') }}</el-button></template></el-dialog>
+  <el-drawer v-model="settingsOpen" :title="createMode?tr('newSelectionProject'):tr('settings')" size="min(600px,96vw)" :close-on-click-modal="false"><el-form label-position="top" @submit.prevent="saveSettings"><el-form-item :label="tr('name')"><el-input v-model="form.title" maxlength="120"/></el-form-item><el-form-item :label="tr('customer')"><el-input v-model="form.customer" maxlength="120"/></el-form-item><el-form-item :label="tr('description')"><el-input v-model="form.description" type="textarea" maxlength="4000"/></el-form-item><el-form-item :label="tr('internalNote')"><el-input v-model="form.internal_note" type="textarea" maxlength="4000"/></el-form-item><div class="form-row"><el-form-item :label="tr('limitMode')"><el-select v-model="form.limit_mode"><el-option v-for="m in ['unlimited','max','exact']" :key="m" :value="m" :label="tr(`limit_${m}`)"/></el-select></el-form-item><el-form-item v-if="form.limit_mode!=='unlimited'" :label="tr('limit')"><el-input-number v-model="form.selection_limit" :min="1" :max="10000"/></el-form-item></div><el-form-item :label="tr('publishMinRating')"><el-select v-model="form.publish_min_rating"><el-option v-for="n in [1,2,3,4,5]" :key="n" :value="n" :label="tr('ratingStars',{count:n})"/></el-select><p class="form-hint">{{ tr('publishMinRatingHint') }}</p></el-form-item><el-form-item :label="tr('deadline')"><el-date-picker v-model="form.deadline" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ"/></el-form-item><el-form-item :label="tr('expiry')"><el-date-picker v-model="form.expires_at" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ"/></el-form-item><el-form-item :label="tr('accessCode')"><el-input v-model="form.access_code" type="password" show-password autocomplete="new-password" :placeholder="task?.has_access_code?tr('keepCode'):tr('optionalCode')" :maxlength="128"/></el-form-item><el-checkbox v-if="task?.has_access_code" v-model="form.clear_access_code">{{ tr('clearCode') }}</el-checkbox><div><el-checkbox v-model="form.allow_original">{{ tr('allowOriginal') }}</el-checkbox></div><div><el-checkbox v-model="form.allow_revision" :disabled="!!pendingRevisions.length">{{ tr('allowRevision') }}</el-checkbox></div><div><el-checkbox v-model="form.allow_download">{{ tr('allowDownload') }}</el-checkbox></div></el-form><div v-if="task&&!createMode" class="task-lifecycle"><el-select :model-value="task.status" :disabled="busy" @change="(v:string)=>confirmAction('status',v)"><el-option v-for="s in ['active','paused','completed','archived','cancelled']" :key="s" :value="s" :label="tr(`status_${s}`)"/></el-select><el-button v-if="task.shared" type="danger" plain :disabled="busy" @click="confirmAction('revoke')">{{ tr('revoke') }}</el-button></div><template #footer><el-button @click="settingsOpen=false">{{ tr('cancel') }}</el-button><el-button type="primary" :loading="busy" @click="saveSettings">{{ tr('save') }}</el-button></template></el-drawer>
   <el-dialog v-model="shareOpen" :title="tr('share')" width="min(460px,94vw)"><div class="qr-content"><img v-if="qr" :src="qr" :alt="tr('qr')"/><el-input :model-value="link" readonly :aria-label="tr('shareLink')"/><el-button @click="copyLink">{{ tr('copyLink') }}</el-button><el-button :icon="Download" @click="saveQR">{{ tr('downloadQR') }}</el-button></div></el-dialog>
   <el-dialog v-model="historyOpen" :title="tr('history')" width="min(640px,94vw)"><ul class="history-list"><li v-for="(event,i) in detail?.events" :key="i"><span>{{ tr(`event_${event.action}`) }}</span><time>{{ formatDate(event.at) }}</time></li></ul><h3>{{ tr('roundHistory') }}</h3><div v-for="r in detail?.rounds" :key="r.number" class="history-round"><strong>{{ tr('roundNumber',{number:r.number}) }} · {{ tr(`round_${r.status}`) }}</strong><span>{{ tr('selectedCount',{count:r.selected_ids.length}) }}</span></div></el-dialog>
-  <el-dialog :model-value="!!viewer" :title="viewer?.filename" width="min(1280px,96vw)" @close="viewer=undefined"><template v-if="viewer&&task"><div class="viewer-stage" tabindex="0" @touchstart.passive="viewerTouchStart" @touchend="viewerTouchEnd" @touchcancel="viewerTouchCancel" @keydown="viewerKey" @keydown.left.prevent="nextPhoto(-1)" @keydown.right.prevent="nextPhoto(1)"><DeliveryImage :key="viewer.business_id" large :task="task.business_id" :photo="viewer.business_id" :filename="viewer.filename" :token="props.public?token:undefined" :code="code" :retry-label="tr('retry')"/></div><div class="viewer-actions"><el-button @click="nextPhoto(-1)">{{ tr('previous') }}</el-button><DeliveryStars v-if="props.public&&(tab==='select'||tab==='download')&&viewer.kind==='proof'" :model-value="clientRating(viewer)" size="large" :disabled="tab==='download'||!canSelect||saveError" @change="setClientRating(viewer,$event)"/><DeliveryStars v-if="!props.public&&viewer.kind==='proof'" :model-value="viewer.rating" size="large" :disabled="busy||uploading" @change="viewerRate"/><el-button v-if="!props.public&&viewer.kind==='proof'" :disabled="busy||uploading||!canPreload" @click="togglePreloadWanted(viewer)">{{ preloadState(viewer)==='wanted'?tr('preloadWanted'):tr('preload') }}</el-button><el-button v-if="!props.public||(viewer.kind==='proof'?task.allow_original:task.allow_download)" :disabled="busy" @click="download(viewer)">{{ tr('download') }}</el-button><el-button @click="nextPhoto(1)">{{ tr('next') }}</el-button></div><p v-if="!props.public&&viewer.kind==='proof'&&round?.notes?.[viewer.business_id]" class="customer-note">{{ round.notes[viewer.business_id] }}</p><el-input v-if="props.public&&viewer.kind==='proof'" v-model="notes[viewer.business_id]" type="textarea" :disabled="!canSelect||saveError" :maxlength="1500" :placeholder="tr('photoNote')" :aria-label="tr('photoNote')" @input="changed"/><el-select v-if="!props.public&&viewer.kind==='final'&&!viewer.published_batch" :model-value="viewer.source_id" filterable clearable :placeholder="tr('linkSource')" :disabled="busy||uploading" @change="(v:string)=>action('link',undefined,{photo_ids:[viewer!.business_id],source_id:v||null})"><el-option v-for="p in detail?.photos.filter(p=>p.kind==='proof')" :key="p.business_id" :value="p.business_id" :label="`${p.group_name} / ${p.filename}`"/></el-select></template></el-dialog>
+  <el-dialog :model-value="!!viewer" class="delivery-viewer" fullscreen :title="viewer?.filename" @opened="viewerStage?.focus()" @close="viewer=undefined">
+   <template v-if="viewer&&task">
+    <div ref="viewerStage" class="viewer-stage" tabindex="0" @touchstart.passive="viewerTouchStart" @touchend="viewerTouchEnd" @touchcancel="viewerTouchCancel" @keydown="viewerKey">
+     <DeliveryImage :key="viewer.business_id" large :task="task.business_id" :photo="viewer.business_id" :filename="viewer.filename" :token="token" :code="code" :retry-label="tr('retry')"/>
+    </div>
+    <div class="viewer-actions" @keydown="viewerKey">
+     <button type="button" class="icon-link" :aria-label="tr('previous')" @click="nextPhoto(-1)"><el-icon><ArrowLeft/></el-icon></button>
+     <DeliveryStars v-if="viewer.kind==='proof'" :namespace="namespace" :model-value="userRatings?clientRating(viewer):viewer.rating" :readonly="readOnlyStars" size="large" :disabled="blocked" @change="changeRating(viewer!,$event)"/>
+     <button type="button" class="icon-link" :aria-label="tr('next')" @click="nextPhoto(1)"><el-icon><ArrowRight/></el-icon></button>
+     <DeliveryMenu v-if="showProofTools||canDownload(viewer)" :icon="MoreFilled" :label="tr('more')" icon-only>
+     <el-button text v-if="showProofTools&&canPreload" :disabled="blocked" @click="togglePreloadWanted(viewer)">{{ tr(preloadState(viewer)==='wanted'?'removePreload':'preload') }}</el-button>
+     <el-button text v-if="canDownload(viewer)" :disabled="blocked" @click="download(viewer)">{{ tr('download') }}</el-button>
+     </DeliveryMenu>
+     <el-button v-if="canRequest&&requests.length" type="primary" :disabled="blocked" @click="sendFeedback">{{ tr('sendRevision',{count:requests.length}) }}</el-button>
+    </div>
+    <div class="viewer-details">
+     <p v-if="!props.public&&round?.notes?.[viewer.business_id]" class="customer-note">{{ round.notes[viewer.business_id] }}</p>
+     <el-input v-if="props.public&&viewer.kind==='proof'" :model-value="notes[viewer.business_id]" type="textarea" :disabled="!canSelect||saveConflict" :placeholder="tr('photoNote')" :aria-label="tr('photoNote')" @update:model-value="setNote(viewer!.business_id,$event)"/>
+     <p v-if="revisionFor(viewer)">{{ revisionFor(viewer)?.note }}</p>
+     <el-input v-else-if="viewer.kind==='final'&&canRequest" :model-value="feedback[viewer.business_id]" type="textarea" :disabled="blocked" :placeholder="tr('revisionNote')" :aria-label="tr('revisionNote')" @update:model-value="setFeedback(viewer!,$event)"/>
+     <el-select v-if="!props.public&&viewer.kind==='final'&&!viewer.published_batch&&!viewer.previous_id" :model-value="viewer.source_id" filterable clearable :placeholder="tr('linkSource')" :disabled="blocked" @change="(v:string)=>action('link',undefined,{photo_ids:[viewer!.business_id],source_id:v||null})">
+      <el-option v-for="p in proofPhotos" :key="p.business_id" :value="p.business_id" :label="`${p.group_name} / ${p.filename}`"/>
+     </el-select>
+    </div>
+   </template>
+  </el-dialog>
   <el-dialog v-model="matchOpen" :title="tr('matchOriginals')" width="min(820px,96vw)"><p>{{ tr('matchCounts',{matched:matchedCount,total:matches.length}) }}</p><div v-for="m in matches" :key="m.photo.business_id" class="match-row"><strong>{{ m.photo.filename }}</strong><el-select v-if="m.candidates.length>1" v-model="m.file" value-key="webkitRelativePath" :placeholder="tr('ambiguous')"><el-option v-for="(f,i) in m.candidates" :key="i" :label="f.webkitRelativePath||f.name" :value="f"/></el-select><span v-else>{{ m.file?(m.file.webkitRelativePath||m.file.name):tr('missing') }}</span></div><template #footer><el-button @click="exportList">{{ tr('exportCSV') }}</el-button><el-button type="primary" :disabled="matchedCount!==matches.length||!matchedCount" :loading="busy" @click="exportLocal">{{ tr('exportMatched') }}</el-button></template></el-dialog>
   <DeliveryCleanupDialog v-if="!props.public&&task" v-model="cleanupOpen" :task-id="task.business_id" :photos="detail?.photos||[]" :rounds="detail?.rounds||[]" @export-zip="exportLowStars" @purged="onPurged"/>
-  <CreateFab v-if="!props.public&&!task" :label="tr('newSelectionProject')" standalone @select="openSettings(true)" />
  </div>
 </template>
 
 <style scoped>
-.customer-note{white-space:pre-wrap;overflow-wrap:anywhere}.missing-finals{display:grid;gap:8px;padding:12px 0;font-size:14px}.missing-finals span{color:var(--el-text-color-secondary);overflow-wrap:anywhere}.delivery-app{min-height:100dvh;background:var(--el-bg-color-page);color:var(--el-text-color-primary)}.delivery-top{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 32px;border-bottom:1px solid var(--el-border-color-lighter);background:var(--el-bg-color)}.identity,.top-actions,.inline-actions,.action-bar,.section-heading,.task-heading,.task-card-top{display:flex;align-items:center;gap:12px}.identity strong{font-size:20px;white-space:nowrap}.identity .el-icon{color:var(--el-color-primary)}.task-title{border-left:1px solid var(--el-border-color);padding-left:16px;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.delivery-main{max-width:1520px;padding:28px 32px 48px;margin:auto}.section-heading,.task-heading{justify-content:space-between;margin:0 0 20px}.section-heading h1,.section-heading h2,.task-heading h1{margin:0;font-weight:600}.section-heading h1,.task-heading h1{font-size:26px}.section-heading h2{font-size:20px}.task-heading p{color:var(--el-text-color-secondary);white-space:pre-wrap;max-width:800px}.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:20px 0}.toolbar .el-input{width:300px}.toolbar .el-select{width:180px}.task-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px}.task-card{display:block;color:inherit;text-decoration:none;background:var(--el-bg-color);border:1px solid var(--el-border-color-lighter);padding:24px;border-radius:10px;transition:border-color .16s}.task-card:hover{border-color:var(--el-color-primary)}.task-card h2{font-size:20px;margin:24px 0 12px}.task-card p,.task-card time{color:var(--el-text-color-secondary);font-size:14px}.task-card-top{justify-content:space-between;font-size:13px}.stage-nav{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--el-border-color);margin:28px 0;background:var(--el-bg-color);border-radius:8px 8px 0 0}.stage-nav button{border:0;border-bottom:3px solid transparent;background:transparent;color:var(--el-text-color-regular);min-height:66px;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;font:inherit}.stage-nav button.active{border-bottom-color:var(--el-color-primary);color:var(--el-color-primary)}.stage-number{display:grid;place-items:center;width:25px;height:25px;border:1px solid currentColor;border-radius:50%;font-size:13px}.stage-nav small{font-size:12px;color:var(--el-text-color-secondary)}.action-bar{flex-wrap:wrap;margin-bottom:20px}.counts{font-size:14px;color:var(--el-text-color-secondary)}.photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px;margin:20px 0}.photo-card{background:var(--el-bg-color);border:2px solid transparent;border-radius:8px;overflow:hidden;cursor:pointer}.photo-card.selected{border-color:var(--el-color-primary)}.photo-card.preload{border-color:var(--el-color-warning)}.photo-card.skipped{opacity:.68}.photo-card:focus-visible{outline:2px solid var(--el-color-primary);outline-offset:2px}.photo-media{position:relative;display:block;width:100%}.photo-view{position:absolute;right:8px;top:8px;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;cursor:pointer;opacity:.72;transition:opacity .16s}.photo-card:hover .photo-view,.photo-view:focus-visible{opacity:1}.photo-mark{position:absolute;left:8px;top:8px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--el-color-primary);color:#fff}.photo-mark.skipped{background:var(--el-color-warning)}.photo-rating{display:flex;align-items:center;padding:2px 12px 0}.preload-actions{display:flex;gap:6px;padding:0 12px 12px}.cull-summary{display:flex;gap:18px;flex-wrap:wrap;color:var(--el-text-color-secondary);font-size:13px;margin:-8px 0 12px}.cull-hint,.select-hint{color:var(--el-text-color-secondary);font-size:13px;margin:0 0 12px}.action-bar .el-select{width:170px;flex:0 0 170px}.form-hint{color:var(--el-text-color-secondary);font-size:12px;margin:4px 0 0}.photo-info{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 12px;font-size:14px}.photo-info>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.photo-meta{padding:0 12px 12px;color:var(--el-text-color-secondary);display:flex;justify-content:space-between;gap:8px;font-size:12px}.customer-tabs{display:flex;gap:12px;margin:24px 0}.form-row{display:grid;grid-template-columns:1fr 1fr;gap:20px}.qr-content{text-align:center}.qr-content img{display:block;width:min(300px,80vw);margin:auto}.qr-content .el-input{margin:16px 0}.file-picker{display:none}.upload-queue{background:var(--el-bg-color);border:1px solid var(--el-border-color);padding:16px;border-radius:8px}.upload-queue ul{max-height:160px;overflow:auto;padding:0;list-style:none}.upload-queue li,.history-list li,.history-round,.match-row{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--el-border-color-lighter);overflow-wrap:anywhere}.history-list{padding:0;list-style:none}.history-list time{color:var(--el-text-color-secondary);font-size:13px}.task-lifecycle{display:flex;gap:12px;border-top:1px solid var(--el-border-color);padding-top:20px;margin-top:20px}.viewer-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:16px 0}.access-form{max-width:360px;display:grid;gap:20px;margin:12vh auto}.match-row{align-items:center}.match-row .el-select{width:60%}button:focus-visible,.task-card:focus-visible{outline:2px solid var(--el-color-primary);outline-offset:3px}
-@media(max-width:768px){.delivery-top{padding:12px 16px;gap:10px}.identity{gap:8px}.identity strong{font-size:18px}.task-title{display:none}.top-actions{gap:4px}.delivery-main{padding:20px 14px 32px}.task-heading h1{font-size:22px}.stage-nav{margin:20px 0;gap:0}.stage-nav button{min-height:76px;flex-direction:column;gap:5px;font-size:13px;padding:8px 2px;position:relative}.stage-nav small{display:none}.stage-number{width:21px;height:21px;font-size:12px}.photo-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.toolbar{gap:8px}.toolbar .el-input{width:100%}.toolbar .el-select{flex:1;min-width:110px}.section-heading{align-items:flex-start;gap:12px;flex-direction:column}.section-heading h2{white-space:nowrap}.section-heading .inline-actions{gap:8px}.inline-actions{gap:4px;flex-wrap:wrap}.photo-info{padding:4px 7px;font-size:12px}.photo-meta{padding:0 7px 8px;font-size:11px}.form-row{grid-template-columns:1fr;gap:0}.action-bar{gap:8px}.action-bar .el-button{margin-left:0;min-height:44px}.delivery-app :deep(.el-checkbox){min-height:44px}.delivery-app :deep(.el-dialog__body){overflow-x:hidden}.task-lifecycle{flex-wrap:wrap}.history-list li,.match-row{flex-direction:column;align-items:flex-start}.match-row .el-select{width:100%}.top-actions :deep(.el-button){padding:8px;min-height:40px}.task-grid{grid-template-columns:1fr}}
-@media(max-width:360px){.delivery-top{padding:10px 12px;gap:8px}.identity strong{font-size:16px}.top-actions :deep(.theme-switcher){display:none}.top-actions :deep(.language-switcher){width:82px}.top-actions :deep(.el-button){width:44px;min-width:44px;height:44px;padding:0;font-size:0}.top-actions :deep(.el-button .el-icon){font-size:18px}}
-</style>
-
-<style scoped>
-.delivery-top.has-navigation-drawer { padding-left: 68px; }
-.upload-concurrency{color:var(--el-text-color-secondary);font-size:12px}
-.selection-sync{color:var(--el-text-color-secondary);font-size:12px}
-.selection-sync.error{color:var(--el-color-danger)}
-.star-download-group{display:flex;flex-wrap:wrap;gap:6px}
-.star-download-group .el-checkbox-button__inner{padding:6px 10px}
-.viewer-stage{touch-action:pan-y;overscroll-behavior:contain}
-.upload-queue li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px}
-.upload-error{grid-column:1/-1;color:var(--el-color-danger);font-size:12px;overflow-wrap:anywhere}
-@media(max-width:768px){.photo-view{opacity:1}.preload-actions{gap:4px;padding:0 7px 8px}.preload-actions .el-button{margin-left:0;padding:6px 8px}.cull-summary{gap:8px;margin:0 0 10px}.photo-rating{padding:2px 7px 0}.upload-concurrency{width:100%}}
+.delivery-app{min-height:100dvh;color:var(--ink)}
+.delivery-top,.top-actions,.command-row,.tools,.list-tools,.customer-tabs,.phase-tabs,.customer-bar,.action-bar,.task-card-top,.preferences,.viewer-actions,.task-lifecycle,.inline-actions{display:flex;align-items:center;gap:8px}
+.delivery-top{min-height:56px;padding:4px max(24px,calc((100vw - 1460px)/2));border-bottom:1px solid var(--line)}
+.delivery-top.has-navigation-drawer{padding-left:max(68px,calc((100vw - 1460px)/2))}
+.delivery-top h1{min-width:0;margin:0 0 0 6px;padding-left:14px;border-left:1px solid var(--line-strong);font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand-icon,.brand-label{flex:none;font-size:17px}.brand-icon{color:var(--accent);font-size:20px}
+.top-actions,.tools,.list-tools h1+.menu-trigger{margin-left:auto}
+.icon-link,.text-link,.primary,.customer-tabs button,.phase-tabs button{display:inline-flex;align-items:center;justify-content:center;background:none;border:0;cursor:pointer;color:inherit;text-decoration:none;font-size:14px;gap:5px}
+.icon-link{flex:none;min-height:36px;min-width:36px;color:var(--ink-soft);font-size:18px;border-radius:8px}
+.icon-link[aria-pressed=true],.icon-link:hover,.text-link,.task-link:hover{color:var(--accent);background-color:var(--el-color-primary-light-9)}
+.primary{padding:0 14px;min-height:34px;border-radius:10px;color:var(--on-accent);background:var(--accent);font-size:13px;font-weight:600}
+.primary:hover:not(:disabled){background:var(--accent-hover)}
+.delivery-main{max-width:1508px;padding:8px 24px 40px;margin:auto}
+.list-tools{padding:8px 0 16px}.list-tools h1{margin:0 auto 0 0;font-size:20px}.list-tools small,.brief{color:var(--muted);font-size:13px}
+.command-row{min-height:52px;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
+.tools,.top-actions{gap:2px}.tools{flex-wrap:wrap}.tools .primary,.tools .brief{margin-left:10px}
+.customer-tabs,.phase-tabs{gap:22px}
+.customer-tabs button,.phase-tabs button{padding:0;min-height:50px;border-bottom:2px solid transparent;font-size:14px;color:var(--ink-soft)}
+.customer-tabs [aria-pressed=true],.phase-tabs [aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+.short-text{display:none}
+.customer-bar{gap:12px;font-size:13px;padding-left:10px}
+.task-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(264px,1fr));gap:16px}
+.task-card{border-radius:14px;padding:12px 18px 18px;min-width:0}
+.task-link{display:block;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.task-link h2{font-size:18px;margin:14px 0}.task-link p,.task-link span,.task-link time{font-size:13px;color:var(--muted)}
+.task-card-top,.preferences{justify-content:space-between}
+.file-picker{display:none}
+.action-bar,.task-lifecycle,.inline-actions,.viewer-actions{flex-wrap:wrap}
+.action-bar{padding:12px 0}.task-lifecycle{margin-top:12px}
+.viewer-actions{justify-content:center;margin:10px 0;color:white}
+.viewer-actions .icon-link,.viewer-actions :deep(.menu-trigger){color:white}
+.viewer-details{margin:auto;max-width:720px;white-space:pre-wrap;overflow-wrap:anywhere}
+.viewer-stage{background:#16191d;outline:none;touch-action:pan-y}
+:global(body .el-dialog.delivery-viewer){height:100dvh;max-height:100dvh;margin:0!important;padding:0;border:0;border-radius:0!important;background:#16191d!important;color:white;box-shadow:none!important}
+:global(body .delivery-viewer .el-dialog__header){padding:16px 48px 12px 16px}
+:global(body .delivery-viewer .el-dialog__close){color:white}
+:global(body .delivery-viewer .el-dialog__title){overflow-wrap:anywhere;color:white}
+:global(body .delivery-viewer .el-dialog__body){color:white;padding:0;max-height:none;overflow:visible}
+.viewer-details{padding:0 12px 20px}
+.viewer-actions .icon-link:hover,.viewer-actions :deep(.menu-trigger:hover){background:#34383e}
+.delivery-app :deep(.el-checkbox__label){white-space:normal}
+.delivery-app :deep(.el-checkbox){height:auto;min-height:36px;max-width:100%}
+.access-form{max-width:360px;display:grid;gap:16px;margin:12vh auto}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.form-hint,.upload-concurrency{font-size:12px;color:var(--muted)}
+.qr-content{text-align:center}.qr-content img{display:block;width:min(300px,80vw);margin:auto}
+.qr-content .el-input{margin:16px 0}
+.history-list{padding:0;list-style:none}
+.history-list li,.history-round,.match-row{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.match-row .el-select{width:60%}
+.upload-error{color:var(--el-color-danger);overflow-wrap:anywhere}
+.revision-item{display:grid;gap:6px;border-bottom:1px solid var(--line);padding-bottom:8px}
+@media(max-width:1080px){.full-text{display:none}.short-text{display:inline}.phase-tabs{gap:14px}}
+@media(max-width:768px){
+ .delivery-top{min-height:50px;padding:3px 12px;gap:6px}
+ .delivery-top h1{font-size:15px;padding-left:10px;margin-left:4px}
+ .brand-label{font-size:15px}.brand-icon{font-size:18px}
+ .delivery-main{padding:0 12px 24px}
+ .customer .delivery-main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+ .customer-bar{position:fixed;bottom:0;left:0;right:0;z-index:30;min-height:58px;justify-content:space-between;padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:var(--surface-overlay);border-top:1px solid var(--line);gap:4px}
+ .customer-bar .primary{min-height:40px}
+ .customer-bar :deep(.menu-trigger){flex:0 1 auto}
+ .command-row{min-height:46px;gap:0}
+ .phase-tabs{width:100%;justify-content:space-between;gap:6px}
+ .customer-tabs{gap:14px}
+ .customer-tabs button,.phase-tabs button{font-size:13px;min-height:44px}
+ .tools{gap:0;min-height:44px}
+ .icon-link{min-height:44px;min-width:38px}
+ .tools .primary,.tools .brief{margin-left:6px}
+ .list-tools{padding:10px 0}.list-tools h1{font-size:17px}
+ .task-grid{grid-template-columns:minmax(0,1fr)}
+ .form-row{grid-template-columns:minmax(0,1fr);gap:0}
+ .history-list li,.match-row{flex-direction:column;gap:6px}.match-row .el-select{width:100%}
+ .viewer-stage :deep(.delivery-image.large){height:clamp(160px,calc(100dvh - 224px),70dvh)}
+ .viewer-actions{gap:0}.viewer-actions :deep(.star-button){width:clamp(30px,10vw,44px)}
+}
+@media(max-width:380px){.customer-tabs{gap:9px}.customer-bar{padding-left:8px;padding-right:8px}.customer-bar .primary{padding:0 8px}}
 </style>

@@ -19,11 +19,12 @@ export interface LocalDirectoryHandle {
   requestPermission?(options: { mode: 'read' | 'readwrite' }): Promise<PermissionState>
 }
 
-/** 扫描得到的本地文件；size 读取失败时按 0 处理，不影响按文件名匹配和删除。 */
+/** 记录扫描时文件指纹，用于确认后再次检查大小与修改时间。 */
 export interface LocalFileEntry {
   name: string
   path: string
   size: number
+  lastModified?: number
   handle?: LocalFileHandle
 }
 export interface CleanupItem {
@@ -78,7 +79,7 @@ export async function scanLocalDirectory(root: LocalDirectoryHandle, limit = 200
   const entries: LocalFileEntry[] = []
   let truncated = false
   async function walk(directory: LocalDirectoryHandle, prefix: string, depth: number) {
-    if (depth > maxDepth) return
+    if (depth > maxDepth) { truncated = true; return }
     for await (const handle of directory.values()) {
       if (entries.length >= limit) { truncated = true; return }
       const path = prefix ? `${prefix}/${handle.name}` : handle.name
@@ -86,9 +87,10 @@ export async function scanLocalDirectory(root: LocalDirectoryHandle, limit = 200
         await walk(handle, path, depth + 1)
         continue
       }
-      let size = 0
-      try { size = (await handle.getFile()).size } catch { /* 读取属性失败时仍保留文件名用于匹配。 */ }
-      entries.push({ name: handle.name, path, size, handle })
+      try {
+        const { size, lastModified } = await handle.getFile()
+        entries.push({ name: handle.name, path, size, lastModified, handle })
+      } catch { truncated = true }
     }
   }
   await walk(root, '', 0)
@@ -107,15 +109,18 @@ export function planLocalCleanup(photos: CleanupItem['photo'][], entries: LocalF
     const siblings = byParent.get(dir)
     if (siblings) siblings.push(entry); else byParent.set(dir, [entry])
   }
-  const claimed = new Set<string>()
+  const claimed = new Map<string, CleanupItem>()
   const items: CleanupItem[] = []
   for (const photo of photos) {
     if (photo.kind !== 'proof' || (Number(photo.rating) || 0) < 1 || (Number(photo.rating) || 0) > maxRating) continue
     const matches = byName.get(normalize(photo.filename)) || []
     const group = photo.group_name ? normalize(photo.group_name) : ''
-    const preferred = group && matches.length > 1 ? matches.filter(entry => normalize(parent(entry.path)).endsWith(group)) : []
+    const preferred = group ? matches.filter(entry => ('/'+normalize(parent(entry.path))).endsWith('/'+group)) : []
     const candidates = preferred.length ? preferred : matches
-    const ambiguous = candidates.length > 1 || (candidates.length === 1 && claimed.has(candidates[0]!.path))
+    const prior = candidates.length === 1 ? claimed.get(candidates[0]!.path) : undefined
+    // 多条云端记录映射到同一原件时，第一条也不能继续列为可删除。
+    if (prior) { prior.original = undefined; prior.raws = []; prior.ambiguous = true }
+    const ambiguous = candidates.length > 1 || !!prior
     if (ambiguous) {
       items.push({ photo, raws: [], ambiguous: true })
       continue
@@ -125,10 +130,11 @@ export function planLocalCleanup(photos: CleanupItem['photo'][], entries: LocalF
       items.push({ photo, raws: [], ambiguous: false })
       continue
     }
-    claimed.add(original.path)
     const siblings = byParent.get(normalize(parent(original.path))) || []
     const raws = siblings.filter(entry => entry !== original && RAW_EXTENSIONS.has(extension(entry.name)) && stem(entry.name) === stem(original.name))
-    items.push({ photo, original, raws, ambiguous: false })
+    const item = { photo, original, raws, ambiguous: false }
+    claimed.set(original.path, item)
+    items.push(item)
   }
   let matched = 0, ambiguous = 0, missing = 0, originalBytes = 0, rawBytes = 0
   for (const item of items) {
@@ -155,17 +161,21 @@ async function removeAtPath(root: LocalDirectoryHandle, path: string) {
 
 /** 删除计划内文件；已不存在的文件视为成功，其他失败逐项返回，不宣称全部完成。 */
 export async function removeLocalFiles(root: LocalDirectoryHandle, plan: CleanupPlan, options: CleanupOptions): Promise<CleanupResult> {
-  const targets = new Set<string>()
+  const targets = new Map<string,LocalFileEntry>()
   if (options.deleteOriginals) {
-    for (const item of plan.items) if (item.original) targets.add(item.original.path)
+    for (const item of plan.items) if (item.original && !item.ambiguous) targets.set(item.original.path,item.original)
   }
   if (options.deleteRaw) {
-    for (const item of plan.items) for (const entry of item.raws) targets.add(entry.path)
+    for (const item of plan.items) if (!item.ambiguous) for (const entry of item.raws) targets.set(entry.path,entry)
   }
   const result: CleanupResult = { originals: 0, raws: 0, failed: [] }
-  for (const path of targets) {
+  for (const [path,entry] of targets) {
     const isRaw = RAW_EXTENSIONS.has(extension(path))
     try {
+      if(entry.handle){
+        const current = await entry.handle.getFile()
+        if(current.size!==entry.size||current.lastModified!==entry.lastModified){result.failed.push(path);continue}
+      }
       await removeAtPath(root, path)
       if (isRaw) result.raws++; else result.originals++
     } catch (error) {
