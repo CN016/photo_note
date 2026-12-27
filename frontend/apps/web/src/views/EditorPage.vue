@@ -406,25 +406,6 @@ const displayDimensions = computed(() => {
   const scale = Math.min(1, availableWidth / width || 1, availableHeight / height || 1)
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
 })
-/**
- * 只读详情画布按旋转、裁切后的真实图片比例伸展。
- * 竖屏长图填满右栏宽度而不是被固定 4:5 画布压成细条；宽图高度随比例收缩；
- * 宽度公式同时限制高度不超过一屏可用区域，避免桌面端长图无限拉长页面。
- */
-const detailStageStyle = computed<Record<string, string> | undefined>(() => {
-  if (!isExisting.value || isEditing.value) return undefined
-  const source = sourceCanvas.value
-  if (!source) return undefined
-  const rotatedWidth = documentData.value.rotation === 90 || documentData.value.rotation === 270 ? source.height : source.width
-  const rotatedHeight = documentData.value.rotation === 90 || documentData.value.rotation === 270 ? source.width : source.height
-  const crop = cropOnRotatedCanvas(documentData.value)
-  const width = Math.max(1, rotatedWidth * crop.width)
-  const height = Math.max(1, rotatedHeight * crop.height)
-  return {
-    '--detail-image-ratio': String(width / height),
-    aspectRatio: `${width} / ${height}`,
-  }
-})
 const anchorDisplayStyle = computed<Record<string, string>>(() => {
   const scale = anchorDisplayStore.size / 100
   return {
@@ -460,12 +441,6 @@ const visibleAnchors = computed(() => documentData.value.anchors.flatMap((anchor
     top: `${position.y * 100}%`,
   }]
 }))
-const detailAnchorNotes = computed(() => documentData.value.anchors.map((anchor, index) => ({
-  id: anchor.id,
-  anchor,
-  number: index + 1,
-  ...splitAnchorNote(anchor.note),
-})))
 const draftAnchorView = computed(() => {
   const draft = anchorDraft.value
   if (!draft || draft.id) return null
@@ -2291,13 +2266,11 @@ onBeforeUnmount(() => {
         <p v-if="loading" class="loading-inline" role="status"><span class="loading-dot"></span>{{ t('common.loading') }}</p>
       </section>
 
-      <div v-else-if="imageReady" class="editor-detail-layout" :class="{ 'detail-script-layout': isExisting && !isEditing }">
-        <div class="editor-workspace">
+      <div v-else-if="imageReady" class="editor-workspace">
         <section class="editor-canvas-column" :aria-label="t('editor.previewLabel')">
           <div
             ref="stageBox"
             class="canvas-stage"
-            :style="detailStageStyle"
             :data-content-zoom-ignore="cropMode || anchorMode || watermarkMode || (isExisting && !isEditing) ? 'true' : undefined"
             :class="{ 'anchor-active': anchorMode, 'crop-active': cropMode, 'watermark-active': watermarkMode, 'preview-ready': isExisting && !isEditing }"
             @click="onStageClick"
@@ -2439,21 +2412,6 @@ onBeforeUnmount(() => {
             <span :class="{ 'is-placeholder': !noteText }">{{ noteText || t('editor.notePlaceholder') }}</span>
           </button>
         </div>
-        <section class="detail-script-anchors" :aria-label="t('editor.toolbarAnchors')">
-          <h2>{{ t('editor.toolbarAnchors') }}</h2>
-          <ul v-if="detailAnchorNotes.length">
-            <li v-for="item in detailAnchorNotes" :key="item.id">
-              <button type="button" @click="editAnchor(item.anchor)">
-                <span class="note-index">{{ item.number }}</span>
-                <span class="detail-script-anchor-copy">
-                  <strong>{{ item.title || t('editor.anchorEmpty') }}</strong>
-                  <span v-if="item.description">{{ item.description }}</span>
-                </span>
-              </button>
-            </li>
-          </ul>
-          <p class="detail-script-anchor-hint">{{ t('editor.anchorAtImage') }}</p>
-        </section>
         <div class="detail-tag-row" role="group" :aria-label="t('editor.tags')">
           <button
             v-for="name in record.tag_names ?? []"
@@ -2478,7 +2436,6 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </section>
-      </div>
 
       <div v-if="error && !imageReady" class="editor-load-error" role="alert"><p>{{ error }}</p><RouterLink class="secondary-button" to="/inspirations">{{ t('common.back') }}</RouterLink></div>
     </main></ContentZoom>
@@ -3039,56 +2996,4 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .editor-load-error { position: relative; z-index: 2; padding: 12px; border-radius: 12px; background: var(--surface); }
-</style>
-
-<style scoped>
-/* 图片详情默认左文右图：左侧白卡承载描述、锚点和标签，右侧保留原图与锚点叠层；编辑态维持原布局。 */
-.editor-detail-layout { display: block; }
-.editor-page.is-detail .editor-detail-layout.detail-script-layout {
-  display: grid;
-  grid-template-columns: minmax(0, .4fr) minmax(0, .6fr);
-  grid-template-areas: "caption canvas";
-  align-items: start;
-  gap: 16px;
-}
-.editor-page.is-detail .detail-script-layout .editor-workspace { grid-area: canvas; min-width: 0; }
-.editor-page.is-detail .detail-script-layout .detail-caption {
-  grid-area: caption;
-  display: grid;
-  max-width: none;
-  gap: 12px;
-  margin: 0;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--soft-shadow);
-}
-.editor-page.is-detail .detail-script-layout .canvas-stage {
-  /* 只读详情按当前图片比例伸展：竖屏长图填满列宽，宽图不产生多余空白，高度不超过一屏可用区域。 */
-  width: min(100%, calc(min(calc(100dvh - 110px), 920px) * var(--detail-image-ratio, 0.8)));
-  height: auto !important;
-  min-height: 0;
-  max-height: none;
-  margin-inline: auto;
-  aspect-ratio: auto;
-  border-radius: var(--radius-card);
-  background-color: var(--surface-soft) !important;
-}
-.editor-page.is-detail .detail-script-layout .canvas-stage::after { display: none; }
-.editor-page.is-detail .detail-script-layout .canvas-backdrop { display: none; }
-.editor-page.is-detail .detail-script-layout .editor-canvas-wrap { box-shadow: var(--soft-shadow); }
-.detail-script-anchors { display: grid; gap: 8px; }
-.detail-script-anchors h2 { margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
-.detail-script-anchors ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.detail-script-anchors li button { display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font: inherit; text-align: left; }
-.detail-script-anchors li button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.detail-script-anchor-copy { display: grid; min-width: 0; gap: 2px; }
-.detail-script-anchor-copy strong { color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
-.detail-script-anchor-copy span { color: var(--ink-soft); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-line; }
-.detail-script-anchor-hint { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
-@media (max-width: 768px) {
-  .editor-page.is-detail .editor-detail-layout.detail-script-layout { gap: 10px; padding-top: calc(62px + env(safe-area-inset-top)); }
-  .editor-page.is-detail .detail-script-layout .detail-caption { gap: 10px; padding: 12px; }
-}
 </style>
