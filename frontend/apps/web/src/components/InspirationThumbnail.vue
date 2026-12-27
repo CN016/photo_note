@@ -25,6 +25,8 @@ const props = defineProps<{
   loadImage?: (key: string) => Promise<Blob>
   showAnchors?: boolean
   detailTransition?: boolean
+  /** 图库缩略图默认裁切填满；策划详情脚本块传入 contain 以完整展示图片并等比缩放。 */
+  fit?: 'cover' | 'contain'
 }>()
 const { t } = useI18n()
 const element = ref<HTMLElement | null>(null)
@@ -47,17 +49,20 @@ const listDocumentData = computed(() => parseEditorDocument(props.record.data ??
 const documentData = computed(() => resolvedDocument.value ?? listDocumentData.value)
 const canResolveDetail = computed(() => Boolean(props.detailTransition && props.showAnchors && props.record.business_id && props.record.updated_at))
 
-/** 归一化编辑坐标先映射旋转裁切，再补偿缩略图 object-fit:cover 的居中裁切。 */
+/** 归一化编辑坐标先映射旋转裁切，再按 cover 裁切或 contain 完整适配的居中偏移补偿。 */
 const anchors = computed(() => {
   if (!props.showAnchors || !imageSize.value.width || !frameSize.value.width) return []
   const { width, height } = frameSize.value
-  const scale = Math.max(width / imageSize.value.width, height / imageSize.value.height)
+  const contain = props.fit === 'contain'
+  const scale = contain
+    ? Math.min(width / imageSize.value.width, height / imageSize.value.height)
+    : Math.max(width / imageSize.value.width, height / imageSize.value.height)
   const renderedWidth = imageSize.value.width * scale
   const renderedHeight = imageSize.value.height * scale
   return documentData.value.anchors.flatMap((anchor, index) => {
     const point = anchorToView(anchor, documentData.value)
-    const x = point.x * renderedWidth - (renderedWidth - width) / 2
-    const y = point.y * renderedHeight - (renderedHeight - height) / 2
+    const x = point.x * renderedWidth + (contain ? (width - renderedWidth) / 2 : -(renderedWidth - width) / 2)
+    const y = point.y * renderedHeight + (contain ? (height - renderedHeight) / 2 : -(renderedHeight - height) / 2)
     if (!point.visible || x < 0 || y < 0 || x > width || y > height) return []
     const title = anchorNoteTitle(anchor.note)
     const imageTextScale = thumbnailAnchorTextScale(renderedWidth)
@@ -201,9 +206,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="element" class="thumbnail-frame" :class="{ 'has-detail': detailReady }" :aria-label="imageLabel">
-    <img v-if="previewUrl" class="thumbnail-image thumbnail-preview" :src="previewUrl" :alt="imageName" loading="eager" @load="imageLoaded" />
-    <img v-if="detailUrl" ref="detailImage" class="thumbnail-image thumbnail-detail" :class="{ ready: detailReady }" :src="detailUrl" :alt="imageName" loading="eager" @load="detailImageLoaded" />
+  <div ref="element" class="thumbnail-frame" :class="{ 'has-detail': detailReady, 'fit-contain': props.fit === 'contain' }" :aria-label="imageLabel">
+    <img v-if="previewUrl" class="thumbnail-image thumbnail-preview" :src="previewUrl" :alt="imageName" loading="eager" draggable="false" @load="imageLoaded" />
+    <img v-if="detailUrl" ref="detailImage" class="thumbnail-image thumbnail-detail" :class="{ ready: detailReady }" :src="detailUrl" :alt="imageName" loading="eager" draggable="false" @load="detailImageLoaded" />
     <span v-if="failed && !previewUrl && !detailUrl" class="thumbnail-state">{{ t('gallery.imageUnavailable') }}</span>
     <span v-else-if="loading && !previewUrl" class="thumbnail-state" aria-hidden="true"></span>
     <span
@@ -220,7 +225,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.thumbnail-image { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.thumbnail-image { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+.thumbnail-frame.fit-contain .thumbnail-image { object-fit: contain; }
 .thumbnail-preview { opacity: 1; transition: opacity 420ms ease; }
 .thumbnail-detail { opacity: 0; transform: scale(1.008); transition: opacity 420ms ease, transform 520ms ease; }
 .thumbnail-detail.ready { opacity: 1; transform: scale(1); }

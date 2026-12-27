@@ -3,7 +3,7 @@
  * 只保留少量内联格式标签，不保存属性、链接、图片或脚本，避免把外部 HTML 带入策划与灵感图数据。
  */
 
-const ALLOWED_TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 's', 'strike', 'br', 'div', 'p', 'ul', 'ol', 'li'])
+const ALLOWED_TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 's', 'strike', 'br', 'div', 'p', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
 const BLOCKED_CONTENT = /<\s*(script|style|iframe|object|embed|template|svg|math)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi
 
 /** 转义普通文本，确保写入编辑器时不会生成额外标签。 */
@@ -68,7 +68,7 @@ export function richHtmlToPlainText(value: string): string {
       output += '\n'
       continue
     }
-    if (name === 'div' || name === 'p' || name === 'li') {
+    if (name === 'div' || name === 'p' || name === 'li' || /^h[1-6]$/.test(name)) {
       if (output && !output.endsWith('\n')) output += '\n'
     }
   }
@@ -120,4 +120,23 @@ export function editableBlockAnchors(data: Record<string, unknown> | undefined):
     const id = typeof item.id === 'string' && item.id ? item.id : `anchor-${rawIndex}`
     return [{ rawIndex, id, note: item.note }]
   })
+}
+
+/** 新增灵感图进入策划时写入的固定脚本模板：两个标题各带一个可编辑的无序列表项。 */
+export const PROJECT_SCRIPT_TEMPLATE_HTML = '<h3>动作与引导</h3><ul><li>点击填写动作与引导</li></ul><h3>拍摄方法</h3><ul><li>点击填写拍摄方法</li></ul>'
+export const PROJECT_SCRIPT_TEMPLATE_PLAIN = '动作与引导\n点击填写动作与引导\n拍摄方法\n点击填写拍摄方法'
+
+/**
+ * 为新增到策划的灵感图准备模板数据。
+ * 若图片已有备注文字则返回 null，避免覆盖灵感库原有描述；有锚点但无备注时保留锚点并补上模板。
+ */
+export function ensureProjectScriptTemplate(data: Record<string, unknown> | undefined): Record<string, unknown> | null {
+  const base = data ?? {}
+  if (richHtmlToPlainText(blockNoteRichHtml(base)).trim()) return null
+  return {
+    ...base,
+    image_note: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+    image_note_html: PROJECT_SCRIPT_TEMPLATE_HTML,
+    image_note_source: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+  }
 }

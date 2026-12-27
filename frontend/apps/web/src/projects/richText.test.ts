@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  PROJECT_SCRIPT_TEMPLATE_HTML,
+  PROJECT_SCRIPT_TEMPLATE_PLAIN,
   blockHasText,
   blockNoteRichHtml,
   editableBlockAnchors,
+  ensureProjectScriptTemplate,
   plainTextToRichHtml,
   richHtmlToPlainText,
   sanitizeRichHtml,
@@ -38,5 +41,31 @@ describe('策划图片块富文本与普通文本', () => {
     expect(anchors).toEqual([{ rawIndex: 0, id: 'a', note: '天气' }, { rawIndex: 1, id: 'b', note: '' }])
     expect(blockHasText({ image_note: '', anchors: [{ note: ' ' }] })).toBe(false)
     expect(blockHasText({ image_note_html: '<b>备注</b>', image_note_source: '', image_note: '' })).toBe(true)
+  })
+
+  it('模板标题与无序列表保留在白名单内，并可提取为兼容旧备注的普通文本', () => {
+    expect(sanitizeRichHtml('<h3 onclick="x">动作与引导</h3><ul><li>点击填写动作与引导</li></ul><h3>拍摄方法</h3><ul><li>点击填写拍摄方法</li></ul>')).toBe(PROJECT_SCRIPT_TEMPLATE_HTML)
+    expect(richHtmlToPlainText(PROJECT_SCRIPT_TEMPLATE_HTML)).toBe(PROJECT_SCRIPT_TEMPLATE_PLAIN)
+    expect(richHtmlToPlainText('<h2>标题</h2><p>段落</p><ol><li>一</li><li>二</li></ol>')).toBe('标题\n段落\n一\n二')
+  })
+
+  it('新增灵感图仅在缺少备注文字时写入固定模板，保留锚点与其他数据且不覆盖已有备注', () => {
+    const anchors = [{ id: 'a', x: .3, y: .4, note: '保留锚点' }]
+    expect(ensureProjectScriptTemplate(undefined)).toEqual({
+      image_note: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+      image_note_html: PROJECT_SCRIPT_TEMPLATE_HTML,
+      image_note_source: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+    })
+    expect(ensureProjectScriptTemplate({ anchors, camera: 'X-T5' })).toEqual({
+      anchors,
+      camera: 'X-T5',
+      image_note: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+      image_note_html: PROJECT_SCRIPT_TEMPLATE_HTML,
+      image_note_source: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+    })
+    expect(ensureProjectScriptTemplate({ image_note: '  \n ', anchors })).not.toBeNull()
+    expect(ensureProjectScriptTemplate({ image_note: '已有备注', anchors })).toBeNull()
+    expect(ensureProjectScriptTemplate({ image_note: '已有备注', image_note_source: '已有备注', image_note_html: '<b>已有备注</b>' })).toBeNull()
+    expect(ensureProjectScriptTemplate({ image_note: '', image_note_source: '旧来源', image_note_html: '<b>旧内容</b>' })).not.toBeNull()
   })
 })

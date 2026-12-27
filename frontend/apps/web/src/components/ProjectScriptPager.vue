@@ -50,6 +50,7 @@ const dragging = ref(false)
 const animatePage = ref(true)
 const suppressClickUntil = ref(0)
 const pointers = new Map<number, { x: number; y: number }>()
+const ignoredPointers = new Set<number>()
 let swipe: { id: number; startX: number; startY: number; lastX: number; lastY: number; lastTime: number; velocity: number; rawDeltaX: number; active: boolean; cancelled: boolean } | null = null
 let pinchBaseDistance = 0
 let pinching = false
@@ -132,6 +133,11 @@ function handleOpenImage(index: number): void {
   emit('open-image', index)
 }
 
+function handleToggleCompletion(index: number): void {
+  if (Date.now() < suppressClickUntil.value) return
+  emit('toggle-completion', index)
+}
+
 function pointerDistance(first: { x: number; y: number }, second: { x: number; y: number }): number {
   return Math.hypot(first.x - second.x, first.y - second.y)
 }
@@ -146,16 +152,36 @@ function shouldIgnorePointer(target: EventTarget | null): boolean {
 
 function onPointerDown(event: PointerEvent): void {
   if (event.pointerType === 'mouse' && event.button !== 0) return
-  if (shouldIgnorePointer(event.target)) return
+  // 指针 ID 在结束后可能复用；先清理上次可能未收到的结束事件，避免旧的忽略记录阻止新手势。
+  ignoredPointers.delete(event.pointerId)
+  const insideViewport = event.target instanceof Node && Boolean(viewport.value?.contains(event.target))
+  // 第一根手指必须落在脚本视口内才开始滑动或捏合；已经滑动后，第二根手指无论落在标题、页码还是页面其他位置，
+  // 都要加入捏合监听，用来打断正在进行的左右滑动。
+  if (pointers.size === 0 && !insideViewport) {
+    if (event.pointerType !== 'mouse') ignoredPointers.add(event.pointerId)
+    return
+  }
+  const ignoring = shouldIgnorePointer(event.target)
+  // 第一根手指落在文本/可编辑区域时保留原生编辑；但如果此时已有滑动手势，第二根手指即使落在文本/按钮上
+  // 也必须加入捏合监听。
+  if (ignoring && pointers.size === 0) {
+    ignoredPointers.add(event.pointerId)
+    return
+  }
+  if (!ignoring && pointers.size === 0 && ignoredPointers.size > 0) return
+  if (ignoring && pointers.size > 0) ignoredPointers.delete(event.pointerId)
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
   if (pointers.size >= 2) {
     const [first, second] = [...pointers.values()]
     pinching = true
+    if (swipe?.active) suppressClicksBriefly()
     swipe = null
+    animatePage.value = true
     dragging.value = false
     dragOffset.value = 0
     pinchBaseDistance = Math.max(1, pointerDistance(first, second))
     suppressClicksBriefly()
+    if (event.cancelable) event.preventDefault()
     return
   }
   swipe = {
@@ -268,7 +294,9 @@ function onWheel(event: WheelEvent): void {
 }
 
 function pointerOnWindow(event: Event): void {
-  if (event instanceof PointerEvent) onWindowPointerUp(event)
+  if (!(event instanceof PointerEvent)) return
+  ignoredPointers.delete(event.pointerId)
+  onWindowPointerUp(event)
 }
 
 defineExpose({ goToItem })
@@ -288,17 +316,22 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(measure)
     resizeObserver.observe(viewport.value)
   }
-  window.addEventListener('pointermove', onWindowPointerMove, { passive: false })
-  window.addEventListener('pointerup', pointerOnWindow)
-  window.addEventListener('pointercancel', pointerOnWindow)
+  // 在捕获阶段监听整个页面的 pointerdown：第一指仍需落在脚本视口内才开始手势，
+  // 但滑动途中第二指落在页面任何位置（包括标题、页码、加号或顶栏）都能立即打断滑动并进入捏合。
+  window.addEventListener('pointerdown', onPointerDown, true)
+  window.addEventListener('pointermove', onWindowPointerMove, { passive: false, capture: true })
+  window.addEventListener('pointerup', pointerOnWindow, true)
+  window.addEventListener('pointercancel', pointerOnWindow, true)
   preloadAroundPage()
 })
 onBeforeUnmount(() => {
   resizeObserver?.disconnect()
-  window.removeEventListener('pointermove', onWindowPointerMove)
-  window.removeEventListener('pointerup', pointerOnWindow)
-  window.removeEventListener('pointercancel', pointerOnWindow)
+  window.removeEventListener('pointerdown', onPointerDown, true)
+  window.removeEventListener('pointermove', onWindowPointerMove, true)
+  window.removeEventListener('pointerup', pointerOnWindow, true)
+  window.removeEventListener('pointercancel', pointerOnWindow, true)
   pointers.clear()
+  ignoredPointers.clear()
   swipe = null
 })
 </script>
@@ -308,18 +341,6 @@ onBeforeUnmount(() => {
     <header class="project-script-heading">
       <h2>{{ t('projectPreview.script') }}</h2>
       <div class="project-script-tools">
-        <div class="project-script-layouts" role="group" :aria-label="t('projectPreview.layoutGroup')">
-          <button
-            v-for="(option, index) in PROJECT_SCRIPT_LAYOUTS"
-            :key="option.key"
-            type="button"
-            :class="{ active: layoutIndex === index }"
-            :aria-pressed="layoutIndex === index"
-            :aria-label="t(option.descriptionKey)"
-            :title="t(option.descriptionKey)"
-            @click="selectLayout(index)"
-          >{{ t(option.labelKey) }}</button>
-        </div>
         <span class="project-script-page-indicator" role="status" aria-live="polite">{{ t('projectPreview.pageIndicator', { current: currentPage + 1, total: pageCount }) }}</span>
       </div>
     </header>
@@ -327,7 +348,6 @@ onBeforeUnmount(() => {
       ref="viewport"
       class="project-script-viewport"
       :class="{ 'is-dragging': dragging }"
-      @pointerdown="onPointerDown"
       @wheel="onWheel"
     >
       <div class="project-script-track" :class="{ 'is-dragging': dragging, 'is-instant': !animatePage }" :style="trackStyle">
@@ -351,7 +371,7 @@ onBeforeUnmount(() => {
               :completed="Boolean(props.overrideCompleted || item.shotCompleted)"
               :completion-busy="props.completionBusyIndex === pageStart(page) + offset"
               @open-image="handleOpenImage(pageStart(page) + offset)"
-              @toggle-completion="emit('toggle-completion', pageStart(page) + offset)"
+              @toggle-completion="handleToggleCompletion(pageStart(page) + offset)"
               @update-note="emit('update-note', item, $event)"
               @update-anchor="(rawIndex, note) => emit('update-anchor', item, rawIndex, note)"
               @commit-text="emit('commit-text', item)"
@@ -364,19 +384,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.project-script-module { display: grid; gap: 10px; min-width: 0; }
+.project-script-module { display: flex; flex: 1 1 0; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
 .project-script-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
-.project-script-heading h2 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
+.project-script-heading h2 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: -.02em; }
 .project-script-tools { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.project-script-layouts { display: grid; width: max-content; grid-auto-flow: column; gap: 2px; padding: 2px; border-radius: 10px; background: var(--surface-muted); }
-.project-script-layouts button { min-height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; }
-.project-script-layouts button:hover { color: var(--ink); }
-.project-script-layouts button.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(30 30 60 / 10%); font-weight: 600; }
-.project-script-layouts button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .project-script-page-indicator { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .project-script-viewport {
   position: relative;
-  height: clamp(460px, 66dvh, 620px);
+  flex: 1 1 0;
+  min-height: 0;
   overflow: hidden;
   border-radius: var(--radius-card);
   touch-action: pan-y;
@@ -406,8 +422,6 @@ onBeforeUnmount(() => {
 @media (max-width: 560px) {
   .project-script-heading { align-items: center; }
   .project-script-tools { gap: 6px; }
-  .project-script-layouts button { min-height: 30px; padding: 0 7px; }
   .project-script-page { gap: 8px; }
-  .project-script-viewport { height: clamp(440px, 64dvh, 600px); }
 }
 </style>

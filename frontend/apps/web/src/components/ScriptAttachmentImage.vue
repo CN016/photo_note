@@ -33,7 +33,7 @@ onBeforeUnmount(() => {
 
 <template>
   <figure class="script-attachment-image">
-    <img v-if="url" :src="url" :alt="label" loading="lazy" />
+    <img v-if="url" :src="url" :alt="label" loading="lazy" draggable="false" />
     <span v-else-if="failed" role="alert">{{ t('scripts.imageUnavailable') }}</span>
     <span v-else role="status">{{ t('scripts.loadingImage') }}</span>
   </figure>
@@ -54,5 +54,5 @@ onBeforeUnmount(() => {
   font-size: 12px;
   text-align: center;
 }
-.script-attachment-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.script-attachment-image img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
 </style>

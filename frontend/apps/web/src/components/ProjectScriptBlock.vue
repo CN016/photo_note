@@ -49,7 +49,6 @@ const imageActionLabel = computed(() => props.editMode && record.value
 <template>
   <article class="project-script-block" :class="{ 'is-completed': props.completed }">
     <header class="project-script-block-meta">
-      <span class="project-script-block-title" :title="title">{{ title }}</span>
       <span class="project-script-block-code">{{ t('scripts.scriptLabel', { number: numberLabel }) }}</span>
     </header>
     <div class="project-script-block-body">
@@ -91,7 +90,7 @@ const imageActionLabel = computed(() => props.editMode && record.value
       </div>
       <div class="project-script-image">
         <button type="button" class="project-script-image-button" :aria-label="imageActionLabel" @click="emit('open-image')">
-          <InspirationThumbnail v-if="record" :record="record" show-anchors />
+          <InspirationThumbnail v-if="record" :record="record" show-anchors fit="contain" />
           <ScriptAttachmentImage
             v-else-if="item.storekey"
             :project-id="props.projectId"
@@ -145,15 +144,14 @@ const imageActionLabel = computed(() => props.editMode && record.value
   flex: 0 0 auto;
   min-width: 0;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: clamp(6px, 2cqw, 16px);
-  padding: clamp(7px, 1.7cqw, 13px) clamp(8px, 2.2cqw, 24px) clamp(6px, 1.4cqw, 11px);
+  padding: clamp(4px, 1cqw, 7px) clamp(8px, 2.2cqw, 20px);
   border-bottom: 1px solid var(--line);
   color: var(--ink-soft);
   font-size: clamp(9px, 1.9cqw, 13px);
   line-height: 1.3;
 }
-.project-script-block-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-script-block-code { flex: 0 0 auto; color: var(--muted); font-size: clamp(8px, 1.5cqw, 11px); letter-spacing: .02em; white-space: nowrap; }
 .project-script-block-body {
   display: grid;
@@ -185,6 +183,13 @@ const imageActionLabel = computed(() => props.editMode && record.value
 }
 .project-script-block-note { min-width: 0; color: var(--ink); font-size: clamp(11px, 2.4cqw, 14px); line-height: 1.6; }
 .project-script-block-note-static { overflow-wrap: anywhere; white-space: pre-wrap; }
+.project-script-block-note :deep(h2),
+.project-script-block-note :deep(h3),
+.project-script-block-note :deep(h4) { margin: .35em 0 .15em; font-family: var(--font-editorial); font-size: 1.15em; font-weight: 600; line-height: 1.3; }
+.project-script-block-note :deep(p) { margin: 0 0 .3em; }
+.project-script-block-note :deep(ul) { margin: .1em 0 .35em; padding-left: 1.15em; list-style: disc; }
+.project-script-block-note :deep(ol) { margin: .1em 0 .35em; padding-left: 1.25em; list-style: decimal; }
+.project-script-block-note :deep(li) { margin: .12em 0; }
 .project-script-block-note :deep(.inline-rich-editor) { font-size: inherit; line-height: inherit; }
 .project-script-block-anchors { display: grid; min-width: 0; gap: clamp(3px, .9cqw, 8px); }
 .project-script-block-anchors h3 { margin: 0; color: var(--ink); font-family: var(--font-editorial); font-size: clamp(10px, 2cqw, 15px); font-weight: 500; line-height: 1.3; }
@@ -199,9 +204,9 @@ const imageActionLabel = computed(() => props.editMode && record.value
 .project-script-image-button { display: block; width: 100%; height: 100%; padding: 0; border: 0; overflow: hidden; background: transparent; cursor: pointer; }
 .project-script-image-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: inherit; }
 .project-script-image-button :deep(.thumbnail-frame) { width: 100%; height: 100%; aspect-ratio: auto; border-radius: inherit; }
-.project-script-image-button :deep(.thumbnail-image) { object-fit: cover; }
+.project-script-image-button :deep(.thumbnail-image) { object-fit: contain; }
 .project-script-image-button :deep(.script-attachment-image) { width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: inherit; }
-.project-script-image-button :deep(.script-attachment-image img) { object-fit: cover; }
+.project-script-image-button :deep(.script-attachment-image img) { object-fit: contain; }
 .project-script-image-fallback { display: grid; width: 100%; height: 100%; place-items: center; padding: 8px; color: var(--muted); font-size: 12px; text-align: center; }
 .project-script-complete {
   position: absolute;
@@ -228,7 +233,7 @@ const imageActionLabel = computed(() => props.editMode && record.value
 
 /* 窄卡片（手机 2x2/3x3 与桌面 3x3）改为图片在上、文本在下，仍保持块内可滚动编辑。 */
 @container (max-width: 240px) {
-  .project-script-block-meta { padding: 5px 7px; font-size: 9px; }
+  .project-script-block-meta { padding: 3px 6px; font-size: 9px; }
   .project-script-block-code { font-size: 8px; }
   .project-script-block-body { display: flex; flex-direction: column; gap: 5px; padding: 6px; }
   .project-script-image { order: 1; flex: 1 1 0; min-height: 0; width: 100%; }

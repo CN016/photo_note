@@ -14,7 +14,7 @@ import { loadProjectScriptImages, type ProjectScriptImage } from '../scripts/pro
 import { shootingTimeLabel } from '../projects/workflowPresentation'
 import { createProjectInspiration } from '../projects/createProjectInspiration'
 import { fallbackProjectUploadLimit, projectUploadLimit } from '../projects/projectUploadLimit'
-import { richHtmlToPlainText } from '../projects/richText'
+import { ensureProjectScriptTemplate, richHtmlToPlainText } from '../projects/richText'
 
 /**
  * 策划详情：列表空白处进入默认为编辑模式，?mode=preview 为只读预览模式。
@@ -62,13 +62,6 @@ const projectMeta = computed(() => {
 })
 const previewItem = computed(() => previewIndex.value === null ? null : items.value[previewIndex.value] ?? null)
 const previewNumber = computed(() => (previewIndex.value ?? 0) + 1)
-const saveLabel = computed(() => t({
-  saved: 'projectPreview.saveSaved',
-  unsaved: 'projectPreview.saveUnsaved',
-  saving: 'projectPreview.saveSaving',
-  error: 'projectPreview.saveError',
-}[saveState.value]))
-
 /** 读取项目和全部引用图片的灵感图详情；图片详情并行读取，单张失败仍保留占位。 */
 async function loadProject(): Promise<void> {
   const version = ++requestVersion.value
@@ -387,6 +380,8 @@ async function addFiles(files: File[]): Promise<void> {
         continue
       }
       const created = await createProjectInspiration(file)
+      const template = ensureProjectScriptTemplate(created.data)
+      if (template) await api.updateInspiration(created.business_id, template)
       ids.push(created.business_id)
     }
     if (ids.length) await appendInspirationImages(ids)
@@ -407,7 +402,11 @@ async function onFilesSelected(event: Event): Promise<void> {
 async function addFromInspiration(item: InspirationRecord): Promise<void> {
   if (previewMode.value || addingPhotos.value) return
   addingPhotos.value = true
-  try { await appendInspirationImages([item.business_id]) }
+  try {
+    const template = ensureProjectScriptTemplate(item.data)
+    if (template) await api.updateInspiration(item.business_id, template)
+    await appendInspirationImages([item.business_id])
+  }
   catch { ElMessage.error(t('projectPreview.addPhotoError')) }
   finally { addingPhotos.value = false }
 }
@@ -481,6 +480,7 @@ onBeforeUnmount(() => {
           <el-icon aria-hidden="true"><ArrowLeft /></el-icon>
           <span>{{ t('projectPreview.back') }}</span>
         </button>
+        <h1 v-if="project" class="project-preview-topbar-title">{{ project.title || t('projectPreview.titleFallback') }}</h1>
         <div v-if="project" class="project-preview-actions">
           <button type="button" class="project-preview-action" @click="togglePreviewMode">
             <el-icon aria-hidden="true"><EditPen v-if="previewMode" /><View v-else /></el-icon>
@@ -499,11 +499,7 @@ onBeforeUnmount(() => {
       </section>
 
       <template v-else-if="project">
-        <section class="project-preview-hero">
-          <h1>{{ project.title || t('projectPreview.titleFallback') }}</h1>
-          <p v-if="projectMeta" class="project-preview-meta"><el-icon aria-hidden="true"><Calendar /></el-icon>{{ projectMeta }}</p>
-          <p v-if="editMode" class="project-preview-save-state" :class="`is-${saveState}`" role="status" aria-live="polite">{{ saveLabel }}</p>
-        </section>
+        <p v-if="projectMeta" class="project-preview-meta"><el-icon aria-hidden="true"><Calendar /></el-icon>{{ projectMeta }}</p>
 
         <section class="project-preview-section project-preview-photo-summary" :aria-label="t('projectPreview.photos')">
           <header class="project-preview-section-heading">
@@ -579,23 +575,32 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .project-preview-page {
-  min-height: 100dvh;
-  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 420px;
+  overflow: hidden;
+  touch-action: pan-y;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
   background: var(--page-gradient);
 }
 .project-preview-shell {
   width: min(calc(100% - 24px), 880px);
   margin: 0 auto;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
 }
 .project-preview-topbar {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 20;
-  display: flex;
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 56px;
+  gap: 8px;
+  min-height: 46px;
   padding-top: env(safe-area-inset-top);
   border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   background: color-mix(in srgb, var(--surface) 91%, transparent);
@@ -604,28 +609,42 @@ onBeforeUnmount(() => {
 }
 .project-preview-back {
   display: inline-flex;
-  min-height: 44px;
+  min-height: 40px;
   align-items: center;
   gap: 4px;
-  padding: 0 10px 0 0;
+  padding: 0 6px 0 0;
+  justify-self: start;
   border: 0;
   background: transparent;
   color: var(--accent);
   cursor: pointer;
   font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.project-preview-topbar-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
   font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.3;
+  text-align: center;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .project-preview-back:focus-visible,
 .project-preview-action:focus-visible,
 .project-preview-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
-.project-preview-actions { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.project-preview-actions { display: flex; align-items: center; gap: 4px; min-width: 0; justify-self: end; }
 .project-preview-action {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 36px;
   align-items: center;
   gap: 5px;
-  padding: 0 10px;
+  padding: 0 6px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -638,51 +657,47 @@ onBeforeUnmount(() => {
 }
 .project-preview-action:hover { background: var(--accent-soft); }
 .project-preview-action .el-icon { font-size: 17px; }
-.project-preview-state { display: grid; min-height: 60vh; place-items: center; align-content: center; gap: 12px; color: var(--muted); text-align: center; }
+.project-preview-state { display: grid; flex: 1 1 0; place-items: center; align-content: center; gap: 12px; color: var(--muted); text-align: center; }
 .project-preview-state p { margin: 0; }
-.project-preview-hero { display: grid; gap: 7px; padding: 22px 2px 16px; }
-.project-preview-hero h1 { margin: 0; overflow-wrap: anywhere; color: var(--ink); font-size: clamp(27px, 4vw, 36px); font-weight: 700; letter-spacing: -.035em; line-height: 1.14; }
-.project-preview-meta { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.project-preview-meta .el-icon { flex: 0 0 auto; margin-top: 2px; font-size: 14px; }
-.project-preview-save-state { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.3; }
-.project-preview-save-state.is-error { color: var(--danger); }
-.project-preview-section { margin-top: 4px; padding: 16px 0 4px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
-.project-preview-photo-summary { padding-bottom: 12px; }
-.project-preview-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.project-preview-meta { display: flex; flex: 0 0 auto; align-items: center; gap: 5px; margin: 0; padding: 7px 2px 1px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.project-preview-meta .el-icon { flex: 0 0 auto; font-size: 13px; }
+.project-preview-section { margin-top: 0; padding: 6px 0 4px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.project-preview-photo-summary { flex: 0 0 auto; padding: 5px 0 3px; }
+.project-preview-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 0; }
 .project-preview-section-title { display: flex; min-width: 0; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; }
-.project-preview-section-heading h2 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
+.project-preview-section-heading h2 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: -.02em; }
 .project-preview-photo-count { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .project-preview-uploading { color: var(--muted); font-size: 12px; }
 .project-preview-add {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   place-items: center;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 50%;
   background: var(--surface);
   color: var(--accent);
-  font-size: 18px;
+  font-size: 16px;
   cursor: pointer;
 }
 .project-preview-add:hover { background: var(--accent-soft); }
 .project-preview-add:disabled { opacity: .55; cursor: wait; }
 .project-preview-add .loading-dot { display: block; }
 .project-preview-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
-.project-preview-empty { display: grid; justify-items: center; gap: 7px; padding: 40px 16px; color: var(--muted); text-align: center; }
+.project-preview-empty { display: grid; flex: 1 1 0; justify-items: center; align-content: center; gap: 7px; min-height: 0; padding: 24px 16px; color: var(--muted); text-align: center; }
 .project-preview-empty .el-icon { color: var(--accent); font-size: 32px; }
 .project-preview-empty strong { color: var(--ink); font-size: 15px; font-weight: 500; }
 .project-preview-empty p { margin: 0; font-size: 12px; line-height: 1.55; }
 @media (max-width: 560px) {
-  .project-preview-topbar { gap: 6px; min-height: 52px; }
-  .project-preview-back { font-size: 13px; padding-right: 4px; }
+  .project-preview-topbar { gap: 4px; min-height: 44px; }
+  .project-preview-back { font-size: 12px; padding-right: 2px; }
+  .project-preview-topbar-title { font-size: 13px; }
   .project-preview-actions { gap: 0; }
-  .project-preview-action { min-height: 38px; padding: 0 6px; font-size: 11px; }
+  .project-preview-action { min-height: 34px; padding: 0 4px; font-size: 11px; }
   .project-preview-action .el-icon { font-size: 16px; }
-  .project-preview-hero { padding: 16px 2px 12px; }
-  .project-preview-hero h1 { font-size: 28px; }
-  .project-preview-section { padding-top: 12px; }
-  .project-preview-photo-summary { padding-bottom: 10px; }
+  .project-preview-meta { padding: 6px 2px 0; font-size: 11px; }
+  .project-preview-section { padding-top: 5px; }
+  .project-preview-photo-summary { padding: 4px 0 2px; }
 }
 </style>
