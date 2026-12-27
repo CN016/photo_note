@@ -7,6 +7,7 @@
   "deleteConfirmTitle": "删除这份拍摄策划？",
   "deleteConfirm": "拍摄策划将移入回收状态，正文与引用关系仍会保留。",
   "deleteConfirmed": "拍摄策划已删除",
+  "search": "搜索",
   "searchPlaceholder": "搜索拍摄策划标题和正文",
   "emptyTitle": "还没有拍摄策划",
   "emptyDescription": "新建一份拍摄策划，开始记录想法和资料。",

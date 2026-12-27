@@ -82,4 +82,12 @@ describe('脚本浏览数据', () => {
     expect(source('../router.ts')).toContain("path: '/scripts'")
     expect(source('../i18n/index.ts')).toContain('scripts: scriptsZh')
   })
+
+  it('脚本卡片采用参考图的衬线标题栏、编号代码并保留锚点图片', () => {
+    const card = source('../components/ScriptCard.vue')
+    expect(card).toContain('script-card-meta')
+    expect(card).toContain("t('scripts.scriptLabel'")
+    expect(card).toContain('show-anchors')
+    expect(card).toContain('--font-editorial')
+  })
 })

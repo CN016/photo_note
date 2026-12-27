@@ -19,6 +19,7 @@
   "anchors": "锚点",
   "noText": "这张图片还没有文字描述。",
   "cardLabel": "第 {number} 张图片",
+  "scriptLabel": "SCRIPT {number}",
   "image": "图片",
   "imageUnavailable": "图片暂不可用",
   "loadingImage": "正在加载图片…"

@@ -13,6 +13,17 @@ export function projectNextActionKey(status: ProjectStatus): string {
   return 'projects.nextAction.execute'
 }
 
+/**
+ * 返回策划卡片上“策划、执行、复盘”三阶段的完成数，供参考图的进度条展示。
+ * 状态仍是唯一数据来源：未完成 0/3、已执行 2/3、已完成 3/3；
+ * 不把状态判断持久化，也不根据图片数量推测业务进度。
+ */
+export function projectWorkflowProgress(status: ProjectStatus): { done: number; total: number } {
+  if (status === 'completed') return { done: 3, total: 3 }
+  if (status === 'executed') return { done: 2, total: 3 }
+  return { done: 0, total: 3 }
+}
+
 /** 完整的拍摄时间、地点、人物和类型才允许自动建立档期。 */
 export function hasCompleteShooting(shooting?: ProjectShooting | null): boolean {
   return Boolean(

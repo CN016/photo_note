@@ -18,14 +18,14 @@ let chart: echarts.ECharts | null = null
 let observer: ResizeObserver | null = null
 let themeObserver: MutationObserver | null = null
 
-/** 从当前主题变量读取颜色，使深浅模式切换时图表与页面、天空蓝主色一致。 */
+/** 从当前主题变量读取颜色，使深浅模式切换时图表与页面、淡紫蓝主色一致。 */
 function palette() {
   const styles = getComputedStyle(document.documentElement)
-  const accent = styles.getPropertyValue('--accent').trim() || '#36709c'
+  const accent = styles.getPropertyValue('--accent').trim() || '#5060d4'
   const ink = styles.getPropertyValue('--ink').trim() || '#1c1c1e'
   const muted = styles.getPropertyValue('--muted').trim() || '#6e6e73'
   const chart = Array.from({ length: 8 }, (_, index) => styles.getPropertyValue(`--chart-${index + 1}`).trim()).filter(Boolean)
-  return { accent, ink, muted, colors: chart.length ? chart : [accent, '#6fa8d6', '#86b8df', '#a9cce9', '#7d8fab', '#a18fb9', '#b99696', '#86a9a3'] }
+  return { accent, ink, muted, colors: chart.length ? chart : [accent, '#7b89e6', '#a3aef0', '#c9cff8', '#7c88a8', '#9d8bc0', '#c59a9a', '#7fa8a3'] }
 }
 
 /** ECharts 的 HTML tooltip 会渲染图片元数据名称，必须先转义。 */

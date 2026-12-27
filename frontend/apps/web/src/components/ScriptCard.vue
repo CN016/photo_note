@@ -22,110 +22,129 @@ const hasText = computed(() => Boolean(text.value.note || text.value.anchors.len
 
 <template>
   <article class="script-card" :aria-label="t('scripts.cardLabel', { number: props.number })">
-    <div class="script-card-copy">
-      <p class="script-card-number" aria-hidden="true">{{ numberLabel }}</p>
-      <p class="script-card-file" :title="title">{{ title }}</p>
+    <header class="script-card-meta">
+      <span class="script-card-title" :title="title">{{ title }}</span>
+      <span class="script-card-code">{{ t('scripts.scriptLabel', { number: numberLabel }) }}</span>
+    </header>
+    <div class="script-card-body">
+      <div class="script-card-copy">
+        <p class="script-card-number" aria-hidden="true">{{ numberLabel }}</p>
 
-      <section v-if="text.note" class="script-card-section">
-        <h3>{{ t('scripts.note') }}</h3>
-        <p class="script-card-note">{{ text.note }}</p>
-      </section>
+        <section v-if="text.note" class="script-card-section">
+          <h3>{{ t('scripts.note') }}</h3>
+          <p class="script-card-note">{{ text.note }}</p>
+        </section>
 
-      <section v-if="text.anchors.length" class="script-card-section">
-        <h3>{{ t('scripts.anchors') }}</h3>
-        <ul class="script-card-anchors">
-          <li v-for="anchor in text.anchors" :key="anchor.id">
-            <strong>{{ anchor.title }}</strong>
-            <span v-if="anchor.description">{{ anchor.description }}</span>
-          </li>
-        </ul>
-      </section>
+        <section v-if="text.anchors.length" class="script-card-section">
+          <h3>{{ t('scripts.anchors') }}</h3>
+          <ul class="script-card-anchors">
+            <li v-for="anchor in text.anchors" :key="anchor.id">
+              <strong>{{ anchor.title }}</strong>
+              <span v-if="anchor.description">{{ anchor.description }}</span>
+            </li>
+          </ul>
+        </section>
 
-      <p v-if="!hasText" class="script-card-empty">{{ t('scripts.noText') }}</p>
-    </div>
+        <p v-if="!hasText" class="script-card-empty">{{ t('scripts.noText') }}</p>
+      </div>
 
-    <div class="script-card-image">
-      <InspirationThumbnail v-if="record" :record="record" show-anchors />
-      <ScriptAttachmentImage
-        v-else-if="projectId && storekey"
-        :project-id="projectId"
-        :storekey="storekey"
-        :label="title"
-      />
-      <span v-else class="script-card-image-fallback">{{ t('scripts.imageUnavailable') }}</span>
+      <div class="script-card-image">
+        <InspirationThumbnail v-if="record" :record="record" show-anchors />
+        <ScriptAttachmentImage
+          v-else-if="projectId && storekey"
+          :project-id="projectId"
+          :storekey="storekey"
+          :label="title"
+        />
+        <span v-else class="script-card-image-fallback">{{ t('scripts.imageUnavailable') }}</span>
+      </div>
     </div>
   </article>
 </template>
 
 <style scoped>
-/* 卡片沿用全站表面令牌；右侧复用灵感图 4:5 缩略图，锚点坐标和标签由该组件原样保留。 */
+/* 卡片采用参考图的衬线编号、文件标题栏、细分隔线和左文右图；右侧复用灵感图缩略图与锚点叠层。 */
 .script-card {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 12px 32px rgb(80 82 130 / 7%);
+  color: var(--ink);
+  font-family: var(--font-editorial);
+}
+.script-card-meta {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px clamp(18px, 2.8vw, 28px) 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.3;
+}
+.script-card-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.script-card-code { flex: 0 0 auto; color: var(--muted); font-size: 11px; letter-spacing: .02em; white-space: nowrap; }
+.script-card-body {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
   gap: clamp(16px, 3vw, 32px);
   align-items: start;
-  padding: clamp(16px, 2.4vw, 26px);
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  background: var(--surface);
-  box-shadow: var(--soft-shadow);
+  padding: clamp(18px, 2.4vw, 26px);
 }
-.script-card-copy { display: grid; min-width: 0; align-content: start; gap: 14px; }
+.script-card-copy { display: grid; min-width: 0; align-content: start; gap: 16px; }
 .script-card-number {
   margin: 0;
   color: var(--ink);
-  font-size: clamp(40px, 7vw, 64px);
+  font-family: var(--font-editorial);
+  font-size: clamp(52px, 8vw, 74px);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: -.04em;
-  line-height: .95;
+  line-height: .86;
 }
-.script-card-file {
-  margin: 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.script-card-section { display: grid; gap: 6px; }
+.script-card-section { display: grid; gap: 8px; }
 .script-card-section h3 {
   margin: 0;
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: .06em;
-  text-transform: uppercase;
+  color: var(--ink);
+  font-family: var(--font-editorial);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 .script-card-note {
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--ink);
+  font-size: 15px;
+  line-height: 1.72;
+  white-space: pre-line;
+}
+.script-card-anchors { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.script-card-anchors li { position: relative; display: grid; gap: 2px; padding-left: 16px; }
+.script-card-anchors li::before {
+  position: absolute;
+  top: .62em;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink-soft);
+  content: '';
+}
+.script-card-anchors strong { color: var(--ink); font-size: 14px; font-weight: 600; }
+.script-card-anchors span {
+  overflow-wrap: anywhere;
+  color: var(--ink-soft);
   font-size: 14px;
   line-height: 1.65;
   white-space: pre-line;
 }
-.script-card-anchors { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.script-card-anchors li { position: relative; display: grid; gap: 2px; padding-left: 14px; }
-.script-card-anchors li::before {
-  position: absolute;
-  top: .55em;
-  left: 0;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
-  content: '';
-}
-.script-card-anchors strong { color: var(--ink); font-size: 13px; font-weight: 600; }
-.script-card-anchors span {
-  overflow-wrap: anywhere;
-  color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.55;
-  white-space: pre-line;
-}
-.script-card-empty { margin: 0; color: var(--muted); font-size: 13px; }
+.script-card-empty { margin: 0; color: var(--muted); font-size: 14px; }
 .script-card-image { min-width: 0; }
 .script-card-image-fallback {
   display: grid;
@@ -134,17 +153,20 @@ const hasText = computed(() => Boolean(text.value.note || text.value.anchors.len
   place-items: center;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
   background: var(--surface-muted);
   color: var(--muted);
   font-size: 12px;
   text-align: center;
 }
 @media (max-width: 560px) {
-  .script-card { grid-template-columns: minmax(0, 1fr) minmax(0, .86fr); gap: 12px; padding: 14px; border-radius: 20px; }
-  .script-card-copy { gap: 10px; }
-  .script-card-number { font-size: 40px; }
-  .script-card-section h3 { font-size: 11px; }
+  .script-card { border-radius: 20px; }
+  .script-card-meta { padding: 12px 14px 10px; font-size: 12px; }
+  .script-card-code { font-size: 10px; }
+  .script-card-body { grid-template-columns: minmax(0, 1fr) minmax(0, .86fr); gap: 12px; padding: 14px; }
+  .script-card-copy { gap: 12px; }
+  .script-card-number { font-size: 46px; }
+  .script-card-section h3 { font-size: 15px; }
   .script-card-note, .script-card-anchors span { font-size: 13px; }
 }
 </style>

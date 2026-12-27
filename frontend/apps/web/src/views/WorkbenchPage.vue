@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
 .wb-notice button:disabled { opacity: .45; }
 .wb-primary { display: grid; gap: 16px; }
 
-.wb-hero { position: relative; display: block; height: 224px; overflow: hidden; isolation: isolate; border-radius: 28px; background: var(--wb-sky); box-shadow: var(--wb-hero-shadow); color: var(--wb-hero-ink); text-decoration: none; transition: transform .32s var(--ease-spring), box-shadow .32s var(--ease-spring); }
+.wb-hero { position: relative; display: block; height: 224px; overflow: hidden; isolation: isolate; border-radius: 28px; background: var(--wb-iris); box-shadow: var(--wb-hero-shadow); color: var(--wb-hero-ink); text-decoration: none; transition: transform .32s var(--ease-spring), box-shadow .32s var(--ease-spring); }
 .wb-hero::after { position: absolute; z-index: 3; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--wb-hero-edge); content: ""; pointer-events: none; }
 .wb-hero:active { transform: scale(.992); }
 .wb-hero-art { position: absolute; z-index: 0; inset: 0; background: var(--wb-hero-art); }
@@ -304,7 +304,7 @@ onBeforeUnmount(() => {
 .wb-hero-content { position: relative; z-index: 2; display: flex; height: 100%; flex-direction: column; justify-content: space-between; padding: 22px 24px 20px; }
 .wb-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .wb-hero-label { color: var(--wb-hero-ink); font-size: 17px; font-weight: 600; letter-spacing: -.015em; }
-.wb-hero-arrow { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 50%; background: color-mix(in srgb, #fff 88%, transparent); box-shadow: 0 4px 12px rgb(11 42 69 / 10%), inset 0 0 0 1px rgb(255 255 255 / 50%); color: var(--wb-button); font-size: 20px; }
+.wb-hero-arrow { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 50%; background: color-mix(in srgb, #fff 88%, transparent); box-shadow: 0 4px 12px rgb(26 27 58 / 10%), inset 0 0 0 1px rgb(255 255 255 / 50%); color: var(--wb-button); font-size: 20px; }
 .wb-hero-count { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
 .wb-hero-count strong { color: var(--wb-hero-ink); font-size: 64px; font-weight: 700; letter-spacing: -2.4px; line-height: .84; }
 .wb-hero-unit { color: var(--wb-hero-subtle); font-size: 15px; font-weight: 500; letter-spacing: -.01em; }
@@ -323,8 +323,8 @@ onBeforeUnmount(() => {
 .wb-plan-count strong { color: var(--wb-ink); font-size: 50px; font-weight: 700; letter-spacing: -1.8px; line-height: .84; }
 .wb-plan-unit { color: var(--wb-muted); font-size: 15px; font-weight: 500; letter-spacing: -.01em; }
 .wb-plan-art { position: relative; width: 112px; height: 88px; flex: none; margin: 0 -1px -1px 0; }
-.wb-plan-art::before { position: absolute; right: 6px; bottom: 2px; width: 88px; height: 28px; border-radius: 50%; background: radial-gradient(ellipse, rgb(63 121 167 / 16%) 0%, rgb(63 121 167 / 0%) 72%); content: ""; filter: blur(8px); }
-.wb-plan-sheet { position: absolute; right: 8px; bottom: 3px; z-index: 1; display: block; width: 72px; height: 86px; overflow: hidden; padding: 11px 10px; border: 1px solid var(--wb-sheet-edge); border-radius: 12px; background: var(--wb-sheet-bg); box-shadow: 0 10px 24px rgb(60 90 120 / 12%), inset 0 1px 0 rgb(255 255 255 / 90%); transform: rotate(-5deg); transition: transform .32s var(--ease-spring); }
+.wb-plan-art::before { position: absolute; right: 6px; bottom: 2px; width: 88px; height: 28px; border-radius: 50%; background: radial-gradient(ellipse, rgb(80 96 212 / 16%) 0%, rgb(80 96 212 / 0%) 72%); content: ""; filter: blur(8px); }
+.wb-plan-sheet { position: absolute; right: 8px; bottom: 3px; z-index: 1; display: block; width: 72px; height: 86px; overflow: hidden; padding: 11px 10px; border: 1px solid var(--wb-sheet-edge); border-radius: 12px; background: var(--wb-sheet-bg); box-shadow: 0 10px 24px rgb(80 82 130 / 12%), inset 0 1px 0 rgb(255 255 255 / 90%); transform: rotate(-5deg); transition: transform .32s var(--ease-spring); }
 .wb-plan-sheet::before { display: block; width: 22px; height: 6px; margin-bottom: 11px; border-radius: 3px; background: var(--wb-button); content: ""; opacity: .9; }
 .wb-plan-sheet::after { display: block; width: 100%; height: 39px; border-radius: 2px; background: repeating-linear-gradient(to bottom, var(--wb-sheet-rule) 0 3px, transparent 3px 9px); content: ""; }
 @media (hover: hover) {

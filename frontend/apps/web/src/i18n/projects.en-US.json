@@ -7,6 +7,7 @@
   "deleteConfirmTitle": "Delete this shoot plan?",
   "deleteConfirm": "The shoot plan will be soft-deleted. Its document and references will be retained.",
   "deleteConfirmed": "Shoot plan deleted",
+  "search": "Search",
   "searchPlaceholder": "Search shoot plan titles and content",
   "emptyTitle": "No shoot plans yet",
   "emptyDescription": "Create a shoot plan to start organizing ideas and materials.",

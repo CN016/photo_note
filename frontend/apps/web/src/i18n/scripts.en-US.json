@@ -19,6 +19,7 @@
   "anchors": "Anchors",
   "noText": "This image has no text description yet.",
   "cardLabel": "Image {number}",
+  "scriptLabel": "SCRIPT {number}",
   "image": "Image",
   "imageUnavailable": "Image unavailable",
   "loadingImage": "Loading image…"

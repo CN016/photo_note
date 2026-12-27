@@ -4,20 +4,20 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, ArrowRight, Calendar, Delete, Document, Files, More, Search, UploadFilled } from '@element-plus/icons-vue'
-import CreateFab from '../components/CreateFab.vue'
+import { ArrowLeft, ArrowRight, Calendar, Camera, Delete, Document, Files, More, Operation, Plus, Search, UploadFilled } from '@element-plus/icons-vue'
 import ProjectCoverImage from '../components/ProjectCoverImage.vue'
 import ProjectShootingFields from '../projects/views/ProjectShootingFields.vue'
 import { api } from '../api/client'
 import { ApiError, type PageResult, type ProjectSaveInput, type ProjectShooting, type ProjectSummary, type ProjectStatus, type ProjectStatusCounts } from '../api/types'
 import { projectUploadLimit } from '../projects/projectUploadLimit'
-import { PROJECT_STATUS_ORDER, projectNextActionKey, scheduleTitlePreview, shootingTimeLabel } from '../projects/workflowPresentation'
+import { projectWorkflowProgress, scheduleTitlePreview, shootingTimeLabel } from '../projects/workflowPresentation'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const router = useRouter()
 const route = useRoute()
 const records = ref<ProjectSummary[]>([])
 const query = ref('')
+const searchOpen = ref(false)
 const activeStatus = ref<ProjectStatus | ''>('')
 const statuses: ProjectStatus[] = ['unfinished', 'executed', 'completed']
 const statusCounts = ref<ProjectStatusCounts>({ unfinished: 0, executed: 0, completed: 0 })
@@ -43,10 +43,7 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const emojiPool = ['✨', '🌿', '🪴', '🌈', '🌙', '🧩', '🪄', '🪷', '🧸', '🌻', '🪐', '📚', '🎨', '🎧', '🧵', '☕']
 let searchTimer: number | undefined
 let loadGeneration = 0
-const statusGroups = computed(() => PROJECT_STATUS_ORDER
-  .filter(status => !activeStatus.value || activeStatus.value === status)
-  .map(status => ({ status, items: records.value.filter(record => record.status === status) }))
-  .filter(group => group.items.length > 0))
+const allStatusCount = computed(() => statusCounts.value.unfinished + statusCounts.value.executed + statusCounts.value.completed)
 const schedulePreview = computed(() => scheduleTitlePreview(
   shooting.value,
   locale.value,
@@ -151,15 +148,30 @@ async function removeProject(item: ProjectSummary) {
   finally { deletingID.value = '' }
 }
 
-/** 卡片摘要把时间和拍摄要素放在同一行，便于不打开策划也能识别拍摄对象与地点。 */
+/** 搜索框默认收起，保持参考图的极简标题栏；关闭时清空检索条件，避免隐藏筛选。 */
+function toggleSearch() {
+  searchOpen.value = !searchOpen.value
+  if (!searchOpen.value && query.value) query.value = ''
+}
+
+/** 卡片副标题复用拍摄地点；地点为空时只隐藏副标题。 */
+function cardSubtitle(record: ProjectSummary): string {
+  return record.shooting.location.trim()
+}
+
+/** 卡片摘要只保留参考图里的时段和人物，地点已由副标题展示，类型留在编辑器中。 */
 function cardShootingMeta(record: ProjectSummary): string {
   const source = record.shooting
   return [
     shootingTimeLabel(source, locale.value),
-    source.location,
     source.person,
-    source.kind ? t(`projects.shooting.${source.kind}`) : '',
   ].filter(Boolean).join(' · ')
+}
+
+/** 进度条直接展示策划、执行、复盘三阶段完成度；宽度仅作为视觉辅助，数字同时可读。 */
+function progressPercent(record: ProjectSummary): number {
+  const progress = projectWorkflowProgress(record.status)
+  return progress.total > 0 ? (progress.done / progress.total) * 100 : 0
 }
 
 watch(query, () => {
@@ -185,43 +197,49 @@ onBeforeUnmount(() => {
   <ContentZoom><main id="main-content" class="projects-main gallery-main">
     <header class="projects-heading">
       <h1>{{ t('projects.title') }}</h1>
-      <div class="projects-heading-actions"><RouterLink class="el-button" to="/project-reviews">{{ t('projects.workflow.allReviews') }}</RouterLink></div>
+      <div class="projects-heading-actions">
+        <button type="button" class="projects-icon-button" :class="{ active: searchOpen }" :aria-label="t('projects.search')" :aria-expanded="searchOpen" :title="t('projects.search')" @click="toggleSearch"><el-icon><Operation /></el-icon></button>
+        <button type="button" class="projects-icon-button" :aria-label="t('projects.newProject')" :title="t('projects.newProject')" @click="openCreate"><el-icon><Plus /></el-icon></button>
+      </div>
     </header>
-    <div class="projects-search"><el-input v-model="query" clearable :placeholder="t('projects.searchPlaceholder')"><template #prefix><el-icon><Search /></el-icon></template></el-input></div>
-    <div class="project-status-filters" role="group" :aria-label="t('projects.filterStatus')"><button type="button" :aria-pressed="activeStatus === ''" @click="activeStatus = ''">{{ t('projects.allStatuses') }}<span class="status-count">{{ new Intl.NumberFormat(locale).format(statusCounts.unfinished + statusCounts.executed + statusCounts.completed) }}</span></button><button v-for="status in statuses" :key="status" type="button" :class="`status-${status}`" :aria-pressed="activeStatus === status" @click="activeStatus = status"><span class="status-dot" aria-hidden="true" />{{ t(`projects.status.${status}`) }}<span class="status-count">{{ new Intl.NumberFormat(locale).format(statusCounts[status]) }}</span></button></div>
+    <div v-if="searchOpen" class="projects-search"><el-input v-model="query" clearable autofocus :placeholder="t('projects.searchPlaceholder')" :aria-label="t('projects.search')"><template #prefix><el-icon><Search /></el-icon></template></el-input></div>
+    <div class="project-status-filters" role="group" :aria-label="t('projects.filterStatus')">
+      <button type="button" :aria-pressed="activeStatus === ''" @click="activeStatus = ''">{{ t('projects.allStatuses') }}<span class="sr-only">{{ new Intl.NumberFormat(locale).format(allStatusCount) }}</span></button>
+      <button v-for="status in statuses" :key="status" type="button" :aria-pressed="activeStatus === status" @click="activeStatus = status">{{ t(`projects.status.${status}`) }}<span class="sr-only">{{ new Intl.NumberFormat(locale).format(statusCounts[status]) }}</span></button>
+    </div>
     <div v-if="loading" class="projects-status" role="status">{{ t('common.loading') }}</div>
     <div v-else-if="failed" class="projects-status projects-error"><p>{{ t('projects.loadError') }}</p><el-button @click="loadProjects">{{ t('common.retry') }}</el-button></div>
-    <section v-else-if="records.length" class="project-status-groups" :aria-label="t('projects.title')">
-      <section v-for="group in statusGroups" :key="group.status" class="project-group" :class="`status-${group.status}`" :aria-labelledby="`project-group-${group.status}`">
-        <header class="project-group-heading">
-          <h2 :id="`project-group-${group.status}`"><span class="status-dot" aria-hidden="true" />{{ t(`projects.status.${group.status}`) }}</h2>
-          <span>{{ new Intl.NumberFormat(locale).format(statusCounts[group.status]) }}</span>
-        </header>
-        <div class="projects-grid">
-          <article v-for="record in group.items" :key="record.business_id" class="project-card">
-            <RouterLink class="project-card-link" :data-shared-transition="record.business_id" :to="`/projects/${record.business_id}`">
-              <ProjectCoverImage :storekey="record.cover_image_key" :emoji="record.cover_emoji" :label="record.title" />
-              <span class="project-card-copy">
-                <strong>{{ record.title }}</strong>
-                <small v-if="cardShootingMeta(record)" class="project-shoot-meta"><el-icon><Calendar /></el-icon>{{ cardShootingMeta(record) }}</small>
-                <small class="execution-label" :class="`status-${record.status}`"><span class="status-dot" aria-hidden="true" />{{ t(`projects.status.${record.status}`) }}</small>
-                <small class="project-next-action">{{ t(projectNextActionKey(record.status)) }}<el-icon><ArrowRight /></el-icon></small>
-              </span>
-            </RouterLink>
-            <el-dropdown trigger="click" @command="handleProjectCommand($event, record)">
-              <el-button text :loading="deletingID === record.business_id" :aria-label="t('projects.projectActions')"><el-icon><More /></el-icon></el-button>
-              <template #dropdown><el-dropdown-menu><el-dropdown-item command="scripts"><el-icon><Document /></el-icon>{{ t('common.scriptBrowser') }}</el-dropdown-item><el-dropdown-item command="delete"><el-icon><Delete /></el-icon>{{ t('projects.deleteProject') }}</el-dropdown-item></el-dropdown-menu></template>
-            </el-dropdown>
-          </article>
+    <section v-else-if="records.length" class="projects-grid" :aria-label="t('projects.title')">
+      <article v-for="record in records" :key="record.business_id" class="project-card">
+        <RouterLink class="project-card-link" :data-shared-transition="record.business_id" :to="`/projects/${record.business_id}`">
+          <ProjectCoverImage :storekey="record.cover_image_key" :emoji="record.cover_emoji" :label="record.title" />
+          <span class="project-card-copy">
+            <strong>{{ record.title }}</strong>
+            <small v-if="cardSubtitle(record)" class="project-subtitle">{{ cardSubtitle(record) }}</small>
+            <small v-if="cardShootingMeta(record)" class="project-shoot-meta"><el-icon><Calendar /></el-icon>{{ cardShootingMeta(record) }}</small>
+          </span>
+        </RouterLink>
+        <el-dropdown class="project-card-menu" trigger="click" @command="handleProjectCommand($event, record)">
+          <el-button text :loading="deletingID === record.business_id" :aria-label="t('projects.projectActions')"><el-icon><More /></el-icon></el-button>
+          <template #dropdown><el-dropdown-menu><el-dropdown-item command="scripts"><el-icon><Document /></el-icon>{{ t('common.scriptBrowser') }}</el-dropdown-item><el-dropdown-item command="delete"><el-icon><Delete /></el-icon>{{ t('projects.deleteProject') }}</el-dropdown-item></el-dropdown-menu></template>
+        </el-dropdown>
+        <div class="project-progress-row">
+          <div class="project-progress-track" role="progressbar" :aria-label="t('projects.workflow.progress')" aria-valuemin="0" :aria-valuemax="projectWorkflowProgress(record.status).total" :aria-valuenow="projectWorkflowProgress(record.status).done">
+            <span class="project-progress-fill" :style="{ width: `${progressPercent(record)}%` }" />
+          </div>
+          <span class="project-progress-count">{{ projectWorkflowProgress(record.status).done }}/{{ projectWorkflowProgress(record.status).total }}</span>
         </div>
-      </section>
+        <div class="project-card-footer">
+          <span v-if="activeStatus === ''" class="project-status-chip">{{ t(`projects.status.${record.status}`) }}</span>
+          <RouterLink class="project-card-start" :to="{ name: 'scripts', query: { project: record.business_id } }" :aria-label="t('common.scriptBrowser')"><el-icon><Camera /></el-icon><span>{{ t('common.scriptBrowser') }}</span></RouterLink>
+        </div>
+      </article>
     </section>
     <section v-else class="projects-empty"><el-icon><Files /></el-icon><h2>{{ t('projects.emptyTitle') }}</h2></section>
     <div v-if="total > pageSize" class="projects-pagination">
       <el-button :icon="ArrowLeft" :title="t('projects.viewer.previous')" :aria-label="t('projects.viewer.previous')" :disabled="loading || page <= 1" @click="page -= 1" /><span>{{ page }} / {{ Math.ceil(total / pageSize) }}</span><el-button :icon="ArrowRight" :title="t('projects.viewer.next')" :aria-label="t('projects.viewer.next')" :disabled="loading || page >= Math.ceil(total / pageSize)" @click="page += 1" />
     </div>
   </main></ContentZoom>
-  <CreateFab :label="t('projects.newProject')" @select="openCreate" />
 
   <el-dialog v-model="dialogOpen" class="project-create-dialog" top="5vh" width="min(680px, calc(100vw - 24px))" :title="t('projects.createTitle')" destroy-on-close>
     <el-form label-position="top" @submit.prevent="createProject">
@@ -242,44 +260,47 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* 界面表面与控件使用全局主题令牌；图片、文档和用户自选封面颜色保持原数据。 */
-.projects-main { min-height: 100svh; padding-top: 48px; padding-bottom: 92px; }
-.projects-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.project-status-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 24px; }
-.project-status-filters button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 14px; background: transparent; color: var(--ink); border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
-.project-status-filters button:hover { background: var(--surface-muted); }
-.project-status-filters button[aria-pressed=true] { background: var(--surface); border-color: currentColor; box-shadow: var(--soft-shadow); }
+/* 项目列表使用参考图的浅紫灰背景、白色圆角卡片、淡紫蓝图标与分段筛选；状态语义保持现有流程。 */
+.projects-main { min-height: 100svh; padding-top: 36px; padding-bottom: 92px; }
+.projects-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.projects-heading h1 { margin: 0; color: var(--ink); font-size: clamp(28px, 3vw, 36px); font-weight: 700; letter-spacing: -.03em; line-height: 1.12; }
+.projects-heading-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
+.projects-icon-button { display: grid; width: 44px; height: 44px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--accent); font-size: 22px; cursor: pointer; transition: background-color .18s ease, transform .18s ease; }
+.projects-icon-button:hover { background: var(--accent-soft); }
+.projects-icon-button:active { transform: scale(.94); }
+.projects-icon-button.active { background: var(--accent-soft); }
+.projects-icon-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.projects-search { max-width: 520px; margin: 0 0 14px; }
+.projects-search :deep(.el-input__wrapper) { min-height: 44px; border-radius: 16px !important; background: var(--surface) !important; box-shadow: inset 0 0 0 1px var(--line) !important; }
+.project-status-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; width: min(100%, 480px); min-height: 44px; margin: 0 0 18px; padding: 3px; border-radius: 16px; background: var(--surface-muted); }
+.project-status-filters button { min-width: 0; min-height: 38px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color .18s ease, color .18s ease, box-shadow .18s ease; }
+.project-status-filters button:hover { color: var(--ink); }
+.project-status-filters button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgb(30 30 60 / 10%); font-weight: 600; }
 .project-status-filters button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.status-dot { display: inline-block; width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: currentColor; }
-.status-count { color: var(--muted); font-variant-numeric: tabular-nums; }
-.execution-label { display: inline-flex; align-items: center; gap: 6px; }
-.status-unfinished { color: var(--muted) !important; }
-.status-executed { color: var(--danger) !important; }
-.status-completed { color: var(--success) !important; }
-.projects-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
-.projects-heading h1 { margin: 8px 0; color: var(--ink); font-size: clamp(28px, 3vw, 36px); font-weight: 500; letter-spacing: 0; }
-.projects-heading > div > p:last-child { margin: 0; color: var(--muted); font-size: 13px; }
-.projects-heading .eyebrow { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--accent-hover); font-size: 12px; font-weight: 600; }
-.projects-new { min-height: 42px; border-radius: var(--radius-control); }
-.projects-search { max-width: 520px; margin: 20px 0 24px; }
-.project-status-groups { display: grid; gap: 28px; }
-.project-group { padding-top: 14px; border-top: 1px solid var(--line); }
-.project-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
-.project-group-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 15px; font-weight: 600; }
-.project-group-heading > span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.project-group.status-executed .project-group-heading h2, .project-group.status-executed .project-card-copy strong { color: var(--danger); }
-.project-group.status-completed .project-group-heading h2, .project-group.status-completed .project-card-copy strong { color: var(--success); }
-.projects-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.project-card { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 8px 12px 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--soft-shadow); transition: border-color .18s, box-shadow .18s; }
-.project-card:hover { border-color: var(--accent); }
-.project-card-link { display: flex; min-width: 0; flex: 1; align-items: center; gap: 16px; padding: 8px 0; color: inherit; text-decoration: none; }
-.project-card-copy { display: grid; min-width: 0; flex: 1; gap: 3px; }
-.project-card-copy strong { overflow: hidden; color: var(--ink); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.project-card-copy small { color: var(--muted); font-size: 12px; }
+.projects-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.project-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "link menu" "progress progress" "footer footer"; column-gap: 4px; min-width: 0; padding: 18px 16px 14px 18px; border: 0; border-radius: var(--radius-card); background: var(--surface); box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 10px 30px rgb(80 82 130 / 7%); transition: box-shadow .2s ease, transform .2s ease; }
+.project-card:hover { box-shadow: 0 2px 4px rgb(30 30 60 / 5%), 0 16px 38px rgb(80 82 130 / 11%); }
+.project-card-link { grid-area: link; display: flex; min-width: 0; align-items: center; gap: 16px; color: inherit; text-decoration: none; }
+.project-card-menu { grid-area: menu; align-self: start; margin: -8px -8px 0 0; }
+.project-card-menu :deep(.el-button) { width: 40px; height: 40px; min-width: 40px; min-height: 40px; border-radius: 50%; color: var(--muted); }
+.project-card-menu :deep(.el-button:hover) { background: var(--surface-soft); color: var(--ink); }
+.project-card :deep(.project-cover-image) { width: 82px; height: 82px; flex: 0 0 82px; border-radius: 16px; }
+.project-card-copy { display: grid; min-width: 0; flex: 1; align-content: center; gap: 4px; }
+.project-card-copy strong { overflow: hidden; color: var(--ink); font-size: 16px; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+.project-subtitle { overflow: hidden; color: var(--muted); font-size: 13px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.project-card-copy small { color: var(--muted); font-size: 12px; line-height: 1.35; }
 .project-shoot-meta { display: flex; min-width: 0; align-items: center; gap: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-shoot-meta .el-icon { flex: 0 0 auto; }
-.project-next-action { display: inline-flex; align-items: center; gap: 2px; color: var(--accent-hover) !important; }
-.project-card-arrow { margin-left: auto; color: var(--muted); }
+.project-shoot-meta .el-icon { flex: 0 0 auto; font-size: 13px; }
+.project-progress-row { grid-area: progress; display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.project-progress-track { position: relative; height: 3px; flex: 1; overflow: hidden; border-radius: 999px; background: var(--surface-muted); }
+.project-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .3s var(--ease-spring); }
+.project-progress-count { flex: 0 0 auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.project-card-footer { grid-area: footer; display: flex; min-height: 38px; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.project-status-chip { color: var(--muted); font-size: 11px; line-height: 1.2; }
+.project-card-start { display: inline-flex; min-height: 38px; align-items: center; gap: 6px; margin-left: auto; padding: 0 2px; color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: -.01em; text-decoration: none; }
+.project-card-start .el-icon { font-size: 18px; }
+.project-card-start:hover { color: var(--accent-hover); }
+.project-card-start:focus-visible { border-radius: 6px; outline: 2px solid var(--accent); outline-offset: 4px; }
 .projects-status, .projects-empty { display: grid; min-height: 220px; justify-items: center; align-content: center; gap: 12px; color: var(--muted); text-align: center; }
 .projects-error p, .projects-empty p { margin: 0; }
 .projects-empty > .el-icon { font-size: 36px; color: var(--accent); }
@@ -294,7 +315,24 @@ onBeforeUnmount(() => {
 .project-cover-select > img, .project-cover-emoji { display: grid; width: 74px; height: 74px; place-items: center; border-radius: var(--radius-control); background: var(--surface-muted); object-fit: cover; font-size: 36px; }
 .project-cover-select > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
-@media (max-width: 768px) { .projects-main { padding-top: 20px; padding-bottom: 104px; } .projects-heading { align-items: center; margin-bottom: 14px; } .projects-heading h1 { font-size: 32px; } .projects-heading > div > p:last-child { max-width: 235px; font-size: 12px; line-height: 1.5; } .projects-new { width: 44px; min-width: 44px; height: 44px; padding: 0; font-size: 0; } .projects-new :deep(.el-icon) { font-size: 20px; } .projects-search { margin: 12px 0; } .project-status-filters { flex-wrap: nowrap; gap: 4px; margin: 0 0 16px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; } .project-status-filters button { flex: 0 0 auto; padding: 8px 10px; } .project-status-groups { gap: 22px; } .projects-grid { grid-template-columns: 1fr; gap: 8px; } .project-card { gap: 4px; padding: 8px 8px 8px 12px; } .project-card-link { gap: 12px; } }
-@media (max-width: 768px) { .project-card :deep(.el-button), .projects-pagination :deep(.el-button) { min-width: 44px; min-height: 44px; } }
+@media (max-width: 768px) {
+  .projects-main { padding-top: 16px; padding-bottom: 108px; }
+  .projects-heading { align-items: center; margin-bottom: 14px; }
+  .projects-heading h1 { font-size: 32px; }
+  .projects-search { margin: 0 0 12px; }
+  .project-status-filters { width: 100%; margin: 0 0 16px; }
+  .projects-grid { grid-template-columns: 1fr; gap: 14px; }
+  .project-card { column-gap: 2px; padding: 16px 14px 12px 16px; }
+  .project-card-link { gap: 13px; }
+  .project-card-menu { margin: -6px -8px 0 0; }
+  .project-card-menu :deep(.el-button) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .project-card :deep(.project-cover-image) { width: 76px; height: 76px; flex-basis: 76px; border-radius: 14px; }
+  .project-progress-row { margin-top: 12px; }
+  .project-card-footer { margin-top: 4px; }
+}
+@media (max-width: 380px) {
+  .project-card-copy .project-shoot-meta { align-items: flex-start; overflow: visible; font-size: 11px; line-height: 1.35; text-overflow: clip; white-space: normal; }
+}
+@media (max-width: 768px) { .projects-pagination :deep(.el-button) { min-width: 44px; min-height: 44px; } }
 @media (max-width: 768px) { :global(.project-create-dialog .el-dialog__body) { max-height: calc(100svh - 270px); } }
 </style>

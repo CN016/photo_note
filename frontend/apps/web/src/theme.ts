@@ -1,21 +1,21 @@
 import { readonly, shallowRef } from 'vue'
 
 export type ColorTheme = 'light' | 'dark'
-export const LIGHT_PALETTES = ['sky'] as const
+export const LIGHT_PALETTES = ['iris'] as const
 export type LightPalette = typeof LIGHT_PALETTES[number]
 const THEME_KEY = 'photo-nini.theme'
-const LIGHT_PALETTE: LightPalette = 'sky'
+const LIGHT_PALETTE: LightPalette = 'iris'
 const selectedTheme = shallowRef<ColorTheme>('light')
 
 /** 桌面侧栏与手机顶栏可能同时挂载，所有切换入口共享状态，避免图标与当前主题不一致。 */
 export function useColorTheme() { return readonly(selectedTheme) }
 
-/** 旧版绿/青/金/蓝色盘统一收束为工作台的天空蓝，未知值也回退到天空蓝。 */
+/** 参考图淡紫蓝是唯一浅色色盘，旧版绿/青/金/蓝/天空蓝记录和未知值都回退到 iris。 */
 export function normalizeLightPalette(value: string | null): LightPalette {
-  return LIGHT_PALETTES.includes(value as LightPalette) ? value as LightPalette : 'sky'
+  return LIGHT_PALETTES.includes(value as LightPalette) ? value as LightPalette : 'iris'
 }
 
-/** 启动时恢复明暗模式；浅色统一使用工作台的天空蓝，旧色盘记录不再生效。 */
+/** 启动时恢复明暗模式；浅色统一使用参考图的淡紫蓝，旧色盘记录不再生效。 */
 export function initializeTheme(): ColorTheme {
   const saved = localStorage.getItem(THEME_KEY)
   const theme: ColorTheme = saved === 'dark' ? 'dark' : 'light'
@@ -31,7 +31,7 @@ export function toggleTheme(): ColorTheme {
   return next
 }
 
-/** 同步站点、组件库和浏览器顶栏；浅色固定为天空蓝，颜色全部由 CSS 令牌提供。 */
+/** 同步站点、组件库和浏览器顶栏；浅色固定为参考图的淡紫蓝，颜色全部由 CSS 令牌提供。 */
 function applyTheme(theme: ColorTheme): void {
   const root = document.documentElement
   root.dataset.theme = theme

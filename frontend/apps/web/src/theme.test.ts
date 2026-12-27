@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { LIGHT_PALETTES, normalizeLightPalette } from './theme'
 
-const skyTokens = {
-  page: '#f2f2f7',
-  accent: '#36709c',
-  accentHover: '#2f648f',
+const irisTokens = {
+  page: '#f3f2f8',
+  accent: '#5060d4',
+  accentHover: '#4554c2',
   ink: '#1c1c1e',
   inkSoft: '#3a3a3c',
   muted: '#6e6e73',
@@ -14,7 +14,7 @@ const skyTokens = {
   danger: '#c92a1f',
 }
 
-/** 计算 WCAG 相对亮度与对比度，防止视觉统一后遗漏天空蓝文字的可读性。 */
+/** 计算 WCAG 相对亮度与对比度，防止视觉统一后遗漏淡紫蓝文字的可读性。 */
 function contrastRatio(foreground: string, background: string): number {
   const luminance = (hex: string) => {
     const channels = [1, 3, 5].map(index => Number.parseInt(hex.slice(index, index + 2), 16) / 255)
@@ -26,18 +26,18 @@ function contrastRatio(foreground: string, background: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
-describe('全站天空蓝浅色主题', () => {
-  it('旧绿/青/金/蓝色盘统一收束为 sky', () => {
-    expect(LIGHT_PALETTES).toEqual(['sky'])
-    expect(normalizeLightPalette('sky')).toBe('sky')
-    for (const stale of [null, 'orange', 'green', 'aqua', 'blue', 'gold']) expect(normalizeLightPalette(stale)).toBe('sky')
+describe('参考图淡紫蓝浅色主题', () => {
+  it('旧绿/青/金/蓝/天空蓝色盘统一收束为 iris', () => {
+    expect(LIGHT_PALETTES).toEqual(['iris'])
+    expect(normalizeLightPalette('iris')).toBe('iris')
+    for (const stale of [null, 'sky', 'orange', 'green', 'aqua', 'blue', 'gold']) expect(normalizeLightPalette(stale)).toBe('iris')
   })
 
-  it('正文、次级文字、天空蓝强调与状态文字满足普通文本对比度', () => {
-    for (const foreground of [skyTokens.ink, skyTokens.inkSoft, skyTokens.muted, skyTokens.accent, skyTokens.accentHover, skyTokens.success, skyTokens.warning, skyTokens.danger]) {
-      expect(contrastRatio(foreground, skyTokens.page), foreground).toBeGreaterThanOrEqual(4.5)
+  it('正文、次级文字、淡紫蓝强调与状态文字满足普通文本对比度', () => {
+    for (const foreground of [irisTokens.ink, irisTokens.inkSoft, irisTokens.muted, irisTokens.accent, irisTokens.accentHover, irisTokens.success, irisTokens.warning, irisTokens.danger]) {
+      expect(contrastRatio(foreground, irisTokens.page), foreground).toBeGreaterThanOrEqual(4.5)
     }
-    expect(contrastRatio(skyTokens.onAccent, skyTokens.accent), 'primary button').toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(skyTokens.onAccent, '#3f79a7'), 'homepage primary button').toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(irisTokens.onAccent, irisTokens.accent), 'primary button').toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(irisTokens.onAccent, '#5060d4'), 'homepage primary button').toBeGreaterThanOrEqual(4.5)
   })
 })

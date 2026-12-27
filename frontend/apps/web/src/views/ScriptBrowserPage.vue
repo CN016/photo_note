@@ -199,10 +199,10 @@ watch(projectId, () => { void reload() }, { immediate: true })
   gap: 8px;
   min-height: 56px;
   padding-top: env(safe-area-inset-top);
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-  background: color-mix(in srgb, var(--page) 88%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  backdrop-filter: blur(24px) saturate(160%);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  backdrop-filter: blur(24px) saturate(145%);
 }
 .script-browser-topbar h1 { margin: 0; text-align: center; font-size: 17px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
 .script-browser-back {
@@ -228,10 +228,10 @@ watch(projectId, () => { void reload() }, { immediate: true })
   padding: 24px 4px 20px;
 }
 .script-browser-context-copy { display: grid; min-width: 0; gap: 4px; }
-.script-browser-eyebrow { margin: 0; color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: .04em; }
-.script-browser-context h2 { margin: 0; overflow-wrap: anywhere; color: var(--ink); font-size: clamp(26px, 4vw, 36px); font-weight: 600; letter-spacing: -.04em; line-height: 1.15; }
-.script-browser-meta { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.script-browser-count { flex: 0 0 auto; margin: 0; padding: 6px 12px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.script-browser-eyebrow { margin: 0; color: var(--accent); font-family: var(--font-editorial); font-size: 14px; font-weight: 500; letter-spacing: 0; }
+.script-browser-context h2 { margin: 0; overflow-wrap: anywhere; color: var(--ink); font-family: var(--font-editorial); font-size: clamp(28px, 4vw, 38px); font-weight: 500; letter-spacing: -.02em; line-height: 1.15; }
+.script-browser-meta { margin: 0; color: var(--muted); font-family: var(--font-editorial); font-size: 13px; line-height: 1.5; }
+.script-browser-count { flex: 0 0 auto; margin: 0; color: var(--muted); font-family: var(--font-editorial); font-size: 12px; white-space: nowrap; }
 .script-card-list { display: grid; gap: 16px; }
 .script-browser-state { display: grid; min-height: 280px; place-items: center; align-content: center; gap: 12px; padding: 32px 20px; color: var(--muted); text-align: center; }
 .script-browser-state p { margin: 0; line-height: 1.6; }
@@ -244,8 +244,8 @@ watch(projectId, () => { void reload() }, { immediate: true })
   .script-browser-topbar h1 { font-size: 16px; }
   .script-browser-back { font-size: 14px; }
   .script-browser-context { align-items: start; gap: 10px; padding: 18px 4px 14px; }
-  .script-browser-context h2 { font-size: 28px; }
-  .script-browser-count { margin-top: 18px; padding: 5px 10px; font-size: 11px; }
+  .script-browser-context h2 { font-size: 30px; }
+  .script-browser-count { margin-top: 18px; font-size: 11px; }
   .script-card-list { gap: 12px; }
 }
 </style>

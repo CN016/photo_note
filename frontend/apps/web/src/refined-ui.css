@@ -2,7 +2,7 @@
  * 低饱和现代视觉层（历史色盘兼容层）。
  *
  * 保留原有绿/青/蓝/金色盘选择器和旧版校准规则；当前运行时由更晚加载的
- * swiftui-theme.css 统一为天空蓝、系统字体和 Apple 语义令牌。不改变图片颜色、
+ * swiftui-theme.css 统一为淡紫蓝、系统字体和语义色令牌。不改变图片颜色、
  * 用户文档颜色或功能布局。
  */
 :root[data-theme='light'][data-palette='green'] {

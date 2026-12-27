@@ -35,11 +35,11 @@ describe('极简工作台首页', () => {
     expect(header).toContain('common.mobileInspirations')
   })
 
-  it('使用参考照片天空蓝与 SwiftUI 系统字体、语义色令牌', () => {
+  it('使用参考图淡紫蓝与 SwiftUI 系统字体、语义色令牌', () => {
     const styles = source('./style.css')
-    expect(styles).toContain('--wb-sky: #9dc5e7')
+    expect(styles).toContain('--wb-iris: #b6bdf8')
     expect(styles).toContain('--wb-font: -apple-system, BlinkMacSystemFont')
-    expect(styles).toContain('--wb-button: #3f79a7')
+    expect(styles).toContain('--wb-button: #5060d4')
   })
 
   it('移动端工作台按视口宽度和高度缩放内容，并保持顶部栏与底部导航', () => {

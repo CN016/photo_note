@@ -4,6 +4,7 @@ import {
   deliveryPrefill,
   hasCompleteShooting,
   projectNextActionKey,
+  projectWorkflowProgress,
   scheduleTitlePreview,
   shootingTimeLabel,
 } from './workflowPresentation'
@@ -27,6 +28,12 @@ describe('策划工作流展示', () => {
     expect(projectNextActionKey('unfinished')).toBe('projects.nextAction.execute')
     expect(projectNextActionKey('executed')).toBe('projects.nextAction.writeReview')
     expect(projectNextActionKey('completed')).toBe('projects.nextAction.openReview')
+  })
+
+  it('卡片进度只由现有状态推导三阶段完成数', () => {
+    expect(projectWorkflowProgress('unfinished')).toEqual({ done: 0, total: 3 })
+    expect(projectWorkflowProgress('executed')).toEqual({ done: 2, total: 3 })
+    expect(projectWorkflowProgress('completed')).toEqual({ done: 3, total: 3 })
   })
 
   it('在北京时间下展示拍摄时段', () => {
