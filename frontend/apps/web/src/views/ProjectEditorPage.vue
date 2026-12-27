@@ -142,8 +142,13 @@ async function loadUploadLimit() {
   maxUploadBytes.value = await projectUploadLimit()
 }
 
-/** 有效图库来源使用历史返回；直达或快照失效时回落策划列表。 */
+/** 有效图库来源使用历史返回；从精简项目页进入时回到项目页，直达时回落策划列表。 */
 function goBack() {
+  if (route.query.from === 'preview') {
+    if (history.state.back === `/projects/${projectID.value}`) router.back()
+    else void router.replace({ name: 'project-preview', params: { id: projectID.value } })
+    return
+  }
   const scope = `${auth.sessionID}:${auth.orgid}:${auth.sessionVersion}:${auth.user?.business_id ?? ''}`
   const saved = gallerySnapshot(scope, String(route.query.returnKey || ''))
   if (route.query.from === 'gallery' && saved && history.state.back === '/inspirations' && history.state.position === saved.position + 1) router.back()
@@ -340,7 +345,7 @@ onBeforeRouteLeave(async () => {
     <div v-else-if="loadFailed || !project" class="project-editor-state project-editor-error"><p>{{ t('projects.loadError') }}</p><el-button @click="loadProject">{{ t('common.retry') }}</el-button></div>
     <template v-else>
       <header class="project-editor-header">
-        <el-button class="project-back" text :icon="ArrowLeft" @click="goBack">{{ t(route.query.from === 'gallery' ? 'projects.backToGallery' : 'projects.back') }}</el-button>
+        <el-button class="project-back" text :icon="ArrowLeft" @click="goBack">{{ t(route.query.from === 'gallery' ? 'projects.backToGallery' : route.query.from === 'preview' ? 'projects.backToProject' : 'projects.back') }}</el-button>
         <div class="project-title-area">
           <ProjectCoverImage :storekey="coverImageKey" :emoji="coverEmoji" :label="title" />
           <div class="project-title-copy"><el-input v-model="title" :disabled="documentIncompatible || readOnly" class="project-title-input" maxlength="120" :placeholder="t('projects.editorTitlePlaceholder')" /><small v-if="projectHeaderMeta">{{ projectHeaderMeta }}</small></div>

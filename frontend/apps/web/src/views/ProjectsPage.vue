@@ -4,13 +4,12 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, ArrowRight, Calendar, Camera, Delete, Document, Files, More, Operation, Plus, Search, UploadFilled } from '@element-plus/icons-vue'
-import ProjectCoverImage from '../components/ProjectCoverImage.vue'
+import { ArrowLeft, ArrowRight, Calendar, Camera, Check, Delete, Document, Files, More, Operation, Plus, Search, UploadFilled } from '@element-plus/icons-vue'
 import ProjectShootingFields from '../projects/views/ProjectShootingFields.vue'
 import { api } from '../api/client'
-import { ApiError, type PageResult, type ProjectSaveInput, type ProjectShooting, type ProjectSummary, type ProjectStatus, type ProjectStatusCounts } from '../api/types'
+import { ApiError, type PageResult, type ProjectSaveInput, type ProjectShooting, type ProjectShotStatus, type ProjectShotStatusCounts, type ProjectSummary } from '../api/types'
 import { projectUploadLimit } from '../projects/projectUploadLimit'
-import { projectWorkflowProgress, scheduleTitlePreview, shootingTimeLabel } from '../projects/workflowPresentation'
+import { scheduleTitlePreview, shootingTimeLabel } from '../projects/workflowPresentation'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const router = useRouter()
@@ -18,9 +17,10 @@ const route = useRoute()
 const records = ref<ProjectSummary[]>([])
 const query = ref('')
 const searchOpen = ref(false)
-const activeStatus = ref<ProjectStatus | ''>('')
-const statuses: ProjectStatus[] = ['unfinished', 'executed', 'completed']
-const statusCounts = ref<ProjectStatusCounts>({ unfinished: 0, executed: 0, completed: 0 })
+const activeShotStatus = ref<ProjectShotStatus | ''>('')
+const shotStatuses: ProjectShotStatus[] = ['unfinished', 'in_progress', 'completed']
+const shotStatusCounts = ref<ProjectShotStatusCounts>({ unfinished: 0, in_progress: 0, completed: 0 })
+const completionBusyID = ref('')
 const page = ref(1)
 const pageSize = 20
 const total = ref(0)
@@ -43,7 +43,7 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const emojiPool = ['✨', '🌿', '🪴', '🌈', '🌙', '🧩', '🪄', '🪷', '🧸', '🌻', '🪐', '📚', '🎨', '🎧', '🧵', '☕']
 let searchTimer: number | undefined
 let loadGeneration = 0
-const allStatusCount = computed(() => statusCounts.value.unfinished + statusCounts.value.executed + statusCounts.value.completed)
+const allStatusCount = computed(() => shotStatusCounts.value.unfinished + shotStatusCounts.value.in_progress + shotStatusCounts.value.completed)
 const schedulePreview = computed(() => scheduleTitlePreview(
   shooting.value,
   locale.value,
@@ -102,7 +102,7 @@ async function createProject() {
     }
     const project = await api.createProject(input)
     dialogOpen.value = false
-    await router.push(`/projects/${project.business_id}`)
+    await router.push(`/projects/${project.business_id}/edit`)
   } catch (error) {
     shootingError.value = error instanceof ApiError && String(error.details?.field ?? '').startsWith('shooting') ? t('projects.shooting.invalid') : ''
     ElMessage.error(shootingError.value || t('projects.saveError'))
@@ -116,14 +116,14 @@ async function loadProjects() {
   loading.value = true
   failed.value = false
   try {
-    const result = await api.projects(page.value, pageSize, query.value, activeStatus.value) as PageResult<ProjectSummary> & { Items?: ProjectSummary[]; Total?: number; status_counts?: ProjectStatusCounts }
+    const result = await api.projects(page.value, pageSize, query.value, '', activeShotStatus.value) as PageResult<ProjectSummary> & { Items?: ProjectSummary[]; Total?: number; shot_status_counts?: ProjectShotStatusCounts }
     if (generation !== loadGeneration) return
     const items = Array.isArray(result?.items) ? result.items : result?.Items
     const resultTotal = typeof result?.total === 'number' ? result.total : result?.Total
     if (!Array.isArray(items) || typeof resultTotal !== 'number' || !Number.isFinite(resultTotal)) throw new Error('invalid_projects_response')
     records.value = items
     total.value = resultTotal
-    statusCounts.value = result.status_counts ?? { unfinished: 0, executed: 0, completed: 0 }
+    shotStatusCounts.value = result.shot_status_counts ?? { unfinished: 0, in_progress: 0, completed: 0 }
   } catch { if (generation === loadGeneration) { records.value = []; total.value = 0; failed.value = true } }
   finally { if (generation === loadGeneration) loading.value = false }
 }
@@ -168,10 +168,25 @@ function cardShootingMeta(record: ProjectSummary): string {
   ].filter(Boolean).join(' · ')
 }
 
-/** 进度条直接展示策划、执行、复盘三阶段完成度；宽度仅作为视觉辅助，数字同时可读。 */
+/** 卡片进度直接来自脚本照片实际完成数；手动全部完成且没有照片时显示满进度便于识别。 */
 function progressPercent(record: ProjectSummary): number {
-  const progress = projectWorkflowProgress(record.status)
-  return progress.total > 0 ? (progress.done / progress.total) * 100 : 0
+  if (record.shot_total <= 0) return record.shot_status === 'completed' ? 100 : 0
+  return Math.min(100, Math.max(0, (record.shot_done / record.shot_total) * 100))
+}
+
+/** 卡片左下角完成状态是可点击按钮：勾选时项目与全部脚本照片显示已完成，取消时按实际照片数重算。 */
+async function toggleShotCompletion(record: ProjectSummary) {
+  if (completionBusyID.value) return
+  completionBusyID.value = record.business_id
+  try {
+    await api.setProjectShotCompletion(record.business_id, { revision: record.revision, completed: record.shot_status !== 'completed' })
+    await loadProjects()
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) ElMessage.error(t('projects.shotConflict'))
+    else ElMessage.error(t('projects.saveError'))
+  } finally {
+    completionBusyID.value = ''
+  }
 }
 
 watch(query, () => {
@@ -180,7 +195,7 @@ watch(query, () => {
   searchTimer = window.setTimeout(() => { void loadProjects() }, 250)
 })
 watch(page, () => { void loadProjects() })
-watch(activeStatus, () => { if (page.value !== 1) page.value = 1; else void loadProjects() })
+watch(activeShotStatus, () => { if (page.value !== 1) page.value = 1; else void loadProjects() })
 onMounted(() => {
   void loadProjects(); void projectUploadLimit().then(value => { maxUploadBytes.value = value })
   // 工作台“新建策划”直达：仅首次进入时消费查询参数，随后去掉参数避免刷新或后退时反复弹窗。
@@ -204,15 +219,14 @@ onBeforeUnmount(() => {
     </header>
     <div v-if="searchOpen" class="projects-search"><el-input v-model="query" clearable autofocus :placeholder="t('projects.searchPlaceholder')" :aria-label="t('projects.search')"><template #prefix><el-icon><Search /></el-icon></template></el-input></div>
     <div class="project-status-filters" role="group" :aria-label="t('projects.filterStatus')">
-      <button type="button" :aria-pressed="activeStatus === ''" @click="activeStatus = ''">{{ t('projects.allStatuses') }}<span class="sr-only">{{ new Intl.NumberFormat(locale).format(allStatusCount) }}</span></button>
-      <button v-for="status in statuses" :key="status" type="button" :aria-pressed="activeStatus === status" @click="activeStatus = status">{{ t(`projects.status.${status}`) }}<span class="sr-only">{{ new Intl.NumberFormat(locale).format(statusCounts[status]) }}</span></button>
+      <button type="button" :aria-pressed="activeShotStatus === ''" @click="activeShotStatus = ''">{{ t('projects.allStatuses') }}<span class="sr-only">{{ new Intl.NumberFormat(locale).format(allStatusCount) }}</span></button>
+      <button v-for="status in shotStatuses" :key="status" type="button" :aria-pressed="activeShotStatus === status" @click="activeShotStatus = status">{{ t(`projects.shotStatus.${status}`) }}<span class="sr-only">{{ new Intl.NumberFormat(locale).format(shotStatusCounts[status]) }}</span></button>
     </div>
     <div v-if="loading" class="projects-status" role="status">{{ t('common.loading') }}</div>
     <div v-else-if="failed" class="projects-status projects-error"><p>{{ t('projects.loadError') }}</p><el-button @click="loadProjects">{{ t('common.retry') }}</el-button></div>
     <section v-else-if="records.length" class="projects-grid" :aria-label="t('projects.title')">
       <article v-for="record in records" :key="record.business_id" class="project-card">
         <RouterLink class="project-card-link" :data-shared-transition="record.business_id" :to="`/projects/${record.business_id}`">
-          <ProjectCoverImage :storekey="record.cover_image_key" :emoji="record.cover_emoji" :label="record.title" />
           <span class="project-card-copy">
             <strong>{{ record.title }}</strong>
             <small v-if="cardSubtitle(record)" class="project-subtitle">{{ cardSubtitle(record) }}</small>
@@ -224,13 +238,17 @@ onBeforeUnmount(() => {
           <template #dropdown><el-dropdown-menu><el-dropdown-item command="scripts"><el-icon><Document /></el-icon>{{ t('common.scriptBrowser') }}</el-dropdown-item><el-dropdown-item command="delete"><el-icon><Delete /></el-icon>{{ t('projects.deleteProject') }}</el-dropdown-item></el-dropdown-menu></template>
         </el-dropdown>
         <div class="project-progress-row">
-          <div class="project-progress-track" role="progressbar" :aria-label="t('projects.workflow.progress')" aria-valuemin="0" :aria-valuemax="projectWorkflowProgress(record.status).total" :aria-valuenow="projectWorkflowProgress(record.status).done">
+          <div class="project-progress-track" role="progressbar" :aria-label="t('projects.shotProgress')" aria-valuemin="0" :aria-valuemax="record.shot_total" :aria-valuenow="record.shot_done">
             <span class="project-progress-fill" :style="{ width: `${progressPercent(record)}%` }" />
           </div>
-          <span class="project-progress-count">{{ projectWorkflowProgress(record.status).done }}/{{ projectWorkflowProgress(record.status).total }}</span>
+          <span class="project-progress-count">{{ record.shot_done }}/{{ record.shot_total }}</span>
         </div>
         <div class="project-card-footer">
-          <span v-if="activeStatus === ''" class="project-status-chip">{{ t(`projects.status.${record.status}`) }}</span>
+          <button type="button" class="project-shot-status" :class="`is-${record.shot_status}`" :aria-pressed="record.shot_status === 'completed'" :aria-label="t('projects.shotCompletionAction')" :title="t('projects.shotCompletionAction')" :disabled="Boolean(completionBusyID)" @click="toggleShotCompletion(record)">
+            <el-icon v-if="record.shot_status === 'completed'" aria-hidden="true"><Check /></el-icon>
+            <span v-else class="project-shot-status-dot" aria-hidden="true" />
+            <span>{{ t(`projects.shotStatus.${record.shot_status}`) }}</span>
+          </button>
           <RouterLink class="project-card-start" :to="{ name: 'scripts', query: { project: record.business_id } }" :aria-label="t('common.scriptBrowser')"><el-icon><Camera /></el-icon><span>{{ t('common.scriptBrowser') }}</span></RouterLink>
         </div>
       </article>
@@ -284,7 +302,6 @@ onBeforeUnmount(() => {
 .project-card-menu { grid-area: menu; align-self: start; margin: -8px -8px 0 0; }
 .project-card-menu :deep(.el-button) { width: 40px; height: 40px; min-width: 40px; min-height: 40px; border-radius: 50%; color: var(--muted); }
 .project-card-menu :deep(.el-button:hover) { background: var(--surface-soft); color: var(--ink); }
-.project-card :deep(.project-cover-image) { width: 82px; height: 82px; flex: 0 0 82px; border-radius: 16px; }
 .project-card-copy { display: grid; min-width: 0; flex: 1; align-content: center; gap: 4px; }
 .project-card-copy strong { overflow: hidden; color: var(--ink); font-size: 16px; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
 .project-subtitle { overflow: hidden; color: var(--muted); font-size: 13px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
@@ -296,7 +313,14 @@ onBeforeUnmount(() => {
 .project-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .3s var(--ease-spring); }
 .project-progress-count { flex: 0 0 auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .project-card-footer { grid-area: footer; display: flex; min-height: 38px; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
-.project-status-chip { color: var(--muted); font-size: 11px; line-height: 1.2; }
+.project-shot-status { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; padding: 0 4px; border: 0; background: transparent; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.project-shot-status.is-unfinished { color: var(--danger); }
+.project-shot-status.is-in_progress { color: var(--warning); }
+.project-shot-status.is-completed { color: var(--success); }
+.project-shot-status:disabled { cursor: wait; opacity: .58; }
+.project-shot-status:focus-visible { border-radius: 6px; outline: 2px solid var(--accent); outline-offset: 2px; }
+.project-shot-status .el-icon { font-size: 17px; }
+.project-shot-status-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 13%, transparent); }
 .project-card-start { display: inline-flex; min-height: 38px; align-items: center; gap: 6px; margin-left: auto; padding: 0 2px; color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: -.01em; text-decoration: none; }
 .project-card-start .el-icon { font-size: 18px; }
 .project-card-start:hover { color: var(--accent-hover); }
@@ -326,7 +350,6 @@ onBeforeUnmount(() => {
   .project-card-link { gap: 13px; }
   .project-card-menu { margin: -6px -8px 0 0; }
   .project-card-menu :deep(.el-button) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  .project-card :deep(.project-cover-image) { width: 76px; height: 76px; flex-basis: 76px; border-radius: 14px; }
   .project-progress-row { margin-top: 12px; }
   .project-card-footer { margin-top: 4px; }
 }

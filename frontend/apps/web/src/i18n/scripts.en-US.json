@@ -22,5 +22,17 @@
   "scriptLabel": "SCRIPT {number}",
   "image": "Image",
   "imageUnavailable": "Image unavailable",
-  "loadingImage": "Loading image…"
+  "loadingImage": "Loading image…",
+  "photoGridLabel": "Shoot photos",
+  "layoutGroup": "Photo layout",
+  "layoutOne": "1 photo",
+  "layoutTwo": "2 photos",
+  "layoutFour": "4 photos",
+  "photoTileLabel": "Photo {number}, {name}, {status}",
+  "photoDone": "Completed",
+  "photoNotDone": "Not completed",
+  "photoPreviewLabel": "Photo {number} preview, {name}",
+  "photoPreviewHint": "Tap to preview, double-tap to mark complete",
+  "photoCompleted": "Completed",
+  "photoSaveError": "Couldn't update photo completion. Please try again."
 }

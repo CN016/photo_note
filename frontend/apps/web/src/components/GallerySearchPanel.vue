@@ -423,16 +423,16 @@ watch(() => props.modelValue.color, color => {
 </template>
 
 <style scoped>
-.gallery-search-panel { display: grid; width: 100%; max-width: 720px; gap: 10px; margin-top: 12px; }
+.gallery-search-panel { display: grid; width: 100%; max-width: 720px; gap: 6px; margin-top: 8px; }
 .color-filter-row { display: flex; align-items: center; gap: 10px; }
 .color-filter-toggle { display: flex; min-width: 0; flex: 1; min-height: 42px; align-items: center; gap: 9px; padding: 0 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-overlay); color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .color-filter-current { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .color-filter-current i { width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 50%; }
 .color-filter-clear { padding: 8px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
 .color-filter-toggle > .el-icon { margin-left: auto; color: var(--muted); }
-.gallery-condition-tabs { display: grid; width: max-content; grid-template-columns: repeat(4, 48px); gap: 6px; padding: 4px; border: 1px solid color-mix(in srgb, var(--line) 82%, transparent); border-radius: 18px; background: color-mix(in srgb, var(--surface-overlay) 78%, transparent); box-shadow: inset 0 1px 0 var(--glass-edge); }
-.gallery-condition-tab { position: relative; display: grid; width: 48px; height: 46px; place-items: center; border: 0; border-radius: 14px; background: transparent; color: var(--muted); cursor: pointer; transition: color .16s ease, background-color .16s ease, transform .16s ease; }
-.gallery-condition-tab > .el-icon { font-size: 21px; }
+.gallery-condition-tabs { display: grid; width: max-content; grid-template-columns: repeat(4, 40px); gap: 3px; padding: 2px; border: 1px solid color-mix(in srgb, var(--line) 82%, transparent); border-radius: 11px; background: color-mix(in srgb, var(--surface-overlay) 78%, transparent); box-shadow: inset 0 1px 0 var(--glass-edge); }
+.gallery-condition-tab { position: relative; display: grid; width: 40px; height: 38px; place-items: center; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; transition: color .16s ease, background-color .16s ease, transform .16s ease; }
+.gallery-condition-tab > .el-icon { font-size: 18px; }
 .gallery-condition-tab:hover { background: var(--surface-soft); color: var(--ink); }
 .gallery-condition-tab:active { transform: scale(.95); }
 /* 色系入口使用单线空心圆环，与搜索、标签和人数图标保持同一视觉重量。 */
@@ -440,10 +440,10 @@ watch(() => props.modelValue.color, color => {
 .gallery-condition-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .gallery-condition-tab.active { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent); }
 .condition-active-dot { position: absolute; top: 8px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface-overlay); }
-.gallery-condition-body { min-width: 0; padding: 14px; border: 1px solid color-mix(in srgb, var(--line) 68%, transparent); border-radius: 20px; background: color-mix(in srgb, var(--surface) 78%, transparent); }
+.gallery-condition-body { min-width: 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--line) 68%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--surface) 78%, transparent); }
 .text-condition { display: grid; gap: 7px; }
-.gallery-text-search :deep(.el-input__wrapper) { min-height: 48px; padding-inline: 16px; border-radius: 15px; background: var(--surface-overlay); box-shadow: inset 0 0 0 1px var(--line); }
-.gallery-text-search :deep(.el-input__inner) { font-size: 16px; }
+.gallery-text-search :deep(.el-input__wrapper) { min-height: 38px; padding-inline: 12px; border-radius: 9px; background: var(--surface-overlay); box-shadow: inset 0 0 0 1px var(--line); }
+.gallery-text-search :deep(.el-input__inner) { font-size: 13px; }
 .text-condition p { margin: 0 2px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .color-condition { position: relative; display: grid; grid-template-columns: 176px 44px minmax(0, 1fr); align-items: center; gap: 14px; }
 .color-wheel { position: relative; width: 176px; height: 176px; flex: 0 0 auto; overflow: visible; border: 0; border-radius: 50%; background-color: white; background-image: radial-gradient(circle at center, rgb(255 255 255 / 100%) 0%, rgb(255 255 255 / 92%) 8%, rgb(255 255 255 / 58%) 38%, rgb(255 255 255 / 0%) 78%), conic-gradient(from 0deg, hsl(0 100% 50%), hsl(15 100% 50%) 15deg, hsl(30 100% 50%) 30deg, hsl(45 100% 50%) 45deg, hsl(60 100% 50%) 60deg, hsl(75 100% 50%) 75deg, hsl(90 100% 50%) 90deg, hsl(105 100% 50%) 105deg, hsl(120 100% 50%) 120deg, hsl(135 100% 50%) 135deg, hsl(150 100% 50%) 150deg, hsl(165 100% 50%) 165deg, hsl(180 100% 50%) 180deg, hsl(195 100% 50%) 195deg, hsl(210 100% 50%) 210deg, hsl(225 100% 50%) 225deg, hsl(240 100% 50%) 240deg, hsl(255 100% 50%) 255deg, hsl(270 100% 50%) 270deg, hsl(285 100% 50%) 285deg, hsl(300 100% 50%) 300deg, hsl(315 100% 50%) 315deg, hsl(330 100% 50%) 330deg, hsl(345 100% 50%) 345deg, hsl(360 100% 50%) 360deg); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 80%), 0 12px 32px rgb(30 39 48 / 14%); cursor: crosshair; touch-action: none; user-select: none; }
@@ -489,10 +489,10 @@ watch(() => props.modelValue.color, color => {
 .people-range { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; }
 @media (max-width: 768px) {
-  .gallery-search-panel { max-width: none; margin-top: 10px; }
-  .gallery-condition-tabs { grid-template-columns: repeat(4, 46px); gap: 4px; padding: 3px; }
-  .gallery-condition-tab { width: 46px; height: 44px; }
-  .gallery-condition-body { padding: 12px; border-radius: 18px; }
+  .gallery-search-panel { max-width: none; margin-top: 6px; }
+  .gallery-condition-tabs { grid-template-columns: repeat(4, 38px); gap: 3px; padding: 2px; }
+  .gallery-condition-tab { width: 38px; height: 36px; }
+  .gallery-condition-body { padding: 8px 10px; border-radius: 12px; }
   .color-condition { grid-template-columns: 146px 44px minmax(0, 1fr); gap: 10px; }
   .color-wheel { width: 146px; height: 146px; }
   .color-brightness { height: 146px; }

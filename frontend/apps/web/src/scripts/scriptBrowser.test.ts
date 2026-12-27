@@ -18,7 +18,7 @@ describe('脚本浏览数据', () => {
       type: 'doc',
       content: [
         { type: 'paragraph', content: [{ type: 'text', text: '策划正文' }] },
-        { type: 'inspirationImage', attrs: { src: 'inspiration://insp-2', width: 80 } },
+        { type: 'inspirationImage', attrs: { src: 'inspiration://insp-2', width: 80, shotCompleted: true } },
         { type: 'projectAttachment', attrs: { storekey: 'file-1', fileName: '现场参考.jpg', contentType: 'image/jpeg' } },
         { type: 'projectAttachment', attrs: { storekey: 'file-2', fileName: '方案.pdf', contentType: 'application/pdf' } },
         {
@@ -38,10 +38,10 @@ describe('脚本浏览数据', () => {
     }
 
     expect(extractProjectImages(document)).toEqual([
-      { kind: 'inspiration', inspirationId: 'insp-2' },
-      { kind: 'attachment', storekey: 'file-1', fileName: '现场参考.jpg' },
-      { kind: 'inspiration', inspirationId: 'insp-1' },
-      { kind: 'inspiration', inspirationId: 'insp-1' },
+      { kind: 'inspiration', inspirationId: 'insp-2', nodePath: [1], shotCompleted: true },
+      { kind: 'attachment', storekey: 'file-1', fileName: '现场参考.jpg', nodePath: [2], shotCompleted: false },
+      { kind: 'inspiration', inspirationId: 'insp-1', nodePath: [4, 0, 0, 0], shotCompleted: false },
+      { kind: 'inspiration', inspirationId: 'insp-1', nodePath: [4, 0, 0, 1], shotCompleted: false },
     ])
   })
 
@@ -89,5 +89,22 @@ describe('脚本浏览数据', () => {
     expect(card).toContain("t('scripts.scriptLabel'")
     expect(card).toContain('show-anchors')
     expect(card).toContain('--font-editorial')
+    expect(card).toContain("variant?: 'default' | 'project'")
+    expect(card).toContain('is-project')
+  })
+
+  it('项目脚本预览使用 1/2/4 照片网格、双击完成和爱心反馈', () => {
+    const page = source('../views/ScriptBrowserPage.vue')
+    expect(page).toContain('ScriptPhotoGrid')
+    expect(page).toContain('photoLayout')
+    expect(page).toContain('togglePhotoCompletion')
+    expect(page).toContain('HeartBurst')
+    expect(page).toContain("label: 'scripts.layoutOne'")
+    expect(page).toContain("label: 'scripts.layoutTwo'")
+    expect(page).toContain("label: 'scripts.layoutFour'")
+    const grid = source('../components/ScriptPhotoGrid.vue')
+    expect(grid).toContain('is-layout-4')
+    expect(grid).toContain('emit(\'toggle\', index)')
+    expect(grid).toContain("t('scripts.photoGridLabel')")
   })
 })

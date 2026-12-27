@@ -1,0 +1,13 @@
+{
+  "titleFallback": "Shoot plan",
+  "back": "Back to shoot plans",
+  "edit": "Edit plan",
+  "loading": "Loading…",
+  "loadError": "Couldn't load this shoot plan. Please try again.",
+  "retry": "Retry",
+  "photos": "Shoot photos",
+  "photoCount": "{count} photos",
+  "script": "Shooting script",
+  "emptyTitle": "No photos yet",
+  "emptyHint": "Open Edit plan to add inspiration images or image attachments."
+}
