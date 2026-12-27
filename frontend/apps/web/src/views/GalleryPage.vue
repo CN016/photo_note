@@ -200,7 +200,7 @@ function openRelated(projectID: string, x: number, y: number) {
     toolsScroll: document.querySelector('.activity-scroll')?.scrollLeft ?? 0,
     tools: libraryTools.value!.snapshot(), zoom: contentZoom.value!.snapshot(),
   })
-  void router.push({ path: `/projects/${projectID}/edit`, query: { from: 'gallery', returnKey: key, mode: 'read' } })
+  void router.push({ path: `/projects/${projectID}`, query: { from: 'gallery', returnKey: key } })
 }
 
 /**

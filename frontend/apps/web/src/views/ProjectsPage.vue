@@ -102,7 +102,7 @@ async function createProject() {
     }
     const project = await api.createProject(input)
     dialogOpen.value = false
-    await router.push(`/projects/${project.business_id}/edit`)
+    await router.push(`/projects/${project.business_id}`)
   } catch (error) {
     shootingError.value = error instanceof ApiError && String(error.details?.field ?? '').startsWith('shooting') ? t('projects.shooting.invalid') : ''
     ElMessage.error(shootingError.value || t('projects.saveError'))
@@ -131,7 +131,7 @@ async function loadProjects() {
 /** 项目卡片菜单只负责进入脚本浏览或删除；脚本浏览是只读页面，不改变项目编辑状态。 */
 function handleProjectCommand(command: string | number | object, item: ProjectSummary) {
   const action = String(command)
-  if (action === 'scripts') { void router.push({ name: 'scripts', query: { project: item.business_id } }); return }
+  if (action === 'scripts') { void router.push({ name: 'project-preview', params: { id: item.business_id }, query: { mode: 'preview' } }); return }
   if (action === 'delete') void removeProject(item)
 }
 
@@ -249,7 +249,7 @@ onBeforeUnmount(() => {
             <span v-else class="project-shot-status-dot" aria-hidden="true" />
             <span>{{ t(`projects.shotStatus.${record.shot_status}`) }}</span>
           </button>
-          <RouterLink class="project-card-start" :to="{ name: 'scripts', query: { project: record.business_id } }" :aria-label="t('common.scriptBrowser')"><el-icon><Camera /></el-icon><span>{{ t('common.scriptBrowser') }}</span></RouterLink>
+          <RouterLink class="project-card-start" :to="{ name: 'project-preview', params: { id: record.business_id }, query: { mode: 'preview' } }" :aria-label="t('common.scriptBrowser')"><el-icon><Camera /></el-icon><span>{{ t('common.scriptBrowser') }}</span></RouterLink>
         </div>
       </article>
     </section>

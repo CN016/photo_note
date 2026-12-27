@@ -74,6 +74,19 @@ const api = {
 }
 const isExisting = computed(() => itemId.value.length > 0)
 const isEditing = ref(false)
+/** 从策划图片块进入时通过 returnTo 返回原策划；只接受站内 /projects/ 路径，其余继续回灵感库。 */
+const detailBackTarget = computed(() => {
+  const returnTo = route.query.returnTo
+  if (typeof returnTo === 'string' && returnTo.startsWith('/projects/') && !returnTo.includes('//') && !returnTo.includes('..')) return returnTo
+  return '/inspirations'
+})
+/** 从策划图片块进入时优先后退到历史中的原策划页，避免返回按钮在栈里再压入一份策划记录。 */
+function onDetailBackClick(event: MouseEvent): void {
+  if (route.query.returnTo && window.history.state?.back === detailBackTarget.value) {
+    event.preventDefault()
+    router.back()
+  }
+}
 // 属性和工具按需打开，不把拍摄参数、标签与编辑控件堆在图片下方。
 // 详情态属性面板同时写入 ?panel=properties，直接打开该地址时首帧就恢复面板。
 const toolPanel = ref<'properties' | 'anchors' | 'adjust' | 'note' | null>(
@@ -2253,7 +2266,7 @@ onBeforeUnmount(() => {
     <ContentZoom><main id="main-content" class="editor-main">
       <header class="image-detail-header">
         <el-tooltip :content="t('common.back')" placement="bottom-start" effect="dark" popper-class="image-detail-tooltip" :show-after="260">
-          <RouterLink class="detail-back" to="/inspirations" :aria-label="t('common.back')"><el-icon aria-hidden="true"><ArrowLeft /></el-icon></RouterLink>
+          <RouterLink class="detail-back" :to="detailBackTarget" :aria-label="t('common.back')" @click="onDetailBackClick"><el-icon aria-hidden="true"><ArrowLeft /></el-icon></RouterLink>
         </el-tooltip>
         <h1 class="sr-only">{{ isEditing ? t('editor.editTitle') : t('editor.detailTitle') }}</h1>
         <el-button class="detail-more" circle :title="t('editor.metadataPanelTitle')" :aria-label="t('editor.metadataPanelTitle')" :aria-expanded="toolPanel === 'properties' ? 'true' : 'false'" @click="openProperties"><el-icon aria-hidden="true"><MoreFilled /></el-icon></el-button>

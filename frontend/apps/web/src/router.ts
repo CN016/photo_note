@@ -33,7 +33,19 @@ export const router = createRouter({
     { path: '/inspirations/statistics', name: 'inspiration-statistics', component: () => import('./views/InspirationStatisticsPage.vue') },
     { path: '/inspirations/new', name: 'new-inspiration', component: () => import('./views/InspirationUploadPage.vue') },
     { path: '/inspirations/:id', name: 'edit-inspiration', component: () => import('./views/EditorPage.vue') },
-    { path: '/scripts', name: 'scripts', component: () => import('./views/ScriptBrowserPage.vue'), meta: { standalone: true } },
+    {
+      path: '/scripts',
+      name: 'scripts',
+      component: () => import('./views/ScriptBrowserPage.vue'),
+      meta: { standalone: true },
+      // 策划脚本统一进入策划详情页的预览模式；/scripts 仅继续承载灵感库脚本。
+      beforeEnter: to => {
+        const project = to.query.project
+        return typeof project === 'string' && project.trim()
+          ? { name: 'project-preview', params: { id: project.trim() }, query: { mode: 'preview' } }
+          : true
+      },
+    },
     { path: '/ledger', name: 'ledger', component: () => import('./views/LedgerPage.vue') },
     { path: '/schedule', name: 'schedule', component: () => import('./views/SchedulePage.vue') },
     { path: '/plans', name: 'plans', component: () => import('./views/PlansPage.vue') },
@@ -41,7 +53,8 @@ export const router = createRouter({
     { path: '/project-reviews', name: 'project-reviews', component: () => import('./views/ProjectReviewsPage.vue') },
     { path: '/project-reviews/:id', name: 'project-review-editor', component: () => import('./views/ProjectReviewEditorPage.vue') },
     { path: '/projects/:id/shoot-plan', name: 'project-shoot-plan', component: () => import('./views/ShootPlanPage.vue') },
-    { path: '/projects/:id/edit', name: 'project-editor', component: () => import('./views/ProjectEditorPage.vue') },
+    // 旧完整编辑器已由策划详情页默认编辑模式取代；保留旧地址重定向以兼容既有链接。
+    { path: '/projects/:id/edit', name: 'project-editor', redirect: to => ({ name: 'project-preview', params: to.params, query: to.query }) },
     { path: '/projects/:id', name: 'project-preview', component: () => import('./views/ProjectPreviewPage.vue'), meta: { standalone: true } },
     { path: '/messages', name: 'messages', component: () => import('./views/MessagesPage.vue') },
     { path: '/profile', name: 'profile', component: () => import('./views/ProfilePage.vue') },

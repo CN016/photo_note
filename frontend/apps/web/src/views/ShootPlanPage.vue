@@ -319,7 +319,7 @@ async function exportPlan() {
   finally { exporting.value = false }
 }
 
-function goBack() { void router.push(`/projects/${encodeURIComponent(projectID.value)}/edit`) }
+function goBack() { void router.push(`/projects/${encodeURIComponent(projectID.value)}`) }
 /** 客户端可能在另一设备提交问卷，页面重新可见时静默刷新且不打断当前编辑。 */
 async function refreshWhenVisible() {
   if (document.visibilityState !== 'visible' || savingState.value !== 'saved' || generating.value || shareBusy.value) return

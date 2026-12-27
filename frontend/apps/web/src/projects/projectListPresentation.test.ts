@@ -23,15 +23,17 @@ describe('项目列表参考图样式', () => {
     expect(page).toContain('@click="toggleShotCompletion(record)"')
     expect(page).toContain('class="project-card-start"')
     expect(page).toContain(':to="`/projects/${record.business_id}`"')
-    expect(page).toContain(':to="{ name: \'scripts\', query: { project: record.business_id } }"')
+    expect(page).toContain(':to="{ name: \'project-preview\', params: { id: record.business_id }, query: { mode: \'preview\' } }"')
+    expect(page).toContain("router.push({ name: 'project-preview', params: { id: item.business_id }, query: { mode: 'preview' } })")
   })
 
-  it('顶部为搜索开关和新建入口，搜索框按需展开；新建后进入编辑页', () => {
+  it('顶部为搜索开关和新建入口，搜索框按需展开；新建后进入策划详情编辑模式', () => {
     expect(page).toContain('const searchOpen = ref(false)')
     expect(page).toContain('v-if="searchOpen" class="projects-search"')
     expect(page).toContain('@click="toggleSearch"')
     expect(page).toContain('@click="openCreate"')
-    expect(page).toContain('`/projects/${project.business_id}/edit`')
+    expect(page).toContain('`/projects/${project.business_id}`')
+    expect(page).not.toContain('`/projects/${project.business_id}/edit`')
     expect(page).not.toContain('CreateFab')
   })
 })
