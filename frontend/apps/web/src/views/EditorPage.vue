@@ -406,6 +406,25 @@ const displayDimensions = computed(() => {
   const scale = Math.min(1, availableWidth / width || 1, availableHeight / height || 1)
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
 })
+/**
+ * 只读详情画布按旋转、裁切后的真实图片比例伸展。
+ * 竖屏长图填满右栏宽度而不是被固定 4:5 画布压成细条；宽图高度随比例收缩；
+ * 宽度公式同时限制高度不超过一屏可用区域，避免桌面端长图无限拉长页面。
+ */
+const detailStageStyle = computed<Record<string, string> | undefined>(() => {
+  if (!isExisting.value || isEditing.value) return undefined
+  const source = sourceCanvas.value
+  if (!source) return undefined
+  const rotatedWidth = documentData.value.rotation === 90 || documentData.value.rotation === 270 ? source.height : source.width
+  const rotatedHeight = documentData.value.rotation === 90 || documentData.value.rotation === 270 ? source.width : source.height
+  const crop = cropOnRotatedCanvas(documentData.value)
+  const width = Math.max(1, rotatedWidth * crop.width)
+  const height = Math.max(1, rotatedHeight * crop.height)
+  return {
+    '--detail-image-ratio': String(width / height),
+    aspectRatio: `${width} / ${height}`,
+  }
+})
 const anchorDisplayStyle = computed<Record<string, string>>(() => {
   const scale = anchorDisplayStore.size / 100
   return {
@@ -2278,6 +2297,7 @@ onBeforeUnmount(() => {
           <div
             ref="stageBox"
             class="canvas-stage"
+            :style="detailStageStyle"
             :data-content-zoom-ignore="cropMode || anchorMode || watermarkMode || (isExisting && !isEditing) ? 'true' : undefined"
             :class="{ 'anchor-active': anchorMode, 'crop-active': cropMode, 'watermark-active': watermarkMode, 'preview-ready': isExisting && !isEditing }"
             @click="onStageClick"
@@ -3045,11 +3065,13 @@ onBeforeUnmount(() => {
   box-shadow: var(--soft-shadow);
 }
 .editor-page.is-detail .detail-script-layout .canvas-stage {
-  width: 100%;
+  /* 只读详情按当前图片比例伸展：竖屏长图填满列宽，宽图不产生多余空白，高度不超过一屏可用区域。 */
+  width: min(100%, calc(min(calc(100dvh - 110px), 920px) * var(--detail-image-ratio, 0.8)));
   height: auto !important;
   min-height: 0;
   max-height: none;
-  aspect-ratio: 4 / 5;
+  margin-inline: auto;
+  aspect-ratio: auto;
   border-radius: var(--radius-card);
   background-color: var(--surface-soft) !important;
 }
@@ -3068,6 +3090,5 @@ onBeforeUnmount(() => {
 @media (max-width: 768px) {
   .editor-page.is-detail .editor-detail-layout.detail-script-layout { gap: 10px; padding-top: calc(62px + env(safe-area-inset-top)); }
   .editor-page.is-detail .detail-script-layout .detail-caption { gap: 10px; padding: 12px; }
-  .editor-page.is-detail .detail-script-layout .canvas-stage { aspect-ratio: 4 / 5; }
 }
 </style>
