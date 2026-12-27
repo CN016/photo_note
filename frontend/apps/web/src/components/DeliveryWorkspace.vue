@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Upload, Download, Search, Setting, Share, Picture, Plus, MoreFilled, ArrowLeft, ArrowRight, Filter, Folder, Refresh, Document, Select, ChatDotRound } from '@element-plus/icons-vue'
+import { Upload, Download, Search, Setting, Share, Picture, Plus, MoreFilled, ArrowLeft, ArrowRight, Filter, Folder, Refresh, Document, Select, ChatDotRound, Star, StarFilled } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
 import { api } from '../api/client'
 import { ApiError } from '../api/types'
@@ -206,7 +206,7 @@ async function load(reset=true){
 watch(()=>route.fullPath,()=>{
  generation++
  detail.value=undefined
- search.value='';group.value='';queue.value=[];link.value='';qr.value='';shareOpen.value=false
+ resetFilters(true);queue.value=[];link.value='';qr.value='';shareOpen.value=false
  unlocked.value=false;planningCreateHandled=false;preloadWanted.value=[];preloadSkipped.value=[];preloadVersion.value=0
  preloadDirty.value=false;preloadError.value=false;code.value='';feedback.value={};viewer.value=undefined
  void load()
@@ -293,7 +293,14 @@ function applyPreloads(){
  preloadVersion.value=item?.version||0
  preloadDirty.value=false;preloadError.value=false
 }
+/** 下载默认只含四星底片。切换分享或重置下载筛选时恢复默认，不改动客户实际打星。 */
+function resetFilters(resetDownload:boolean){
+ search.value='';group.value='';photoFilter.value=''
+ if(resetDownload)downloadStars.value=[4]
+ page.value=1
+}
 function toggleDownloadStar(value:number){
+ page.value=1
  const index=downloadStars.value.indexOf(value)
  if(index>=0)downloadStars.value.splice(index,1)
  else downloadStars.value.push(value)
@@ -930,7 +937,13 @@ function canDownload(photo:DeliveryPhoto){return !props.public||(photo.kind==='p
        <DeliveryMenu :icon="Filter" :label="tr('filters')" icon-only :active="!!photoFilter||!!group||tab==='download'">
         <template v-if="tab==='download'">
          <strong>{{ tr('downloadStars') }}</strong>
-        <el-button v-for="n in [5,4,3,2,1]" :key="n" :type="downloadStars.includes(n)?'primary':'default'" :aria-pressed="downloadStars.includes(n)" @click="toggleDownloadStar(n)">{{ tr('ratingStars',{count:n}) }} ({{ clientStarCounts[n] }})</el-button>
+         <div class="download-ratings" role="group" :aria-label="tr('downloadStars')">
+          <button v-for="n in [5,4,3,2,1]" :key="n" type="button" :aria-pressed="downloadStars.includes(n)"
+            :aria-label="tr('ratingStars',{count:n})+' ('+number(clientStarCounts[n]||0)+')'" @click="toggleDownloadStar(n)">
+           <span>{{ number(n) }}<el-icon><StarFilled v-if="downloadStars.includes(n)"/><Star v-else/></el-icon></span>
+           <small>{{ number(clientStarCounts[n]||0) }}</small>
+          </button>
+         </div>
         </template>
        <el-select v-if="tab!=='download'" v-model="photoFilter" clearable :placeholder="tr('allPhotos')" :aria-label="tr('allPhotos')">
         <template v-if="tab==='retouch'">
@@ -947,7 +960,7 @@ function canDownload(photo:DeliveryPhoto){return !props.public||(photo.kind==='p
        <el-select v-model="group" filterable clearable :placeholder="tr('group')" :aria-label="tr('group')">
         <el-option v-for="g in groups" :key="g" :value="g" :label="g"/>
        </el-select>
-       <el-button @click="search='';group='';photoFilter=''">{{ tr('clearFilters') }}</el-button>
+       <el-button text @click="resetFilters(tab==='download')">{{ tr(tab==='download'?'resetDownloadFilters':'clearFilters') }}</el-button>
       </DeliveryMenu>
        <template v-if="!props.public">
         <button v-if="activeTask&&tab!=='select'" type="button" class="icon-link" :aria-label="tr(batchMode?'exitBatch':'batchMode')" :title="tr('batchMode')" :aria-pressed="batchMode" @click="batchMode=!batchMode"><el-icon><Select/></el-icon></button>
@@ -1011,7 +1024,7 @@ function canDownload(photo:DeliveryPhoto){return !props.public||(photo.kind==='p
        </template>
        <template v-if="tab==='download'">
         <span>{{ tr('downloadSelectedCount',{count:number(downloadIDs.length)}) }}</span>
-        <button class="primary" type="button" :disabled="!downloadIDs.length||blocked" @click="downloadZip('proof',downloadIDs)">{{ tr('download') }}</button>
+        <button class="primary" type="button" :disabled="!downloadIDs.length||blocked" @click="downloadZip('proof',downloadIDs)">{{ tr('downloadProofs') }}</button>
        </template>
        <template v-if="tab==='retouch'">
        <DeliveryMenu v-if="revisions.length||canRequest" :icon="ChatDotRound" :label="tr('revisionList',{count:pendingRevisions.length})" :active="!!pendingRevisions.length" wide>
@@ -1129,6 +1142,12 @@ function canDownload(photo:DeliveryPhoto){return !props.public||(photo.kind==='p
 .customer-tabs [aria-pressed=true],.phase-tabs [aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
 .short-text{display:none}
 .customer-bar{gap:12px;font-size:13px;padding-left:10px}
+.download-ratings{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.download-ratings button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:50px;border:1px solid transparent;border-radius:8px;padding:2px 0;background:var(--el-fill-color-light);color:var(--el-text-color-regular);cursor:pointer}
+.download-ratings button:hover,.download-ratings button:focus-visible{border-color:var(--el-color-primary)}
+.download-ratings button[aria-pressed=true]{background:var(--el-color-primary-light-9);color:var(--el-color-primary);border-color:currentColor}
+.download-ratings span{display:flex;align-items:center;gap:3px;font-size:14px;font-weight:600}
+.download-ratings small{font-size:12px;font-variant-numeric:tabular-nums}
 .task-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(264px,1fr));gap:16px}
 .task-card{border-radius:14px;padding:12px 18px 18px;min-width:0}
 .task-link{display:block;color:inherit;text-decoration:none;overflow-wrap:anywhere}
