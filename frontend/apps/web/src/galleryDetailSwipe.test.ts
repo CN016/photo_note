@@ -92,7 +92,7 @@ describe('灵感图详情左右滑动', () => {
     expect(editor).toContain('class="detail-stage-track"')
     expect(editor).toContain('v-if="detailPagerPrev" class="detail-stage-page"')
     expect(editor).toContain('v-if="detailPagerNext" class="detail-stage-page"')
-    expect(editor).toContain('v-if="detailPagerHandoff && detailPreviews[itemId] && !imageReady" class="detail-stage-preview is-handoff"')
+    expect(editor).toContain('v-if="detailPagerHandoff && detailPreviewViews[itemId] && !imageReady" class="detail-stage-preview is-handoff"')
     expect(editor).toContain('data-content-zoom-ignore')
     expect(editor).not.toContain('v-for="page in detailPagerPages"')
     // 拖动：锁方向后展开、跟手、松手吸附；第二指加入捏合立即放弃翻页。
@@ -124,6 +124,38 @@ describe('灵感图详情左右滑动', () => {
     expect(editor).toContain('.detail-stage-track { display: flex; gap: 12px; will-change: transform; transition: transform .3s cubic-bezier(.22, .61, .36, 1); }')
     expect(editor).toContain('.detail-stage-track.is-dragging,')
     expect(editor).toContain('.detail-stage-page { position: relative; flex: 0 0 100%; min-width: 0; }')
+  })
+
+  it('r52：底部说明与锚点随翻页轨道同步移动，相邻页和交接层提前渲染锚点与说明，不再用淡出制造闪现', () => {
+    // 说明区与图片轨道使用同一页宽和同一 transform，拖动时一起跟手而不是在松手后突然替换。
+    expect(editor).toContain('class="detail-caption-viewport"')
+    expect(editor).toContain('class="detail-caption-track"')
+    expect(editor).toContain(':style="detailTrackStyle"')
+    expect(editor.match(/class="detail-caption-track"/g)).toHaveLength(1)
+    expect(editor).toContain('class="detail-caption-page is-preview"')
+    expect(editor).toContain('detailCaptionPreviews')
+    expect(editor).not.toContain('detailCaptionPages')
+    expect(editor).not.toMatch(/is-pager-dragging \.detail-caption,[\s\S]{0,80}opacity: 0/)
+    // 相邻预览与交接覆盖层都使用已预取记录的锚点视图，且与当前画布共用坐标/字号算法。
+    expect(editor).toContain('function detailPreviewFrameSize')
+    expect(editor).toContain('const detailPreviewViews = computed<Record<string, DetailPreviewView>>')
+    expect(editor).toContain('const detailCaptionRecord = computed<InspirationRecord | null>')
+    expect(editor).toContain('detailPreviewViews[itemId]')
+    expect(editor.match(/class="image-anchor is-preview"/g)?.length).toBeGreaterThanOrEqual(3)
+    expect(editor.match(/class="detail-preview-frame"/g)?.length).toBeGreaterThanOrEqual(3)
+    expect(editor).toContain('.detail-preview-frame')
+    expect(editor).toContain('.image-anchor.is-preview .image-anchor-body')
+    // 备注空行折叠为紧凑行，标签缩小并统一放入轻量说明卡片。
+    expect(editor).toContain("import { detailNoteLines } from '../images/inspirationDetailCaption'")
+    expect(editor).toContain('class="detail-note-lines"')
+    expect(editor).toContain('class="detail-note-readonly"')
+    expect(editor).toContain('.detail-caption { display: grid; gap: 9px; max-width: 760px; margin: 0 auto; padding: 12px 14px;')
+    expect(editor).toContain('.detail-tag-pill, .detail-tag-more { position: relative; display: inline-flex; min-height: 30px;')
+    expect(editor).toContain('.detail-tag-pill, .detail-tag-more { min-height: 30px; flex: 0 0 auto; padding: 5px 10px; font-size: 11.5px; }')
+    expect(editor).not.toContain('.detail-tag-pill, .detail-tag-more { min-height: 38px;')
+    expect(editor).toContain('.editor-page.is-detail .editor-main { display: flex; min-height: 100dvh; flex-direction: column; padding-bottom: calc(8px + env(safe-area-inset-bottom)) !important; }')
+    expect(editor).toContain('.detail-caption-viewport { overflow: hidden; margin-top: 12px; }')
+    expect(editor).toContain('.detail-caption-track { display: flex; gap: 12px;')
   })
 
   it('删除照片防重入；图片操作层与其余图片入口不提供复制图片', () => {

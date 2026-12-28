@@ -36,6 +36,7 @@ import {
 } from '../images/watermark'
 import { drawDocumentAnchors } from '../images/imageAnchorExport'
 import { exportSourceKey, hasExportVisualChanges, originalExportFormat } from '../images/exportImage'
+import { detailNoteLines } from '../images/inspirationDetailCaption'
 import {
   anchorToView, clampAnchorLabelScale, createEditorDocument, cropOnRotatedCanvas, DocumentHistory, parseEditorDocument, viewSelectionToSourceRect,
   viewToSource, type EditorDocument, type ImageAnchor, type NormalizedRect,
@@ -53,6 +54,20 @@ interface AnchorLabelResizeDraft { anchorId: string; pointerId: number; startX: 
 interface WatermarkMoveDraft { pointerId: number; startX: number; startY: number; viewX: number; viewY: number }
 /** 详情单指左右滑动状态：先判定横向/纵向，纵向滚动与第二指加入都立即取消。 */
 interface DetailSwipeGesture { identifier: number; startX: number; startY: number; axis: 'x' | 'y' | null; lastX: number; lastTime: number; velocity: number }
+/** 相邻页预览中的锚点视图；字体和标签宽度算法与当前实时画布完全一致。 */
+interface DetailPreviewAnchorView {
+  id: string
+  index: number
+  title: string
+  description: string
+  left: string
+  top: string
+  labelScale: number
+  labelMaxWidth: string
+}
+interface DetailPreviewView { frameStyle: Record<string, string>; anchors: DetailPreviewAnchorView[] }
+/** 相邻说明页的静态内容；当前页仍直接读取可编辑记录，避免模板 ref 落入 v-for。 */
+interface DetailCaptionPreview { noteLines: string[]; tags: string[] }
 /** 全屏查看里的单指平移或双指缩放；两种手势都保留用户选择的位置和比例。 */
 type FullscreenGesture =
   | { mode: 'pan'; startX: number; startY: number; startFrame: FullscreenFrame; moved: boolean; startedAt: number }
@@ -538,6 +553,102 @@ const visibleAnchors = computed(() => documentData.value.anchors.flatMap((anchor
     top: `${position.y * 100}%`,
   }]
 }))
+
+/** 预取图已按裁切与旋转输出最终预览，因此直接用预览像素尺寸在舞台内做 contain 适配。 */
+function detailPreviewFrameSize(prepared: PreparedInspirationDetail): { width: number; height: number } {
+  const naturalWidth = Math.max(1, prepared.image.naturalWidth || 1)
+  const naturalHeight = Math.max(1, prepared.image.naturalHeight || 1)
+  const stageWidth = Math.max(1, fitBox.value.width || detailPageWidth.value || 1)
+  const stageHeight = Math.max(1, fitBox.value.height || stageWidth * 1.5)
+  const scale = Math.min(1, stageWidth / naturalWidth, stageHeight / naturalHeight)
+  return {
+    width: Math.max(1, Math.round(naturalWidth * scale)),
+    height: Math.max(1, Math.round(naturalHeight * scale)),
+  }
+}
+
+/** 从记录正文提取展示用备注行；解析失败时按空备注处理，不阻断翻页预览。 */
+function detailRecordNoteLines(source: InspirationRecord | null | undefined): string[] {
+  if (!source) return []
+  try {
+    const document = parseEditorDocument(source.data)
+    return typeof document.image_note === 'string' ? detailNoteLines(document.image_note) : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 相邻页与交接层的锚点视图。
+ *
+ * 轨道滑动时相邻页原先只渲染图片，锚点会在落位后才出现，造成闪现；这里从已预取的完整记录中
+ * 以与当前画布相同的锚点坐标、字号和宽度规则生成静态锚点，并让它们随对应预览页一起移动。
+ */
+const detailPreviewViews = computed<Record<string, DetailPreviewView>>(() => {
+  const ids = new Set<string>()
+  if (detailPagerPrev.value) ids.add(detailPagerPrev.value)
+  if (detailPagerNext.value) ids.add(detailPagerNext.value)
+  if (detailPagerHandoff.value) ids.add(itemId.value)
+  const views: Record<string, DetailPreviewView> = {}
+  const scale = anchorDisplayStore.size / 100
+  for (const id of ids) {
+    const prepared = detailPreviews.value[id]
+    if (!prepared) continue
+    const size = detailPreviewFrameSize(prepared)
+    let doc: EditorDocument
+    try { doc = parseEditorDocument(prepared.record.data) } catch { continue }
+    const anchors = doc.anchors.flatMap((anchor, index) => {
+      const position = anchorToView(anchor, doc)
+      if (!position.visible) return []
+      const labelScale = clampAnchorLabelScale(anchor.label_scale ?? 1)
+      const availableRight = (1 - position.x) * size.width - ANCHOR_LABEL_MARKER_OFFSET * scale
+      const { title, description } = splitAnchorNote(anchor.note)
+      return [{
+        id: anchor.id,
+        index,
+        title,
+        description,
+        labelScale,
+        labelMaxWidth: `${anchorLabelMaxWidth(anchorNoteLongestLine(anchor.note), availableRight, scale, labelScale)}px`,
+        left: `${position.x * 100}%`,
+        top: `${position.y * 100}%`,
+      }]
+    })
+    views[id] = {
+      frameStyle: { width: `${size.width}px`, height: `${size.height}px` },
+      anchors,
+    }
+  }
+  return views
+})
+
+/** 交接期间记录会短暂清空；使用目标预览记录维持说明区，避免底部文字在切换点消失再出现。 */
+const detailCaptionRecord = computed<InspirationRecord | null>(() => record.value
+  ?? (detailPagerHandoff.value ? detailPreviews.value[itemId.value]?.record ?? null : null))
+const detailCurrentNoteLines = computed(() => {
+  if (detailPagerHandoff.value) {
+    const prepared = detailPreviews.value[itemId.value]
+    if (prepared) return detailRecordNoteLines(prepared.record)
+  }
+  return detailNoteLines(noteText.value)
+})
+const detailCurrentTags = computed<string[]>(() => {
+  if (detailPagerHandoff.value) return detailPreviews.value[itemId.value]?.record.tag_names ?? []
+  return record.value?.tag_names ?? []
+})
+/** 相邻说明页内容缓存；当前页直接读取实时可编辑数据，避免 noteInput 模板 ref 被 v-for 变成数组。 */
+const detailCaptionPreviews = computed<Record<string, DetailCaptionPreview>>(() => {
+  const previews: Record<string, DetailCaptionPreview> = {}
+  for (const id of [detailPagerPrev.value, detailPagerNext.value]) {
+    if (!id) continue
+    const preview = detailPreviews.value[id]
+    previews[id] = {
+      noteLines: detailRecordNoteLines(preview?.record),
+      tags: preview?.record.tag_names ?? [],
+    }
+  }
+  return previews
+})
 const draftAnchorView = computed(() => {
   const draft = anchorDraft.value
   if (!draft || draft.id) return null
@@ -2807,9 +2918,14 @@ onBeforeUnmount(() => {
               <!-- 不用 v-for 包住实时画布：避免画布/舞台等模板 ref 被 Vue 视为 v-for 数组引用。 -->
               <div v-if="detailPagerPrev" class="detail-stage-page" inert aria-hidden="true">
                 <div class="detail-stage-preview" aria-hidden="true">
-                  <template v-if="detailPreviews[detailPagerPrev]">
+                  <template v-if="detailPreviewViews[detailPagerPrev]">
                     <img class="detail-stage-preview-backdrop" :src="detailPreviews[detailPagerPrev]?.url" alt="" aria-hidden="true" draggable="false" />
-                    <img class="detail-stage-preview-image" :src="detailPreviews[detailPagerPrev]?.url" alt="" draggable="false" />
+                    <div class="detail-preview-frame" :style="detailPreviewViews[detailPagerPrev]?.frameStyle">
+                      <img class="detail-stage-preview-image" :src="detailPreviews[detailPagerPrev]?.url" alt="" draggable="false" />
+                      <span v-for="anchor in detailPreviewViews[detailPagerPrev]?.anchors ?? []" :key="anchor.id" class="image-anchor is-preview" :style="{ left: anchor.left, top: anchor.top, '--anchor-label-max-width': anchor.labelMaxWidth, '--anchor-label-scale': anchor.labelScale }">
+                        <span class="image-anchor-body"><ImageAnchorMarker /><span class="image-anchor-title">{{ anchor.title }}</span><span v-if="anchor.description" class="image-anchor-description">{{ anchor.description }}</span></span>
+                      </span>
+                    </div>
                   </template>
                   <span v-else class="detail-stage-preview-placeholder" aria-hidden="true" />
                 </div>
@@ -2931,20 +3047,107 @@ onBeforeUnmount(() => {
             <div v-else class="loading-inline" role="status"><span class="loading-dot"></span>{{ t('common.loading') }}</div>
                   </div>
                   <!-- 路由已切到目标图、但新画布还没绘制完成时，用预取的目标图预览盖住舞台，滑入画面不会中断。 -->
-                  <div v-if="detailPagerHandoff && detailPreviews[itemId] && !imageReady" class="detail-stage-preview is-handoff" aria-hidden="true">
+                  <div v-if="detailPagerHandoff && detailPreviewViews[itemId] && !imageReady" class="detail-stage-preview is-handoff" aria-hidden="true">
                     <img class="detail-stage-preview-backdrop" :src="detailPreviews[itemId]?.url" alt="" aria-hidden="true" draggable="false" />
-                    <img class="detail-stage-preview-image" :src="detailPreviews[itemId]?.url" alt="" draggable="false" />
+                    <div class="detail-preview-frame" :style="detailPreviewViews[itemId]?.frameStyle">
+                      <img class="detail-stage-preview-image" :src="detailPreviews[itemId]?.url" alt="" draggable="false" />
+                      <span v-for="anchor in detailPreviewViews[itemId]?.anchors ?? []" :key="anchor.id" class="image-anchor is-preview" :style="{ left: anchor.left, top: anchor.top, '--anchor-label-max-width': anchor.labelMaxWidth, '--anchor-label-scale': anchor.labelScale }">
+                        <span class="image-anchor-body"><ImageAnchorMarker /><span class="image-anchor-title">{{ anchor.title }}</span><span v-if="anchor.description" class="image-anchor-description">{{ anchor.description }}</span></span>
+                      </span>
+                    </div>
                   </div>
               </div>
               <div v-if="detailPagerNext" class="detail-stage-page" inert aria-hidden="true">
                 <div class="detail-stage-preview" aria-hidden="true">
-                  <template v-if="detailPreviews[detailPagerNext]">
+                  <template v-if="detailPreviewViews[detailPagerNext]">
                     <img class="detail-stage-preview-backdrop" :src="detailPreviews[detailPagerNext]?.url" alt="" aria-hidden="true" draggable="false" />
-                    <img class="detail-stage-preview-image" :src="detailPreviews[detailPagerNext]?.url" alt="" draggable="false" />
+                    <div class="detail-preview-frame" :style="detailPreviewViews[detailPagerNext]?.frameStyle">
+                      <img class="detail-stage-preview-image" :src="detailPreviews[detailPagerNext]?.url" alt="" draggable="false" />
+                      <span v-for="anchor in detailPreviewViews[detailPagerNext]?.anchors ?? []" :key="anchor.id" class="image-anchor is-preview" :style="{ left: anchor.left, top: anchor.top, '--anchor-label-max-width': anchor.labelMaxWidth, '--anchor-label-scale': anchor.labelScale }">
+                        <span class="image-anchor-body"><ImageAnchorMarker /><span class="image-anchor-title">{{ anchor.title }}</span><span v-if="anchor.description" class="image-anchor-description">{{ anchor.description }}</span></span>
+                      </span>
+                    </div>
                   </template>
                   <span v-else class="detail-stage-preview-placeholder" aria-hidden="true" />
                 </div>
               </div>
+            </div>
+          </div>
+          <!-- r52 说明区与图片轨道共用位移：当前页可编辑，相邻页以同版式静态跟随，避免拖到目标后才闪现。 -->
+          <div v-if="isExisting && !isEditing" class="detail-caption-viewport">
+            <div class="detail-caption-track" :class="{ 'is-dragging': detailPagerDragging, 'is-instant': !detailPagerAnimate }" :style="detailTrackStyle">
+              <section v-if="detailPagerPrev" class="detail-caption-page is-preview" inert aria-hidden="true">
+                <div v-if="detailPreviews[detailPagerPrev]" class="detail-caption">
+                  <div v-if="(detailCaptionPreviews[detailPagerPrev]?.noteLines ?? []).length" class="detail-note-readonly">
+                    <span v-for="(line, index) in detailCaptionPreviews[detailPagerPrev]?.noteLines ?? []" :key="index">{{ line }}</span>
+                  </div>
+                  <div v-else class="detail-note-readonly is-placeholder">{{ t('editor.notePlaceholder') }}</div>
+                  <div class="detail-tag-row" :class="{ 'has-note': (detailCaptionPreviews[detailPagerPrev]?.noteLines ?? []).length > 0 }">
+                    <span v-for="name in detailCaptionPreviews[detailPagerPrev]?.tags ?? []" :key="name" class="detail-tag-pill is-static">{{ name }}</span>
+                    <span class="detail-tag-more is-static"><el-icon aria-hidden="true"><Plus /></el-icon><span>{{ t('editor.tagMore') }}</span></span>
+                  </div>
+                </div>
+              </section>
+              <section v-if="detailCaptionRecord" class="detail-caption-page is-current">
+                  <div class="detail-caption" :aria-label="t('editor.detailCaption')">
+                    <div class="detail-note-editor" :class="{ 'is-editing': noteEditing }" :aria-busy="noteSaving">
+                      <el-input
+                        v-if="noteEditing"
+                        ref="noteInput"
+                        :model-value="noteDraft"
+                        type="textarea"
+                        :autosize="{ minRows: 1, maxRows: 8 }"
+                        maxlength="500"
+                        resize="none"
+                        :aria-label="t('editor.imageNote')"
+                        :placeholder="t('editor.notePlaceholder')"
+                        @update:model-value="handleImageNoteInput"
+                        @blur="flushImageNote()"
+                      />
+                      <button v-else type="button" class="detail-note-trigger" :aria-label="t('editor.noteEditLabel')" @click="startImageNoteEditing">
+                        <span v-if="detailCurrentNoteLines.length" class="detail-note-lines">
+                          <span v-for="(line, index) in detailCurrentNoteLines" :key="index">{{ line }}</span>
+                        </span>
+                        <span v-else class="is-placeholder">{{ t('editor.notePlaceholder') }}</span>
+                      </button>
+                    </div>
+                    <div class="detail-tag-row" :class="{ 'has-note': detailCurrentNoteLines.length > 0 }" role="group" :aria-label="t('editor.tags')">
+                      <button
+                        v-for="name in detailCurrentTags"
+                        :key="name"
+                        type="button"
+                        class="detail-tag-pill"
+                        :class="{ 'is-pressing': pressedDetailTag === name }"
+                        :disabled="tagSaving"
+                        :aria-label="t('editor.tagDeleteHint', { name })"
+                        @pointerdown="beginDetailTagPress($event, name)"
+                        @pointermove="moveDetailTagPress"
+                        @pointerup="endDetailTagPress"
+                        @pointerleave="endDetailTagPress"
+                        @pointercancel="endDetailTagPress"
+                        @contextmenu.prevent="removeDetailTag(name)"
+                        @keydown.delete.prevent="removeDetailTag(name)"
+                        @keydown.backspace.prevent="removeDetailTag(name)"
+                      >{{ name }}</button>
+                      <button type="button" class="detail-tag-more" aria-controls="detail-tag-picker" :aria-expanded="tagPickerOpen" @click="toggleTagPicker">
+                        <el-icon aria-hidden="true"><Plus /></el-icon>
+                        <span>{{ t('editor.tagMore') }}</span>
+                      </button>
+                    </div>
+                  </div>
+              </section>
+              <section v-if="detailPagerNext" class="detail-caption-page is-preview" inert aria-hidden="true">
+                <div v-if="detailPreviews[detailPagerNext]" class="detail-caption">
+                  <div v-if="(detailCaptionPreviews[detailPagerNext]?.noteLines ?? []).length" class="detail-note-readonly">
+                    <span v-for="(line, index) in detailCaptionPreviews[detailPagerNext]?.noteLines ?? []" :key="index">{{ line }}</span>
+                  </div>
+                  <div v-else class="detail-note-readonly is-placeholder">{{ t('editor.notePlaceholder') }}</div>
+                  <div class="detail-tag-row" :class="{ 'has-note': (detailCaptionPreviews[detailPagerNext]?.noteLines ?? []).length > 0 }">
+                    <span v-for="name in detailCaptionPreviews[detailPagerNext]?.tags ?? []" :key="name" class="detail-tag-pill is-static">{{ name }}</span>
+                    <span class="detail-tag-more is-static"><el-icon aria-hidden="true"><Plus /></el-icon><span>{{ t('editor.tagMore') }}</span></span>
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
           <div v-if="cropMode" class="crop-action-row"><span>{{ t('editor.cropHint') }}</span><el-button class="compact-button" @click="cancelCrop">{{ t('common.cancel') }}</el-button><el-button class="primary-button compact-button" type="primary" :disabled="!cropSelection" @click="applyCrop">{{ t('editor.cropApply') }}</el-button></div>
@@ -2956,50 +3159,6 @@ onBeforeUnmount(() => {
 
 
       </div>
-
-      <section v-if="isExisting && !isEditing && record" class="detail-caption" :aria-label="t('editor.detailCaption')">
-        <div class="detail-note-editor" :class="{ 'is-editing': noteEditing }" :aria-busy="noteSaving">
-          <el-input
-            v-if="noteEditing"
-            ref="noteInput"
-            :model-value="noteDraft"
-            type="textarea"
-            :autosize="{ minRows: 1, maxRows: 8 }"
-            maxlength="500"
-            resize="none"
-            :aria-label="t('editor.imageNote')"
-            :placeholder="t('editor.notePlaceholder')"
-            @update:model-value="handleImageNoteInput"
-            @blur="flushImageNote()"
-          />
-          <button v-else type="button" class="detail-note-trigger" :aria-label="t('editor.noteEditLabel')" @click="startImageNoteEditing">
-            <span :class="{ 'is-placeholder': !noteText }">{{ noteText || t('editor.notePlaceholder') }}</span>
-          </button>
-        </div>
-        <div class="detail-tag-row" role="group" :aria-label="t('editor.tags')">
-          <button
-            v-for="name in record.tag_names ?? []"
-            :key="name"
-            type="button"
-            class="detail-tag-pill"
-            :class="{ 'is-pressing': pressedDetailTag === name }"
-            :disabled="tagSaving"
-            :aria-label="t('editor.tagDeleteHint', { name })"
-            @pointerdown="beginDetailTagPress($event, name)"
-            @pointermove="moveDetailTagPress"
-            @pointerup="endDetailTagPress"
-            @pointerleave="endDetailTagPress"
-            @pointercancel="endDetailTagPress"
-            @contextmenu.prevent="removeDetailTag(name)"
-            @keydown.delete.prevent="removeDetailTag(name)"
-            @keydown.backspace.prevent="removeDetailTag(name)"
-          >{{ name }}</button>
-          <button type="button" class="detail-tag-more" aria-controls="detail-tag-picker" :aria-expanded="tagPickerOpen" @click="toggleTagPicker">
-            <el-icon aria-hidden="true"><Plus /></el-icon>
-            <span>{{ t('editor.tagMore') }}</span>
-          </button>
-        </div>
-      </section>
 
       <div v-if="error && !imageReady" class="editor-load-error" role="alert"><p>{{ error }}</p><RouterLink class="secondary-button" to="/inspirations">{{ t('common.back') }}</RouterLink></div>
     </main></ContentZoom>
@@ -3370,11 +3529,17 @@ onBeforeUnmount(() => {
 .detail-stage-preview { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; height: calc(100dvh - 228px); min-height: 280px; background: #09090b; }
 .detail-stage-preview.is-handoff { position: absolute; z-index: 2; inset: 0; height: auto; min-height: 0; }
 .detail-stage-preview-image { position: relative; z-index: 1; display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.detail-preview-frame { position: relative; z-index: 1; flex: 0 0 auto; }
+.detail-preview-frame .detail-stage-preview-image { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: fill; }
 .detail-stage-preview-backdrop { position: absolute; z-index: 0; inset: -44px; width: calc(100% + 88px); height: calc(100% + 88px); max-width: none; max-height: none; object-fit: cover; filter: blur(34px) saturate(1.18); opacity: .58; transform: scale(1.04); pointer-events: none; }
 .detail-stage-preview-placeholder { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, rgb(255 255 255 / 6%), transparent 62%), #09090b; }
-.detail-caption { transition: opacity .18s ease; }
+.detail-caption-viewport { overflow: hidden; margin-top: 12px; }
+.detail-caption-track { display: flex; gap: 12px; will-change: transform; transition: transform .3s cubic-bezier(.22, .61, .36, 1); }
+.detail-caption-track.is-dragging,
+.detail-caption-track.is-instant { transition: none; }
+.detail-caption-page { flex: 0 0 100%; min-width: 0; }
 .editor-page.is-pager-dragging .detail-caption,
-.editor-page.is-pager-turning .detail-caption { opacity: 0; pointer-events: none; }
+.editor-page.is-pager-turning .detail-caption { pointer-events: none; }
 .canvas-stage { height: calc(100dvh - 228px); min-height: 280px; max-height: none; background-image: none; border: 0; background-color: var(--surface-soft); isolation: isolate; }
 .is-detail .canvas-stage { background-color: #0c0c0e; }
 .canvas-backdrop { position: absolute; z-index: -1; inset: -36px; width: calc(100% + 72px); height: calc(100% + 72px); filter: blur(28px) saturate(1.15); opacity: .62; transform: scale(1.035); }
@@ -3395,24 +3560,29 @@ onBeforeUnmount(() => {
 .detail-image-actions-enter-active .detail-image-actions-sheet, .detail-image-actions-leave-active .detail-image-actions-sheet { transition: transform 200ms cubic-bezier(.22, 1, .36, 1); }
 .detail-image-actions-enter-from, .detail-image-actions-leave-to { opacity: 0; }
 .detail-image-actions-enter-from .detail-image-actions-sheet, .detail-image-actions-leave-to .detail-image-actions-sheet { transform: translateY(18px); }
-.detail-caption { display: grid; gap: 8px; max-width: 760px; margin: 16px auto 0; padding: 0 8px; color: var(--ink); }
+.detail-caption { display: grid; gap: 9px; max-width: 760px; margin: 0 auto; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--line) 76%, transparent); border-radius: 18px; background: var(--surface); box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 6px 18px rgb(80 82 130 / 5%); color: var(--ink); }
+.detail-caption-page.is-preview .detail-caption { pointer-events: none; }
 .detail-caption p { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.detail-note-editor { min-height: 44px; }
-.detail-note-trigger { display: flex; width: 100%; min-height: 44px; align-items: flex-start; padding: 4px 0; border: 0; background: transparent; color: var(--ink); cursor: text; font: inherit; font-size: 14px; line-height: 1.72; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; touch-action: manipulation; }
-.detail-note-trigger span { width: 100%; }
-.detail-note-trigger span.is-placeholder { color: color-mix(in srgb, var(--muted) 72%, transparent); font-size: 12px; font-weight: 400; letter-spacing: 0; line-height: 1.7; }
+.detail-note-editor { min-height: 0; }
+.detail-note-trigger { display: flex; width: 100%; min-height: 32px; align-items: flex-start; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: text; font: inherit; font-size: 13px; line-height: 1.55; text-align: left; overflow-wrap: anywhere; touch-action: manipulation; }
+.detail-note-trigger > span { width: 100%; }
+.detail-note-lines, .detail-note-readonly { display: grid; width: 100%; gap: 2px; color: var(--ink-soft); }
+.detail-note-lines > span, .detail-note-readonly > span { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
+.detail-note-trigger .is-placeholder, .detail-note-readonly.is-placeholder { color: color-mix(in srgb, var(--muted) 72%, transparent); font-size: 12px; font-weight: 400; letter-spacing: 0; line-height: 1.55; }
 .detail-note-trigger:hover { color: var(--ink); }
 .detail-note-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 12px; }
-.detail-note-editor :deep(.el-textarea__inner) { min-height: 32px !important; padding: 4px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.72; }
+.detail-note-editor :deep(.el-textarea__inner) { min-height: 28px !important; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--ink); font: inherit; font-size: 13px; line-height: 1.55; }
 .detail-note-editor :deep(.el-textarea__inner:focus) { box-shadow: none; }
-.detail-tag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.detail-tag-pill, .detail-tag-more { position: relative; display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 4px; overflow: hidden; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--line) 78%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--surface) 74%, transparent); color: var(--ink-soft); cursor: pointer; font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
+.detail-tag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.detail-tag-row.has-note { padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
+.detail-tag-pill, .detail-tag-more { position: relative; display: inline-flex; min-height: 30px; align-items: center; justify-content: center; gap: 4px; overflow: hidden; padding: 5px 10px; border: 1px solid transparent; border-radius: 999px; background: var(--surface-soft); color: var(--ink-soft); cursor: pointer; font: inherit; font-size: 11.5px; line-height: 1; white-space: nowrap; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
 .detail-tag-pill:hover, .detail-tag-more:hover { border-color: color-mix(in srgb, var(--ink) 18%, transparent); color: var(--ink); }
 .detail-tag-pill:focus-visible, .detail-tag-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .detail-tag-pill.is-pressing { border-color: color-mix(in srgb, var(--accent) 46%, transparent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--ink); transform: scale(.97); }
 .detail-tag-pill.is-pressing::after { position: absolute; right: 9px; bottom: 4px; left: 9px; height: 2px; border-radius: 99px; background: var(--accent); content: ''; transform-origin: left; animation: detail-tag-hold 500ms linear forwards; }
-.detail-tag-more { border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
-.detail-tag-more .el-icon { font-size: 14px; }
+.detail-tag-more { background: var(--accent-soft); color: var(--accent); }
+.detail-tag-pill.is-static, .detail-tag-more.is-static { cursor: default; }
+.detail-tag-more .el-icon { font-size: 12px; }
 @keyframes detail-tag-hold { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .detail-tag-picker-layer { position: fixed; z-index: 2003; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 16px 12px calc(94px + env(safe-area-inset-bottom)); background: rgb(0 0 0 / 7%); }
 .detail-tag-picker { display: flex; width: min(420px, 100%); max-height: min(54dvh, 460px); flex-direction: column; gap: 14px; overflow: hidden; padding: 16px; border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); border-radius: 28px; background: radial-gradient(130% 180% at 8% 0%, color-mix(in srgb, var(--detail-ambient, var(--accent)) 24%, transparent), transparent 60%), radial-gradient(120% 170% at 92% 100%, rgb(255 255 255 / 16%), transparent 58%), linear-gradient(180deg, rgb(255 255 255 / 25%), rgb(255 255 255 / 4%)), color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 1px 0 rgb(255 255 255 / 62%), inset 0 -1px 0 rgb(0 0 0 / 9%), 0 24px 64px rgb(0 0 0 / 22%); backdrop-filter: blur(34px) saturate(200%); -webkit-backdrop-filter: blur(34px) saturate(200%); }
@@ -3458,28 +3628,34 @@ onBeforeUnmount(() => {
 @media (max-width: 768px) {
   .editor-page { padding-bottom: 0 !important; }
   .editor-main { position: relative; width: 100%; margin: 0; padding: 0 0 150px !important; }
-  .editor-page.is-detail .editor-main { padding-bottom: calc(24px + env(safe-area-inset-bottom)) !important; }
+  .editor-page.is-detail .editor-main { display: flex; min-height: 100dvh; flex-direction: column; padding-bottom: calc(8px + env(safe-area-inset-bottom)) !important; }
+  .editor-page.is-detail .editor-workspace { display: flex; width: 100%; min-height: 0; flex: 1 1 auto; flex-direction: column; align-items: stretch; }
+  .editor-page.is-detail .editor-canvas-column { display: flex; width: 100%; min-width: 0; min-height: 0; flex: 1 1 auto; flex-direction: column; align-items: stretch; }
+  .editor-page.is-detail .detail-stage-pager { min-height: min(58dvh, 560px); flex: 1 1 0; }
+  .editor-page.is-detail .detail-stage-track { height: 100%; }
+  .editor-page.is-detail .detail-stage-page { display: flex; height: 100%; flex-direction: column; }
   .image-detail-header { position: absolute; inset: max(12px, env(safe-area-inset-top)) 12px auto; z-index: 4; margin: 0; pointer-events: none; }
   .image-detail-header > * { pointer-events: auto; }
   .detail-back, .detail-more { width: 48px; height: 48px; border: 1px solid rgb(255 255 255 / 28%); background: linear-gradient(145deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 3%)), rgb(16 16 18 / 7%); color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / 38%); backdrop-filter: blur(26px) saturate(180%); -webkit-backdrop-filter: blur(26px) saturate(180%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 34%), 0 8px 26px rgb(0 0 0 / 11%); transition: transform 160ms ease, background-color 160ms ease; }
   .detail-more { --el-button-bg-color: transparent; --el-button-border-color: transparent; --el-button-hover-bg-color: rgb(255 255 255 / 16%); --el-button-hover-border-color: transparent; --el-button-active-bg-color: rgb(255 255 255 / 24%); --el-button-active-border-color: transparent; }
   .detail-back:active, .detail-more:active { transform: scale(.94); }
   .canvas-stage { width: 100%; height: auto; min-height: 0; aspect-ratio: 2 / 3; border-radius: 0; background-color: var(--surface-soft); touch-action: pan-y; }
-  .editor-page.is-detail .canvas-stage { height: auto; min-height: 0; max-height: none; aspect-ratio: 2 / 3; background-color: #09090b; }
-  .detail-stage-preview { height: auto; min-height: 0; aspect-ratio: 2 / 3; }
-  .detail-stage-preview.is-handoff { aspect-ratio: auto; }
+  .editor-page.is-detail .canvas-stage { height: auto; min-height: 0; max-height: none; flex: 1 1 auto; aspect-ratio: auto; background-color: #09090b; }
+  .detail-stage-preview { height: auto; min-height: 0; flex: 1 1 auto; aspect-ratio: auto; }
+  .detail-stage-preview.is-handoff { flex: none; aspect-ratio: auto; }
   .editor-page.is-detail .canvas-stage::after { position: absolute; z-index: 0; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 9%), transparent 18%, transparent 82%, rgb(0 0 0 / 6%)); content: ''; pointer-events: none; }
   .editor-page.is-detail .editor-canvas-wrap { z-index: 1; box-shadow: none; }
   .editor-page.is-detail .canvas-backdrop { inset: -44px; width: calc(100% + 88px); height: calc(100% + 88px); filter: blur(34px) saturate(1.18); opacity: .58; transform: scale(1.04); }
   .preview-ready .editor-canvas { cursor: crosshair; -webkit-touch-callout: none; }
   .editor-page.is-editing .canvas-stage { height: calc(100dvh - 280px); }
-  .detail-caption { gap: 12px; margin: 0; padding: 18px 18px 28px; }
-  .detail-note-trigger { min-height: 40px; padding: 2px 0 4px; font-size: 14px; letter-spacing: -.004em; line-height: 1.6; }
-  .detail-note-editor :deep(.el-textarea__inner) { min-height: 32px !important; padding: 2px 0 4px; font-size: 15px; letter-spacing: -.006em; line-height: 1.65; }
-  .detail-tag-row { flex-wrap: nowrap; gap: 8px; overflow-x: auto; padding: 1px 0 4px; scrollbar-width: none; overscroll-behavior-inline: contain; }
+  .detail-caption { gap: 8px; margin: 0 12px; padding: 10px 12px; border-radius: 18px; }
+  .detail-note-trigger { min-height: 30px; padding: 0; font-size: 13px; letter-spacing: -.004em; line-height: 1.55; }
+  .detail-note-editor :deep(.el-textarea__inner) { min-height: 28px !important; padding: 0; font-size: 13.5px; letter-spacing: -.006em; line-height: 1.55; }
+  .detail-tag-row { flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding: 0 0 2px; scrollbar-width: none; overscroll-behavior-inline: contain; }
+  .detail-tag-row.has-note { padding-top: 8px; }
   .detail-tag-row::-webkit-scrollbar { display: none; }
-  .detail-tag-pill, .detail-tag-more { min-height: 38px; flex: 0 0 auto; padding: 8px 14px; font-size: 13px; }
-  .detail-tag-more { position: sticky; right: 0; border-color: color-mix(in srgb, var(--accent) 28%, var(--line)); background: radial-gradient(120% 150% at 20% 0%, color-mix(in srgb, var(--detail-ambient, var(--accent)) 20%, transparent), transparent 64%), color-mix(in srgb, var(--surface) 45%, transparent); box-shadow: inset 0 1px 0 rgb(255 255 255 / 46%), 0 4px 14px rgb(0 0 0 / 7%); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); }
+  .detail-tag-pill, .detail-tag-more { min-height: 30px; flex: 0 0 auto; padding: 5px 10px; font-size: 11.5px; }
+  .detail-tag-more { position: sticky; right: 0; box-shadow: -10px 0 12px -12px rgb(0 0 0 / 22%); }
   .image-edit-dock { right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); left: 12px; transform: none; max-width: none; overflow: hidden; padding: 7px; gap: 4px; border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); border-radius: 24px; background: radial-gradient(120% 180% at 10% 0%, color-mix(in srgb, var(--detail-ambient, var(--accent)) 24%, transparent), transparent 58%), radial-gradient(120% 170% at 90% 100%, rgb(255 255 255 / 16%), transparent 58%), linear-gradient(180deg, rgb(255 255 255 / 25%), rgb(255 255 255 / 4%)), color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 1px 0 rgb(255 255 255 / 62%), inset 0 -1px 0 rgb(0 0 0 / 9%), 0 14px 38px rgb(0 0 0 / 16%); backdrop-filter: blur(32px) saturate(200%); -webkit-backdrop-filter: blur(32px) saturate(200%); }
   .image-edit-dock::before { position: absolute; z-index: 0; inset: 0; border-radius: inherit; background: linear-gradient(118deg, rgb(255 255 255 / 18%), transparent 38%, rgb(255 255 255 / 5%) 76%, transparent); content: ''; pointer-events: none; }
   .image-dock-tools { flex-basis: 100%; }
@@ -3497,6 +3673,9 @@ onBeforeUnmount(() => {
 .image-anchor.is-draft { pointer-events: none; opacity: .92; }
 .image-anchor.is-draft .image-anchor-title,
 .image-anchor.is-draft .image-anchor-description { cursor: default; pointer-events: none; }
+.image-anchor.is-preview .image-anchor-body,
+.image-anchor.is-preview .image-anchor-title,
+.image-anchor.is-preview .image-anchor-description { cursor: default; pointer-events: none; }
 /* 尚未输入标题时保留一小段黄色定位线，开始输入后由标题自身绘制等宽下划线。 */
 .image-anchor-draft-rule { position: absolute; top: 0; left: 0; width: calc(var(--anchor-title-font-size, 10px) * var(--anchor-label-scale, 1) * 2.8); height: max(1px, calc(var(--anchor-title-font-size, 10px) * var(--anchor-label-scale, 1) * .10)); border-radius: 999px; background: #f3e600; box-shadow: 0 1px 3px rgb(0 0 0 / 28%); transform: translateY(-50%); }
 /* 正在编辑的锚点标题左侧提供文字缩放手柄；手柄可独立接收指针和键盘事件。 */
