@@ -90,7 +90,7 @@ watch(() => route.fullPath, async () => {
     <p class="sr-only route-announcer" role="status" aria-live="polite" aria-atomic="true">{{ pageAnnouncement }}</p>
     <StartupRecovery />
     <GlobalMessageButton v-if="!route.meta.standalone && !imageDetailRoute" />
-    <AppHeader v-if="auth.user && !route.meta.public && (!route.meta.standalone || route.name === 'delivery')" />
+    <AppHeader v-if="auth.user && !route.meta.public && (!route.meta.standalone || route.name === 'delivery-tasks')" />
     <GlobalContextMenu v-if="!route.meta.standalone" />
     <RouterView v-slot="{ Component, route: pageRoute }">
       <Transition

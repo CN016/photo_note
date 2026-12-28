@@ -1,0 +1,21 @@
+{
+  "title": "Planning updates",
+  "subtitle": "Client selection, revision, and receipt updates appear here.",
+  "back": "Back to profile",
+  "filterLabel": "Filter messages",
+  "all": "All",
+  "unread": "Unread",
+  "markAllRead": "Mark all read",
+  "unreadLabel": "{count} unread",
+  "readState": "Read",
+  "unreadState": "Unread",
+  "loading": "Loading messages…",
+  "loadFailed": "Messages couldn't be loaded. Try again.",
+  "retry": "Retry",
+  "empty": "No planning updates yet",
+  "emptyUnread": "No unread planning updates",
+  "emptyHint": "Client selection, revision requests, and receipt confirmations will appear here.",
+  "openDelivery": "Open selection project",
+  "markReadFailed": "Couldn't mark the message as read. Try again.",
+  "truncated": "Showing the latest {count} messages only."
+}

@@ -1,0 +1,21 @@
+{
+  "title": "策划总结消息",
+  "subtitle": "客户提交选片、返修与确认收片等动态会显示在这里。",
+  "back": "返回我的",
+  "filterLabel": "消息筛选",
+  "all": "全部",
+  "unread": "未读",
+  "markAllRead": "全部已读",
+  "unreadLabel": "未读 {count} 条",
+  "readState": "已读",
+  "unreadState": "未读",
+  "loading": "正在加载消息…",
+  "loadFailed": "消息加载失败，请稍后重试。",
+  "retry": "重试",
+  "empty": "暂无策划总结消息",
+  "emptyUnread": "没有未读的策划总结消息",
+  "emptyHint": "客户提交选片、返修或确认收片后，消息会显示在这里。",
+  "openDelivery": "打开选片项目",
+  "markReadFailed": "标记已读失败，请稍后重试。",
+  "truncated": "仅显示最近的 {count} 条消息。"
+}

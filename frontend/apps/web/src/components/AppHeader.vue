@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElNotification } from 'element-plus'
-import { Calendar, ChatDotRound, Clock, Files, House, List, Picture, PictureFilled, Setting, User, Expand, Close, Grid } from '@element-plus/icons-vue'
+import { Calendar, ChatDotRound, Clock, Files, FolderOpened, House, List, Picture, PictureFilled, Setting, User, Expand, Close, Grid } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { useAppShellStore } from '../stores/appShell'
 import LanguageSwitcher from './LanguageSwitcher.vue'
@@ -157,6 +157,7 @@ function active(path: string): boolean {
   if (path === '/portfolios') return route.path === '/portfolios' || route.path.startsWith('/portfolios/')
   if (path === '/projects') return route.path === '/projects' || route.path.startsWith('/projects/') || route.path.startsWith('/project-reviews')
   if (path === '/workbench') return route.path === '/workbench'
+  if (path === '/delivery') return route.path === '/delivery' || route.path.startsWith('/delivery/')
   return route.path === path
 }
 
@@ -167,9 +168,25 @@ function ariaCurrent(path: string): 'page' | 'location' | undefined {
   return 'page'
 }
 
-/** 底栏固定为灵感库、策划、日程、我的四个一级入口；子页面使用栏目级无障碍状态。 */
+/** 交付包含作品集与选片项目，我的包含账户资料、收支与消息；底栏在对应子页面保持高亮。 */
+function mobileActive(path: string): boolean {
+  if (path === '/inspirations') return active('/inspirations')
+  if (path === '/projects') return active('/projects')
+  if (path === '/delivery') {
+    return route.path === '/delivery' || route.path.startsWith('/delivery/') || route.path === '/portfolios' || route.path.startsWith('/portfolios/')
+  }
+  if (path === '/profile') {
+    return route.path === '/profile' || route.path.startsWith('/profile/') ||
+      route.path === '/ledger' || route.path.startsWith('/ledger/') ||
+      route.path === '/messages' || route.path.startsWith('/messages/') ||
+      route.path === '/planning-messages' || route.path.startsWith('/planning-messages/')
+  }
+  return false
+}
+
+/** 底栏固定为灵感库、策划、交付、我的四个一级入口；子页面使用栏目级无障碍状态，仅落入一级落地页时标记 page。 */
 function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
-  if (!active(path)) return undefined
+  if (!mobileActive(path)) return undefined
   return route.path === path ? 'page' : 'location'
 }
 </script>
@@ -179,7 +196,7 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
     <el-icon aria-hidden="true"><Expand /></el-icon>
     <span v-if="unreadCount" class="mobile-list-menu-unread-dot" aria-hidden="true" />
   </button>
-  <button v-if="route.name === 'delivery'" class="standalone-menu-trigger" type="button" :aria-label="t('common.openNavigation')" @click="setNavigationDrawer(true)"><el-icon><Expand /></el-icon></button>
+  <button v-if="route.name === 'delivery-tasks'" class="standalone-menu-trigger" type="button" :aria-label="t('common.openNavigation')" @click="setNavigationDrawer(true)"><el-icon><Expand /></el-icon></button>
   <div class="navigation-backdrop" :class="{ 'drawer-visible': isDrawer, 'drawer-dragging': navigationDrawer.dragging }" :style="{ '--drawer-progress': navigationDrawer.progress }" aria-hidden="true" @click="setNavigationDrawer(false)" />
   <aside id="app-navigation-drawer" ref="drawerPanel" class="app-navigation" :class="{ 'drawer-visible': isDrawer, 'drawer-dragging': navigationDrawer.dragging, 'standalone-navigation': route.meta.standalone }" :style="{ '--drawer-progress': navigationDrawer.progress }" :role="isDrawer ? 'dialog' : undefined" :aria-modal="isDrawer ? true : undefined" :aria-label="t('common.navigation')">
     <div class="drawer-account-heading"><RouterLink to="/profile" class="drawer-profile"><el-avatar :size="44" :src="avatarSrc || undefined" @error="fallbackAvatar">{{ auth.user?.nickname.slice(0, 1) }}</el-avatar><strong>{{ auth.user?.nickname }}</strong></RouterLink><button class="drawer-close" type="button" :aria-label="t('common.closeNavigation')" @click="setNavigationDrawer(false)"><el-icon><Close /></el-icon></button></div>
@@ -221,10 +238,10 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
   <!-- 底栏独立于抽屉，避免继承抽屉的隐藏、位移和滚动状态。 -->
   <div v-if="!route.meta.standalone && !['edit-inspiration', 'organization-edit-inspiration', 'platform-edit-inspiration'].includes(String(route.name))" class="mobile-navigation-bar" :class="{ 'workbench-mobile-nav': route.name === 'workbench' }">
     <nav class="mobile-nav" :inert="isDrawer" :aria-label="t('common.mobileNavigation')">
-      <RouterLink class="mobile-nav-item" :class="{ active: active('/inspirations') }" :aria-current="ariaMobileCurrent('/inspirations')" to="/inspirations"><el-icon aria-hidden="true"><Picture /></el-icon><small>{{ t('common.mobileInspirations') }}</small></RouterLink>
-      <RouterLink class="mobile-nav-item" :class="{ active: active('/projects') }" :aria-current="ariaMobileCurrent('/projects')" to="/projects"><el-icon aria-hidden="true"><Files /></el-icon><small>{{ t('common.mobileProjects') }}</small></RouterLink>
-      <RouterLink class="mobile-nav-item" :class="{ active: active('/schedule') }" :aria-current="ariaMobileCurrent('/schedule')" to="/schedule"><el-icon aria-hidden="true"><Calendar /></el-icon><small>{{ t('common.mobileSchedule') }}</small></RouterLink>
-      <RouterLink class="mobile-nav-item" :class="{ active: active('/profile') }" :aria-current="ariaMobileCurrent('/profile')" to="/profile"><el-icon aria-hidden="true"><User /></el-icon><small>{{ t('common.mobileProfile') }}</small></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/inspirations') }" :aria-current="ariaMobileCurrent('/inspirations')" to="/inspirations"><el-icon aria-hidden="true"><Picture /></el-icon><small>{{ t('common.mobileInspirations') }}</small></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/projects') }" :aria-current="ariaMobileCurrent('/projects')" to="/projects"><el-icon aria-hidden="true"><Files /></el-icon><small>{{ t('common.mobileProjects') }}</small></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/delivery') }" :aria-current="ariaMobileCurrent('/delivery')" to="/delivery"><el-icon aria-hidden="true"><FolderOpened /></el-icon><small>{{ t('common.mobileDelivery') }}</small></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/profile') }" :aria-current="ariaMobileCurrent('/profile')" to="/profile"><el-icon aria-hidden="true"><User /></el-icon><small>{{ t('common.mobileProfile') }}</small></RouterLink>
     </nav>
   </div>
 </template>

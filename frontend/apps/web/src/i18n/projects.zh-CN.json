@@ -143,6 +143,16 @@
   "manualSummary": "总结复盘",
   "allStatuses": "全部",
   "filterStatus": "按拍摄完成状态筛选",
+  "calendar": {
+    "label": "策划日历",
+    "previousMonth": "上个月",
+    "nextMonth": "下个月",
+    "selectedDate": "拍摄日期：{date}",
+    "clearDate": "清除日期筛选：{date}",
+    "dayLabel": "{date}，{count}",
+    "dayCount": "{count} 个策划",
+    "truncated": "策划数量较多，仅加载前 {max} 个；请用搜索缩小范围。"
+  },
   "shotStatus": {
     "unfinished": "未完成",
     "in_progress": "进行中",

@@ -2,6 +2,8 @@ import localCopyZh from './local-copy.zh-CN.json'
 import localCopyEn from './local-copy.en-US.json'
 import deliveryZh from './delivery.zh-CN.json'
 import deliveryEn from './delivery.en-US.json'
+import deliveryHubZh from './deliveryHub.zh-CN.json'
+import deliveryHubEn from './deliveryHub.en-US.json'
 import publicDeliveryZh from './public-delivery.zh-CN.json'
 import publicDeliveryEn from './public-delivery.en-US.json'
 import reviewsZh from './reviews.zh-CN.json'
@@ -35,6 +37,8 @@ import maintenanceZh from './maintenance.zh-CN.json'
 import maintenanceEn from './maintenance.en-US.json'
 import profileZh from './profile.zh-CN.json'
 import profileEn from './profile.en-US.json'
+import planningMessagesZh from './planningMessages.zh-CN.json'
+import planningMessagesEn from './planningMessages.en-US.json'
 import feedbackZh from './feedback.zh-CN.json'
 import feedbackEn from './feedback.en-US.json'
 import ledgerZh from './ledger.zh-CN.json'
@@ -74,8 +78,8 @@ export const i18n = createI18n({
   locale: localStorage.getItem('photo-nini.locale') === 'en-US' ? 'en-US' : 'zh-CN',
   fallbackLocale: 'zh-CN',
   messages: {
-    'zh-CN': { startup: startupZh, localCopy: localCopyZh, delivery: deliveryZh, publicDelivery: publicDeliveryZh, reviews: reviewsZh, reviewEditor: reviewEditorZh, contextMenu: contextMenuZh, portfolio: portfolioZh, publicPortfolio: publicPortfolioZh, common: commonZh, login: loginZh, register: registerZh, gallery: galleryZh, statistics: statisticsZh, editor: editorZh, inspirationUpload: inspirationUploadZh, maintenance: maintenanceZh, profile: profileZh, feedback: feedbackZh, ledger: ledgerZh, schedule: scheduleZh, plans: plansZh, projects: projectsZh, projectPreview: projectPreviewZh, shootPlan: shootPlanZh, publicQuestionnaire: publicQuestionnaireZh, workbench: workbenchZh, collage: collageZh, scripts: scriptsZh, messages: messagesZh, console: consoleZh, spaces: spacesZh, organizations: organizationsZh, organizationConsole: organizationConsoleZh },
-    'en-US': { startup: startupEn, localCopy: localCopyEn, delivery: deliveryEn, publicDelivery: publicDeliveryEn, reviews: reviewsEn, reviewEditor: reviewEditorEn, contextMenu: contextMenuEn, portfolio: portfolioEn, publicPortfolio: publicPortfolioEn, common: commonEn, login: loginEn, register: registerEn, gallery: galleryEn, statistics: statisticsEn, editor: editorEn, inspirationUpload: inspirationUploadEn, maintenance: maintenanceEn, profile: profileEn, feedback: feedbackEn, ledger: ledgerEn, schedule: scheduleEn, plans: plansEn, projects: projectsEn, projectPreview: projectPreviewEn, shootPlan: shootPlanEn, publicQuestionnaire: publicQuestionnaireEn, workbench: workbenchEn, collage: collageEn, scripts: scriptsEn, messages: messagesEn, console: consoleEn, spaces: spacesEn, organizations: organizationsEn, organizationConsole: organizationConsoleEn },
+    'zh-CN': { startup: startupZh, localCopy: localCopyZh, delivery: deliveryZh, deliveryHub: deliveryHubZh, publicDelivery: publicDeliveryZh, reviews: reviewsZh, reviewEditor: reviewEditorZh, contextMenu: contextMenuZh, portfolio: portfolioZh, publicPortfolio: publicPortfolioZh, common: commonZh, login: loginZh, register: registerZh, gallery: galleryZh, statistics: statisticsZh, editor: editorZh, inspirationUpload: inspirationUploadZh, maintenance: maintenanceZh, profile: profileZh, planningMessages: planningMessagesZh, feedback: feedbackZh, ledger: ledgerZh, schedule: scheduleZh, plans: plansZh, projects: projectsZh, projectPreview: projectPreviewZh, shootPlan: shootPlanZh, publicQuestionnaire: publicQuestionnaireZh, workbench: workbenchZh, collage: collageZh, scripts: scriptsZh, messages: messagesZh, console: consoleZh, spaces: spacesZh, organizations: organizationsZh, organizationConsole: organizationConsoleZh },
+    'en-US': { startup: startupEn, localCopy: localCopyEn, delivery: deliveryEn, deliveryHub: deliveryHubEn, publicDelivery: publicDeliveryEn, reviews: reviewsEn, reviewEditor: reviewEditorEn, contextMenu: contextMenuEn, portfolio: portfolioEn, publicPortfolio: publicPortfolioEn, common: commonEn, login: loginEn, register: registerEn, gallery: galleryEn, statistics: statisticsEn, editor: editorEn, inspirationUpload: inspirationUploadEn, maintenance: maintenanceEn, profile: profileEn, planningMessages: planningMessagesEn, feedback: feedbackEn, ledger: ledgerEn, schedule: scheduleEn, plans: plansEn, projects: projectsEn, projectPreview: projectPreviewEn, shootPlan: shootPlanEn, publicQuestionnaire: publicQuestionnaireEn, workbench: workbenchEn, collage: collageEn, scripts: scriptsEn, messages: messagesEn, console: consoleEn, spaces: spacesEn, organizations: organizationsEn, organizationConsole: organizationConsoleEn },
   },
 })
 

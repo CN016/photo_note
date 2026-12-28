@@ -57,7 +57,7 @@ const shootMeta = computed(() => [
 ].filter(Boolean).join(' · '))
 const reviewReady = computed(() => Boolean(review.value))
 /** 仅将策划 UUID 带入交付页，客户和拍摄信息由目标页在当前会话中读取，不写进历史地址。 */
-const deliveryLink = computed(() => ({ path: '/delivery', query: { create:'1', project_id: props.source.business_id } }))
+const deliveryLink = computed(() => ({ path: '/delivery/tasks', query: { create:'1', project_id: props.source.business_id } }))
 const deliveries = ref<DeliveryTask[]>([])
 let relationRequest = 0
 watch(busy, value => emit('busy', value), { flush: 'sync' })

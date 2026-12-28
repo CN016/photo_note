@@ -32,7 +32,7 @@ const DETAIL_PARENTS_BY_ROUTE: Record<string, readonly string[]> = {
   'project-preview': ['/projects'],
   'project-review-editor': ['/project-reviews'],
   'portfolio-detail': ['/portfolios'],
-  'delivery-task': ['/delivery', '/messages'],
+  'delivery-task': ['/delivery/tasks', '/messages', '/planning-messages'],
   'organization-edit-inspiration': ['/organization-console'],
   'platform-edit-inspiration': ['/atelier-7f3c9a2e'],
 }

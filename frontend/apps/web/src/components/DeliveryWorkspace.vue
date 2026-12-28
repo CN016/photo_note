@@ -848,7 +848,7 @@ function canDownload(photo:DeliveryPhoto){return !props.public||(photo.kind==='p
 <template>
  <div class="delivery-app" :class="{customer:props.public}">
   <header class="delivery-top" :class="{ 'has-navigation-drawer': !props.public && !id }">
-   <RouterLink v-if="id" class="icon-link" to="/delivery" :aria-label="tr('tasks')"><el-icon><ArrowLeft/></el-icon></RouterLink>
+    <RouterLink v-if="id" class="icon-link" to="/delivery/tasks" :aria-label="tr('tasks')"><el-icon><ArrowLeft/></el-icon></RouterLink>
    <el-icon v-else class="brand-icon"><Picture/></el-icon>
    <strong class="brand-label">{{ tr('title') }}</strong>
    <h1 v-if="task" :title="task.title">{{ task.title }}</h1>

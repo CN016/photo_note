@@ -4,26 +4,33 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, ArrowRight, Calendar, Camera, Check, Delete, Document, Files, More, Operation, Plus, Search, UploadFilled } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Calendar, Camera, Check, Close, Delete, Document, Files, More, Operation, Plus, Search, UploadFilled } from '@element-plus/icons-vue'
+import ProjectCalendarSearch from '../components/ProjectCalendarSearch.vue'
 import ProjectShootingFields from '../projects/views/ProjectShootingFields.vue'
 import { api } from '../api/client'
-import { ApiError, type PageResult, type ProjectSaveInput, type ProjectShooting, type ProjectShotStatus, type ProjectShotStatusCounts, type ProjectSummary } from '../api/types'
+import { ApiError, type PageResult, type ProjectSaveInput, type ProjectShooting, type ProjectShotStatus, type ProjectSummary } from '../api/types'
+import { galleryChinaDay, galleryMonthOf } from '../galleryCalendar'
+import { filterProjects, formatProjectDay, PROJECT_LOAD_MAX_PAGES, PROJECT_LOAD_PAGE_SIZE, projectCalendarCounts, projectShotStatusCounts } from '../projects/projectCalendar'
 import { projectUploadLimit } from '../projects/projectUploadLimit'
 import { scheduleTitlePreview, shootingTimeLabel } from '../projects/workflowPresentation'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const router = useRouter()
 const route = useRoute()
-const records = ref<ProjectSummary[]>([])
+const allProjects = ref<ProjectSummary[]>([])
 const query = ref('')
 const searchOpen = ref(false)
 const activeShotStatus = ref<ProjectShotStatus | ''>('')
 const shotStatuses: ProjectShotStatus[] = ['unfinished', 'in_progress', 'completed']
-const shotStatusCounts = ref<ProjectShotStatusCounts>({ unfinished: 0, in_progress: 0, completed: 0 })
+/** 日历默认展示北京时间当前月份；切月只改这里，不重新拉取数据。 */
+const calendarMonth = ref(galleryMonthOf(galleryChinaDay()))
+/** 当前按拍摄日筛选的日期（YYYY-MM-DD），空字符串表示未按日期筛选。 */
+const selectedDate = ref('')
+/** 全量拉取达到页数上限、仍有未加载数据时置为 true，用于提示用户用搜索缩小范围。 */
+const truncated = ref(false)
 const completionBusyID = ref('')
 const page = ref(1)
 const pageSize = 20
-const total = ref(0)
 const loading = ref(true)
 const failed = ref(false)
 const dialogOpen = ref(false)
@@ -43,7 +50,22 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const emojiPool = ['✨', '🌿', '🪴', '🌈', '🌙', '🧩', '🪄', '🪷', '🧸', '🌻', '🪐', '📚', '🎨', '🎧', '🧵', '☕']
 let searchTimer: number | undefined
 let loadGeneration = 0
-const allStatusCount = computed(() => shotStatusCounts.value.unfinished + shotStatusCounts.value.in_progress + shotStatusCounts.value.completed)
+const number = (value: number) => new Intl.NumberFormat(locale.value).format(value)
+const allStatusCount = computed(() => allProjects.value.length)
+/** 状态筛选按钮的读屏计数来自全部已加载策划，不随状态筛选与日期筛选变化。 */
+const shotStatusCounts = computed(() => projectShotStatusCounts(allProjects.value))
+/** 日历每日数量只受搜索词影响（数据按 query 拉取），不受当前状态筛选与日期筛选影响。 */
+const calendarCounts = computed(() => projectCalendarCounts(allProjects.value))
+/** 可见列表 = 已加载策划按拍摄状态与拍摄日（AND）本地筛选；无日期筛选时保留无拍摄日的策划。 */
+const filteredProjects = computed(() => filterProjects(allProjects.value, { status: activeShotStatus.value, day: selectedDate.value }))
+/** 分页总数与页数均由本地筛选结果计算，不再使用服务端 total。 */
+const total = computed(() => filteredProjects.value.length)
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
+/** 当前页码夹在有效范围内，删除或状态切换导致列表收缩时不会停留在空页。 */
+const currentPage = computed(() => Math.min(page.value, pageCount.value))
+const records = computed(() => filteredProjects.value.slice((currentPage.value - 1) * pageSize, currentPage.value * pageSize))
+const selectedDateLabel = computed(() => selectedDate.value ? formatProjectDay(selectedDate.value, locale.value) : '')
+const truncatedNotice = computed(() => t('projects.calendar.truncated', { max: number(PROJECT_LOAD_MAX_PAGES * PROJECT_LOAD_PAGE_SIZE) }))
 const schedulePreview = computed(() => scheduleTitlePreview(
   shooting.value,
   locale.value,
@@ -110,22 +132,77 @@ async function createProject() {
   finally { saving.value = false }
 }
 
-/** 服务端分页检索项目；兼容旧版 Go 导出的首字母大写字段，异常响应进入可重试错误态。 */
+/**
+ * 按当前搜索词全量加载策划（不含 status），再交给本地计算完成状态计数、日历计数、日期/状态筛选与分页。
+ * 取舍：/projects 不支持按拍摄日过滤，单页上限 100；为了让日历跨月计数、点击任意日期都能立即筛选，
+ * 这里最多翻 PROJECT_LOAD_MAX_PAGES 页（20 页 = 2000 条），达到上限后保留已加载数据并提示用搜索缩小范围。
+ * 任一分页响应不合法或请求失败都清空数据并进入可重试错误态；代次校验防止迟到的旧搜索覆盖新结果。
+ * 兼容旧版 Go 导出的首字母大写字段 Items/Total。
+ */
 async function loadProjects() {
   const generation = ++loadGeneration
+  // 手动重载（删除、完成勾选、重试）已按当前搜索词拉取，取消尚未触发的搜索防抖，避免重复请求。
+  if (searchTimer) { window.clearTimeout(searchTimer); searchTimer = undefined }
   loading.value = true
   failed.value = false
+  truncated.value = false
   try {
-    const result = await api.projects(page.value, pageSize, query.value, '', activeShotStatus.value) as PageResult<ProjectSummary> & { Items?: ProjectSummary[]; Total?: number; shot_status_counts?: ProjectShotStatusCounts }
+    const collected: ProjectSummary[] = []
+    let expectedTotal = 0
+    for (let pageNumber = 1; pageNumber <= PROJECT_LOAD_MAX_PAGES; pageNumber += 1) {
+      const result = await api.projects(pageNumber, PROJECT_LOAD_PAGE_SIZE, query.value, '', '') as PageResult<ProjectSummary> & { Items?: ProjectSummary[]; Total?: number }
+      if (generation !== loadGeneration) return
+      const items = Array.isArray(result?.items) ? result.items : result?.Items
+      const resultTotal = typeof result?.total === 'number' ? result.total : result?.Total
+      if (!Array.isArray(items) || typeof resultTotal !== 'number' || !Number.isFinite(resultTotal)) throw new Error('invalid_projects_response')
+      expectedTotal = resultTotal
+      collected.push(...items)
+      // 空页、不足一页或已取完 total 即停止，避免服务端 total 异常时继续无意义翻页。
+      if (items.length < PROJECT_LOAD_PAGE_SIZE || collected.length >= resultTotal) break
+    }
     if (generation !== loadGeneration) return
-    const items = Array.isArray(result?.items) ? result.items : result?.Items
-    const resultTotal = typeof result?.total === 'number' ? result.total : result?.Total
-    if (!Array.isArray(items) || typeof resultTotal !== 'number' || !Number.isFinite(resultTotal)) throw new Error('invalid_projects_response')
-    records.value = items
-    total.value = resultTotal
-    shotStatusCounts.value = result.shot_status_counts ?? { unfinished: 0, in_progress: 0, completed: 0 }
-  } catch { if (generation === loadGeneration) { records.value = []; total.value = 0; failed.value = true } }
+    allProjects.value = collected
+    truncated.value = collected.length < expectedTotal
+  } catch {
+    if (generation === loadGeneration) { allProjects.value = []; truncated.value = false; failed.value = true }
+  }
   finally { if (generation === loadGeneration) loading.value = false }
+}
+
+/** 列表条件变化后回到第 1 页；分页已改为本地切片，不再触发接口请求。 */
+function resetPage() {
+  if (page.value !== 1) page.value = 1
+}
+
+/** 本地分页跳转：目标页码限制在 1 到总页数之间。 */
+function goToPage(target: number) {
+  page.value = Math.min(Math.max(1, target), pageCount.value)
+}
+
+/**
+ * 仅切换日历展示月份，不重新请求数据；若已选日期不在新月份则清除日期筛选并回到第 1 页，
+ * 避免旧日期条件把新月份的日历和列表筛空。
+ */
+function changeCalendarMonth(month: string) {
+  if (!month || month === calendarMonth.value) return
+  calendarMonth.value = month
+  if (selectedDate.value && selectedDate.value.slice(0, 7) !== month) {
+    selectedDate.value = ''
+    resetPage()
+  }
+}
+
+/** 点击日历日期写入或取消日期筛选（组件在重复点击已选日时回传空字符串），并回到第 1 页。 */
+function changeSelectedDate(day: string) {
+  selectedDate.value = day
+  resetPage()
+}
+
+/** 清除已选拍摄日期，列表恢复显示全部拍摄日；页码回到第 1 页。 */
+function clearSelectedDate() {
+  if (!selectedDate.value) return
+  selectedDate.value = ''
+  resetPage()
 }
 
 /** 项目卡片菜单只负责进入脚本浏览或删除；脚本浏览是只读页面，不改变项目编辑状态。 */
@@ -190,12 +267,16 @@ async function toggleShotCompletion(record: ProjectSummary) {
 }
 
 watch(query, () => {
-  page.value = 1
+  resetPage()
+  // 输入新关键词即淘汰在途旧查询，避免防抖窗口内旧响应迟到覆盖；250ms 后按新关键词全量重拉。
+  loadGeneration += 1
   if (searchTimer) window.clearTimeout(searchTimer)
-  searchTimer = window.setTimeout(() => { void loadProjects() }, 250)
+  searchTimer = window.setTimeout(() => { searchTimer = undefined; void loadProjects() }, 250)
 })
-watch(page, () => { void loadProjects() })
-watch(activeShotStatus, () => { if (page.value !== 1) page.value = 1; else void loadProjects() })
+/** 状态筛选只作用于本地列表，不重新请求；切换后回到第 1 页。 */
+watch(activeShotStatus, () => resetPage())
+/** 删除、完成勾选或搜索后列表变短时，把越界页码夹回最后一页。 */
+watch(pageCount, count => { if (page.value > count) page.value = count })
 onMounted(() => {
   void loadProjects(); void projectUploadLimit().then(value => { maxUploadBytes.value = value })
   // 工作台“新建策划”直达：仅首次进入时消费查询参数，随后去掉参数避免刷新或后退时反复弹窗。
@@ -218,10 +299,28 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <div v-if="searchOpen" class="projects-search"><el-input v-model="query" clearable autofocus :placeholder="t('projects.searchPlaceholder')" :aria-label="t('projects.search')"><template #prefix><el-icon><Search /></el-icon></template></el-input></div>
-    <div class="project-status-filters" role="group" :aria-label="t('projects.filterStatus')">
-      <button type="button" :aria-pressed="activeShotStatus === ''" @click="activeShotStatus = ''">{{ t('projects.allStatuses') }}<span class="sr-only">{{ new Intl.NumberFormat(locale).format(allStatusCount) }}</span></button>
-      <button v-for="status in shotStatuses" :key="status" type="button" :aria-pressed="activeShotStatus === status" @click="activeShotStatus = status">{{ t(`projects.shotStatus.${status}`) }}<span class="sr-only">{{ new Intl.NumberFormat(locale).format(shotStatusCounts[status]) }}</span></button>
+    <div class="projects-calendar">
+      <ProjectCalendarSearch
+        :month="calendarMonth"
+        :selected-date="selectedDate"
+        :counts="calendarCounts"
+        :loading="loading"
+        @update:month="changeCalendarMonth"
+        @update:selected-date="changeSelectedDate"
+      />
     </div>
+    <div v-if="selectedDate" class="project-date-filter">
+      <button type="button" class="project-date-chip" :aria-label="t('projects.calendar.clearDate', { date: selectedDateLabel })" :title="t('projects.calendar.clearDate', { date: selectedDateLabel })" @click="clearSelectedDate">
+        <el-icon aria-hidden="true"><Calendar /></el-icon>
+        <span>{{ t('projects.calendar.selectedDate', { date: selectedDateLabel }) }}</span>
+        <el-icon aria-hidden="true"><Close /></el-icon>
+      </button>
+    </div>
+    <div class="project-status-filters" role="group" :aria-label="t('projects.filterStatus')">
+      <button type="button" :aria-pressed="activeShotStatus === ''" @click="activeShotStatus = ''">{{ t('projects.allStatuses') }}<span class="sr-only">{{ number(allStatusCount) }}</span></button>
+      <button v-for="status in shotStatuses" :key="status" type="button" :aria-pressed="activeShotStatus === status" @click="activeShotStatus = status">{{ t(`projects.shotStatus.${status}`) }}<span class="sr-only">{{ number(shotStatusCounts[status]) }}</span></button>
+    </div>
+    <p v-if="truncated" class="project-list-note" role="status">{{ truncatedNotice }}</p>
     <div v-if="loading" class="projects-status" role="status">{{ t('common.loading') }}</div>
     <div v-else-if="failed" class="projects-status projects-error"><p>{{ t('projects.loadError') }}</p><el-button @click="loadProjects">{{ t('common.retry') }}</el-button></div>
     <section v-else-if="records.length" class="projects-grid" :aria-label="t('projects.title')">
@@ -255,7 +354,7 @@ onBeforeUnmount(() => {
     </section>
     <section v-else class="projects-empty"><el-icon><Files /></el-icon><h2>{{ t('projects.emptyTitle') }}</h2></section>
     <div v-if="total > pageSize" class="projects-pagination">
-      <el-button :icon="ArrowLeft" :title="t('projects.viewer.previous')" :aria-label="t('projects.viewer.previous')" :disabled="loading || page <= 1" @click="page -= 1" /><span>{{ page }} / {{ Math.ceil(total / pageSize) }}</span><el-button :icon="ArrowRight" :title="t('projects.viewer.next')" :aria-label="t('projects.viewer.next')" :disabled="loading || page >= Math.ceil(total / pageSize)" @click="page += 1" />
+      <el-button :icon="ArrowLeft" :title="t('projects.viewer.previous')" :aria-label="t('projects.viewer.previous')" :disabled="loading || currentPage <= 1" @click="goToPage(currentPage - 1)" /><span>{{ currentPage }} / {{ pageCount }}</span><el-button :icon="ArrowRight" :title="t('projects.viewer.next')" :aria-label="t('projects.viewer.next')" :disabled="loading || currentPage >= pageCount" @click="goToPage(currentPage + 1)" />
     </div>
   </main></ContentZoom>
 
@@ -290,6 +389,15 @@ onBeforeUnmount(() => {
 .projects-icon-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .projects-search { max-width: 520px; margin: 0 0 14px; }
 .projects-search :deep(.el-input__wrapper) { min-height: 44px; border-radius: 16px !important; background: var(--surface) !important; box-shadow: inset 0 0 0 1px var(--line) !important; }
+/* 日历位于标题区之后、状态筛选之前；与灵感库日历同款圆角卡片，仅页面外层控制上下间距。 */
+.projects-calendar { margin: 0 0 14px; }
+.project-date-filter { display: flex; margin: 0 0 14px; }
+.project-date-chip { display: inline-flex; min-height: 36px; max-width: 100%; align-items: center; gap: 7px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line)); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; cursor: pointer; transition: background-color .18s ease, border-color .18s ease; }
+.project-date-chip:hover { border-color: color-mix(in srgb, var(--accent) 52%, var(--line)); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+.project-date-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-date-chip .el-icon { flex: 0 0 auto; font-size: 15px; }
+.project-date-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.project-list-note { margin: -8px 0 14px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .project-status-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; width: min(100%, 480px); min-height: 44px; margin: 0 0 18px; padding: 3px; border-radius: 16px; background: var(--surface-muted); }
 .project-status-filters button { min-width: 0; min-height: 38px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color .18s ease, color .18s ease, box-shadow .18s ease; }
 .project-status-filters button:hover { color: var(--ink); }
@@ -344,6 +452,9 @@ onBeforeUnmount(() => {
   .projects-heading { align-items: center; margin-bottom: 14px; }
   .projects-heading h1 { font-size: 32px; }
   .projects-search { margin: 0 0 12px; }
+  .projects-calendar { margin: 0 0 12px; }
+  .project-date-filter { margin: 0 0 12px; }
+  .project-date-chip { min-height: 40px; padding: 0 14px; }
   .project-status-filters { width: 100%; margin: 0 0 16px; }
   .projects-grid { grid-template-columns: 1fr; gap: 14px; }
   .project-card { column-gap: 2px; padding: 16px 14px 12px 16px; }

@@ -16,8 +16,8 @@ describe('全局菜单抽屉', () => {
     setNavigationDrawer(false)
     expect(navigationDrawer.progress).toBe(0)
   })
-  it('包括独立交付列表并排除详情与公开分享', () => {
-    for (const name of ['delivery', 'gallery', 'projects', 'plans', 'messages', 'portfolios', 'project-reviews']) expect(drawerListRoutes.has(name)).toBe(true)
+  it('包括交付汇总、独立交付列表、策划总结消息与我的，并排除详情与公开分享', () => {
+    for (const name of ['delivery', 'delivery-tasks', 'planning-messages', 'profile', 'gallery', 'projects', 'plans', 'messages', 'portfolios', 'project-reviews']) expect(drawerListRoutes.has(name)).toBe(true)
     for (const name of ['delivery-task', 'edit-inspiration', 'project-editor', 'public-delivery', 'public-portfolio']) expect(drawerListRoutes.has(name)).toBe(false)
   })
 })

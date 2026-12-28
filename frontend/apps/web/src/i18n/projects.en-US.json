@@ -143,6 +143,16 @@
   "manualSummary": "Review",
   "allStatuses": "All",
   "filterStatus": "Filter by shooting completion",
+  "calendar": {
+    "label": "Shoot plan calendar",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "selectedDate": "Shoot date: {date}",
+    "clearDate": "Clear date filter: {date}",
+    "dayLabel": "{date}, {count}",
+    "dayCount": "{count} shoot plan | {count} shoot plans",
+    "truncated": "Many shoot plans; only the first {max} were loaded. Narrow the list with search."
+  },
   "shotStatus": {
     "unfinished": "Not started",
     "in_progress": "In progress",
