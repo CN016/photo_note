@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   galleryCalendarDays,
+  galleryCalendarWeekCount,
   galleryChinaDay,
   galleryMonthLabel,
   galleryMonthOf,
@@ -11,7 +12,7 @@ import {
 } from './galleryCalendar'
 
 describe('灵感库日历检索工具', () => {
-  it('固定 6 行 42 格，周一开头且 5 周与 6 周月份高度一致', () => {
+  it('日期数据保持 6 行 42 格，周一开头，供组件定位每日日期', () => {
     const december = galleryCalendarDays('2026-12')
     expect(december).toHaveLength(42)
     // 2026-12-01 是周二，周一开头时前面补 1 格；31 天后仍有空位。
@@ -28,6 +29,14 @@ describe('灵感库日历检索工具', () => {
     expect(february[33]).toBe('2026-02-28')
     expect(february.slice(34)).toEqual(Array(8).fill(''))
     expect(february.filter(Boolean)).toHaveLength(28)
+  })
+
+  it('按月份实际周数铺满固定高度：12月与2月为 5 周、3月为 6 周、2021年2月为 4 周', () => {
+    expect(galleryCalendarWeekCount('2026-12')).toBe(5)
+    expect(galleryCalendarWeekCount('2026-02')).toBe(5)
+    expect(galleryCalendarWeekCount('2026-03')).toBe(6)
+    expect(galleryCalendarWeekCount('2026-08')).toBe(6)
+    expect(galleryCalendarWeekCount('2021-02')).toBe(4)
   })
 
   it('月份范围正确覆盖闰年与跨年切换', () => {

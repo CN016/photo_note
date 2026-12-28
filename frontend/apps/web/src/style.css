@@ -1094,7 +1094,7 @@ p { line-height: 1.55; }
 .statistics-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .statistics-summary-card, .statistics-card { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--soft-shadow); }
 .statistics-summary-card { display: flex; min-height: 105px; align-items: center; gap: 16px; padding: 20px 20px; }
-.statistics-summary-icon { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border-radius: var(--radius-control); background: color-mix(in srgb, var(--accent) 11%, var(--surface)); color: var(--accent-hover); font-size: 19px; }
+.statistics-summary-icon { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border-radius: var(--radius-control); background: color-mix(in srgb, var(--accent) 11%, var(--surface)); color: var(--accent); font-size: 19px; }
 .statistics-summary-card > div { display: grid; gap: 4px; min-width: 0; }
 .statistics-summary-card strong { color: var(--ink); font-family: var(--font-ui); font-size: 25px; font-weight: 600; letter-spacing: 0; line-height: 1.1; }
 .statistics-summary-card > div > span, .statistics-coverage-heading > span { color: var(--muted); font-size: 12px; font-weight: 500; }
@@ -1107,7 +1107,7 @@ p { line-height: 1.55; }
 .statistics-card { padding: 20px 20px 20px; }
 .statistics-collection-card { padding-bottom: 16px; }
 .statistics-card-header { display: flex; min-height: 34px; align-items: center; gap: 12px; }
-.statistics-card-icon { display: grid; width: 29px; height: 29px; flex: 0 0 auto; place-items: center; border-radius: var(--radius-control); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent-hover); font-size: 15px; }
+.statistics-card-icon { display: grid; width: 29px; height: 29px; flex: 0 0 auto; place-items: center; border-radius: var(--radius-control); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); font-size: 15px; }
 .statistics-card-header h2 { margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; letter-spacing: 0; }
 .statistics-card-header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .statistics-card-heading { display: flex; min-width: 0; align-items: center; gap: 8px; }
@@ -1130,7 +1130,7 @@ p { line-height: 1.55; }
 .statistics-ranking { display: grid; gap: 12px; margin: 20px 0 0; padding: 0; list-style: none; }
 .statistics-ranking li { display: grid; gap: 8px; min-width: 0; }
 .statistics-ranking-label { display: flex; min-width: 0; align-items: center; gap: 8px; }
-.statistics-rank { display: grid; width: 19px; height: 19px; flex: 0 0 auto; place-items: center; border-radius: var(--radius-control); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent-hover); font-size: 12px; font-weight: 600; }
+.statistics-rank { display: grid; width: 19px; height: 19px; flex: 0 0 auto; place-items: center; border-radius: var(--radius-control); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font-size: 12px; font-weight: 600; }
 .statistics-value { overflow: hidden; min-width: 0; color: var(--ink-soft); font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .statistics-count { flex: 0 0 auto; margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .statistics-bar-track { height: 6px; overflow: hidden; border-radius: var(--radius-control); background: var(--surface-muted); }
@@ -1315,6 +1315,19 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
     padding-top: max(44px, calc(env(safe-area-inset-top) + 44px)) !important;
   }
 }
+/* 灵感库首屏收紧：日历卡片上移到与悬浮菜单同一行，菜单只让出左侧 44px，不再保留整行空白；
+ * 桌面端没有悬浮菜单，因此这些规则只在移动端生效。 */
+@media (max-width: 768px) {
+  #app:has(.gallery-workspace) .gallery-main {
+    padding-top: calc(env(safe-area-inset-top) + 4px) !important;
+  }
+  #app:has(.gallery-workspace) .mobile-list-menu-trigger {
+    top: calc(env(safe-area-inset-top) + 4px);
+  }
+  #app:has(.mobile-list-menu-trigger) .calendar-search-heading {
+    padding-left: 44px;
+  }
+}
 /* 装饰拼贴只承担摄影题材示意，不与表单、标题争夺强调色。 */
 .mood-decoration-icon, .mood-card-four i { display: none; }
 .mood-card > span { color: #354031; }
@@ -1462,9 +1475,9 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
   --wb-muted: #6e6e73;
   --wb-faint: #8a8a92;
   --wb-line: rgb(60 60 67 / 12%);
-  --wb-accent: #5060d4;
-  --wb-button: #5060d4;
-  --wb-button-hover: #4554c2;
+  --wb-accent: #007AFF;
+  --wb-button: #007AFF;
+  --wb-button-hover: #0068D9;
   --wb-red: #ff3b30;
   --wb-surface: rgb(255 255 255 / 96%);
   --wb-surface-strong: #ffffff;
@@ -1509,9 +1522,9 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
   --wb-muted: #a1a1aa;
   --wb-faint: #8e8e93;
   --wb-line: rgb(255 255 255 / 12%);
-  --wb-accent: #b1b9ff;
-  --wb-button: #5060d4;
-  --wb-button-hover: #5f70df;
+  --wb-accent: #007AFF;
+  --wb-button: #007AFF;
+  --wb-button-hover: #1A8CFF;
   --wb-red: #ff453a;
   --wb-surface: rgb(26 26 34 / 88%);
   --wb-surface-strong: #20202a;

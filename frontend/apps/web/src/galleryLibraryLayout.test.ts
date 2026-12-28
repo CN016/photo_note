@@ -34,11 +34,14 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(panel).toContain("kind: 'people' as const")
   })
 
-  it('顶部日历固定 6 行高度，保留月份切换、每日数量和点击筛选', () => {
+  it('顶部日历固定整体高度并按实际周数铺满，保留月份切换、每日数量和点击筛选', () => {
     const calendar = source('./components/InspirationCalendarSearch.vue')
     expect(calendar).toContain('galleryCalendarDays')
+    expect(calendar).toContain('galleryCalendarWeekCount')
+    expect(calendar).toContain('visibleCalendar')
     expect(calendar).toContain('api.inspirationBrowseSummary')
-    expect(calendar).toContain('grid-template-rows: repeat(6, var(--calendar-row))')
+    expect(calendar).toContain('grid-template-rows: repeat(var(--calendar-weeks, 6), minmax(0, 1fr))')
+    expect(calendar).not.toContain('grid-template-rows: repeat(6, var(--calendar-row))')
     expect(calendar).toContain('height: 272px;')
     expect(calendar).toContain('height: 348px;')
     expect(calendar).toContain('dayCount(day)')
@@ -50,6 +53,30 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(calendar).toContain("t('gallery.library.nextMonth')")
     // 日历检索是顶部常驻区域，不由条件页签或展开状态控制显示。
     expect(calendar).not.toMatch(/<section[^>]*v-if=/)
+  })
+
+  it('收紧三处空白：顶部与悬浮菜单同行、日历底部不留整行、结果行紧凑', () => {
+    const styles = source('./style.css')
+    const page = source('./views/GalleryPage.vue')
+    const search = source('./components/GallerySearchPanel.vue')
+    const calendar = source('./components/InspirationCalendarSearch.vue')
+    // 顶部：移动端日历上移到悬浮菜单同一行，仅菜单让出左侧 44px，标题区域不再额外预留整行。
+    expect(styles).toContain('#app:has(.gallery-workspace) .gallery-main')
+    expect(styles).toContain('padding-top: calc(env(safe-area-inset-top) + 4px) !important;')
+    expect(styles).toContain('#app:has(.gallery-workspace) .mobile-list-menu-trigger')
+    expect(styles).toContain('top: calc(env(safe-area-inset-top) + 4px);')
+    expect(styles).toContain('#app:has(.mobile-list-menu-trigger) .calendar-search-heading')
+    expect(styles).toContain('padding-left: 44px;')
+    // 日历：5 周月份不再渲染第 6 行；4～6 行等分固定高度，卡片底边与搜索面板间距收紧。
+    expect(calendar).toContain('flex: 1 1 0')
+    expect(calendar).toContain('margin: 0 0 4px;')
+    expect(search).toContain('margin-top: 4px;')
+    // 结果行：32px 可视高度与 2px/4px 外边距，替代原来的 44px 高度与 8px/10px 外边距。
+    expect(page).toContain('.gallery-meta { margin: 2px 0 4px; }')
+    expect(page).toContain('.gallery-sort-button { min-height: 32px; padding-inline: 4px; }')
+    // 结果行上移后，移动端图库滚动滑块下移到图片区域，避免覆盖排序箭头。
+    expect(page).toContain('.gallery-side-nav { top: max(52%, 424px); right: 2px; }')
+    expect(page).toContain('@media (max-width: 768px) and (max-height: 639px)')
   })
 
   it('底部工具移除日历视图，仅保留存图目标、热力图与项目筛选', () => {

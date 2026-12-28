@@ -23,8 +23,9 @@ export function galleryMonthRange(month: string): { from: string; to: string } {
 }
 
 /**
- * 固定返回 6 行（42 格）的周一到周日网格；超出当月天数的格子返回空字符串。
- * 固定 6 行保证 5 周或 6 周的月份占用相同高度，日历检索不会随月份跳动。
+ * 返回 6 行（42 格）的周一到周日网格数据；超出当月天数的格子返回空字符串。
+ * 组件按实际周数（4～6 行）裁切并填满固定高度，避免 5 周月份底部留下整行空白；
+ * 固定的是日历整体高度，不随月份跳动。
  */
 export function galleryCalendarDays(month: string): string[] {
   const [year, monthNumber] = month.split('-').map(Number)
@@ -35,6 +36,16 @@ export function galleryCalendarDays(month: string): string[] {
     const day = index - offset + 1
     return day >= 1 && day <= dayCount ? `${month}-${String(day).padStart(2, '0')}` : ''
   })
+}
+
+/**
+ * 当前月份实际占用的周数（4～6 行），用于让日期网格铺满固定高度。
+ * 以最后一个有效日期所在行计算，避免 5 周月份继续占用第 6 行。
+ */
+export function galleryCalendarWeekCount(month: string): number {
+  const days = galleryCalendarDays(month)
+  const lastFilled = days.reduce((last, day, index) => (day ? index : last), -1)
+  return Math.max(4, Math.ceil((lastFilled + 1) / 7))
 }
 
 /** 前后切换月份，跨年时自动进位/退位。 */

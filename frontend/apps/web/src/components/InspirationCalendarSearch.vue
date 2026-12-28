@@ -9,6 +9,7 @@ import { useCompactViewport } from '../useCompactViewport'
 import InspirationThumbnail from './InspirationThumbnail.vue'
 import {
   galleryCalendarDays,
+  galleryCalendarWeekCount,
   galleryChinaDay,
   galleryMonthLabel,
   galleryMonthRange,
@@ -18,7 +19,8 @@ import {
 } from '../galleryCalendar'
 
 /**
- * 灵感库顶部常驻日历检索：固定 6 行高度，月份切换、今天/选中态与每日图片数量保留。
+ * 灵感库顶部常驻日历检索：整体固定高度，按当月实际周数（4～6 行）铺满，不保留整行空白；
+ * 月份切换、今天/选中态与每日图片数量保留。
  * 点击某天写入 date_from/date_to，与文本搜索、色系/标签/人数及项目条件同时生效（AND）。
  */
 const props = defineProps<{
@@ -42,6 +44,9 @@ let timer: number | undefined
 
 const monthRange = computed(() => galleryMonthRange(props.month))
 const calendar = computed(() => galleryCalendarDays(props.month))
+/** 当月实际周数；日期网格只渲染这些周，并让各行等分固定高度，5 周月份不再留出第 6 行空白。 */
+const calendarWeeks = computed(() => galleryCalendarWeekCount(props.month))
+const visibleCalendar = computed(() => calendar.value.slice(0, calendarWeeks.value * 7))
 const weekdays = computed(() => galleryWeekdayLabels(locale.value))
 const monthLabel = computed(() => galleryMonthLabel(props.month, locale.value))
 const dayFacets = computed(() => new Map((summary.value.days || []).map(day => [day.key, day])))
@@ -126,8 +131,8 @@ onBeforeUnmount(() => {
 
     <div class="calendar-search-week" aria-hidden="true"><span v-for="day in weekdays" :key="day">{{ day }}</span></div>
 
-    <div class="calendar-search-days">
-      <template v-for="(day, index) in calendar" :key="day || `empty-${index}`">
+    <div class="calendar-search-days" :style="{ '--calendar-weeks': calendarWeeks }">
+      <template v-for="(day, index) in visibleCalendar" :key="day || `empty-${index}`">
         <button
           v-if="day"
           type="button"
@@ -158,7 +163,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .calendar-search {
-  --calendar-row: 32px;
   --calendar-gap: 2px;
   position: relative;
   display: flex;
@@ -169,7 +173,7 @@ onBeforeUnmount(() => {
   max-width: 720px;
   height: 272px;
   min-height: 272px;
-  margin: 0 0 8px;
+  margin: 0 0 4px;
   padding: 8px 10px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
@@ -186,8 +190,8 @@ onBeforeUnmount(() => {
 .calendar-search-all-dates { flex: 0 0 auto; min-height: 28px; padding: 0 6px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .calendar-search-all-dates:hover { background: var(--accent-soft); }
 .calendar-search-week { display: grid; flex: 0 0 18px; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--calendar-gap); align-items: center; color: var(--muted); font-size: 10px; line-height: 1; text-align: center; }
-.calendar-search-days { display: grid; flex: 0 0 auto; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, var(--calendar-row)); gap: var(--calendar-gap); min-width: 0; }
-.calendar-search-day { display: flex; min-width: 0; height: var(--calendar-row); flex-direction: column; align-items: stretch; justify-content: space-between; padding: 4px 5px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); cursor: pointer; text-align: left; }
+.calendar-search-days { display: grid; flex: 1 1 0; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(var(--calendar-weeks, 6), minmax(0, 1fr)); gap: var(--calendar-gap); min-width: 0; min-height: 0; }
+.calendar-search-day { display: flex; min-width: 0; height: 100%; min-height: 0; flex-direction: column; align-items: stretch; justify-content: space-between; padding: 4px 5px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); cursor: pointer; text-align: left; }
 .calendar-search-day:hover { border-color: color-mix(in srgb, var(--accent) 34%, var(--line)); background: var(--surface-soft); }
 .calendar-search-day.today { border-color: var(--accent); }
 .calendar-search-day.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -198,7 +202,7 @@ onBeforeUnmount(() => {
 .calendar-search-previews { display: flex; gap: 2px; min-width: 0; height: 18px; margin-top: 2px; overflow: hidden; }
 .calendar-search-previews :deep(.thumbnail-frame) { width: 18px; height: 18px; flex: 0 0 18px; border: 0; border-radius: 4px; box-shadow: none; background: var(--surface-muted); }
 .calendar-search-previews :deep(.thumbnail-image) { width: 100%; height: 100%; object-fit: cover; }
-.calendar-search-empty { height: var(--calendar-row); border-radius: 8px; }
+.calendar-search-empty { height: 100%; min-height: 0; border-radius: 8px; }
 .calendar-search.is-loading .calendar-search-days,
 .calendar-search.is-loading .calendar-search-week { opacity: .55; }
 .calendar-search-status { position: absolute; inset: 42px 10px 10px; display: grid; place-items: center; align-content: center; gap: 8px; padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--muted); font-size: 12px; text-align: center; }
@@ -208,7 +212,7 @@ onBeforeUnmount(() => {
 .calendar-search-all-dates:focus-visible,
 .calendar-search-status button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (min-width: 701px) {
-  .calendar-search { --calendar-row: 40px; --calendar-gap: 4px; height: 348px; min-height: 348px; gap: 6px; padding: 12px 16px; }
+  .calendar-search { --calendar-gap: 4px; height: 348px; min-height: 348px; gap: 6px; padding: 12px 16px; }
   .calendar-search-heading { flex-basis: 32px; }
   .calendar-search-month h2 { font-size: 15px; }
   .calendar-search-nav { width: 32px; height: 32px; }

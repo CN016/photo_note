@@ -167,7 +167,7 @@ useResourceContextMenu(props, {
 .attachment-inline-image { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; }
 .attachment-frame :deep(.video-js) { width: 100%; max-height: 70vh; aspect-ratio: 16 / 9; }
 .attachment-file { display: flex; width: 100%; min-height: 64px; align-items: center; gap: 12px; padding: 16px; color: var(--ink); text-align: left; }
-.attachment-file-mark { display: grid; width: 43px; height: 43px; flex: 0 0 43px; place-items: center; border-radius: var(--radius-control); background: var(--accent-soft); color: var(--accent-hover); font-size: 12px; font-weight: 600; }
+.attachment-file-mark { display: grid; width: 43px; height: 43px; flex: 0 0 43px; place-items: center; border-radius: var(--radius-control); background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
 .attachment-file > span:last-child { display: grid; min-width: 0; gap: 4px; }
 .attachment-file strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .attachment-file small { color: var(--muted); font-size: 12px; }

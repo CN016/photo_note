@@ -559,7 +559,7 @@ function exportItem(record: LedgerRecord) {
 const reportColors = {
   page: '#f3f2f8', surface: '#ffffff', wash: '#d9dcfd', line: '#d8d8e4',
   ink: '#1c1c1e', inkSoft: '#3a3a3c', muted: '#6e6e73',
-  accent: '#5060d4', secondary: '#8e9bee', income: '#26734d', expense: '#c92a1f',
+  accent: '#007AFF', secondary: '#8e9bee', income: '#26734d', expense: '#c92a1f',
 } as const
 
 /** 使用 Canvas 生成独立月报图片，便于保存和分享。 */

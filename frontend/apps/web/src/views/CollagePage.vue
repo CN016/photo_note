@@ -287,7 +287,7 @@ onBeforeUnmount(() => { renderGeneration++; observer?.disconnect(); window.clear
 .collage-canvas { position:absolute; inset:24px; display:grid; place-items:center; pointer-events:none; }
 .collage-canvas :deep(.konvajs-content) { position:relative !important; flex:0 1 auto; max-width:100%; max-height:100%; pointer-events:auto; touch-action:none; }
 .collage-empty { display:grid; justify-items:center; text-align:center; }
-.empty-icon { display:grid; width:60px; height:60px; place-items:center; border-radius:18px; background:var(--surface); color:var(--accent-hover); font-size:25px; }
+.empty-icon { display:grid; width:60px; height:60px; place-items:center; border-radius:18px; background:var(--surface); color:var(--accent); font-size:25px; }
 .collage-empty h2 { margin:20px 0 0; font-size:19px; font-weight:500; }
 .collage-empty p { margin:8px 0 20px; color:var(--muted); font-size:14px; }
 .collage-tools { position:sticky; top:16px; display:grid; gap:18px; padding:20px; border:1px solid var(--line); border-radius:20px; background:var(--surface); }

@@ -497,7 +497,8 @@ watch(() => props.modelValue.color, color => {
 .people-range { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; }
 @media (max-width: 768px) {
-  .gallery-search-panel { max-width: none; margin-top: 6px; }
+  /* 日历固定高度内按实际周数铺满后，日历与条件页签之间只保留紧凑间距。 */
+  .gallery-search-panel { max-width: none; margin-top: 4px; }
   .gallery-condition-tabs { grid-template-columns: repeat(3, 38px); gap: 3px; padding: 2px; }
   .gallery-condition-tab { width: 38px; height: 36px; }
   .gallery-condition-body { padding: 8px 10px; border-radius: 12px; }

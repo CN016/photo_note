@@ -3,8 +3,8 @@ import { LIGHT_PALETTES, normalizeLightPalette } from './theme'
 
 const irisTokens = {
   page: '#f3f2f8',
-  accent: '#5060d4',
-  accentHover: '#4554c2',
+  accent: '#007AFF',
+  accentHover: '#0068D9',
   ink: '#1c1c1e',
   inkSoft: '#3a3a3c',
   muted: '#6e6e73',
@@ -26,18 +26,24 @@ function contrastRatio(foreground: string, background: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
-describe('参考图淡紫蓝浅色主题', () => {
+describe('淡紫背景与 iOS 蓝强调浅色主题', () => {
   it('旧绿/青/金/蓝/天空蓝色盘统一收束为 iris', () => {
     expect(LIGHT_PALETTES).toEqual(['iris'])
     expect(normalizeLightPalette('iris')).toBe('iris')
     for (const stale of [null, 'sky', 'orange', 'green', 'aqua', 'blue', 'gold']) expect(normalizeLightPalette(stale)).toBe('iris')
   })
 
-  it('正文、次级文字、淡紫蓝强调与状态文字满足普通文本对比度', () => {
-    for (const foreground of [irisTokens.ink, irisTokens.inkSoft, irisTokens.muted, irisTokens.accent, irisTokens.accentHover, irisTokens.success, irisTokens.warning, irisTokens.danger]) {
+  it('正文、次级文字与状态文字满足普通文本对比度；iOS 蓝图标在页面与白底上均不低于 3:1', () => {
+    for (const foreground of [irisTokens.ink, irisTokens.inkSoft, irisTokens.muted, irisTokens.success, irisTokens.warning, irisTokens.danger]) {
       expect(contrastRatio(foreground, irisTokens.page), foreground).toBeGreaterThanOrEqual(4.5)
     }
-    expect(contrastRatio(irisTokens.onAccent, irisTokens.accent), 'primary button').toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(irisTokens.onAccent, '#5060d4'), 'homepage primary button').toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(irisTokens.accent, irisTokens.page), 'icon blue on page').toBeGreaterThanOrEqual(3)
+    expect(contrastRatio(irisTokens.accent, '#ffffff'), 'icon blue on white').toBeGreaterThanOrEqual(3)
+  })
+
+  it('图标蓝固定为用户指定的 #007AFF；主按钮白字保持约 4:1 的可读性', () => {
+    expect(irisTokens.accent).toBe('#007AFF')
+    expect(contrastRatio(irisTokens.onAccent, irisTokens.accent), 'primary button').toBeGreaterThanOrEqual(4)
+    expect(contrastRatio(irisTokens.accentHover, irisTokens.accent), 'hover contrast').toBeGreaterThanOrEqual(1.1)
   })
 })

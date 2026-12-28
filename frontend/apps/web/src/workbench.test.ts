@@ -39,7 +39,8 @@ describe('极简工作台首页', () => {
     const styles = source('./style.css')
     expect(styles).toContain('--wb-iris: #b6bdf8')
     expect(styles).toContain('--wb-font: -apple-system, BlinkMacSystemFont')
-    expect(styles).toContain('--wb-button: #5060d4')
+    expect(styles).toContain('--wb-accent: #007AFF')
+    expect(styles).toContain('--wb-button: #007AFF')
   })
 
   it('移动端工作台按视口宽度和高度缩放内容，并保持顶部栏与底部导航', () => {

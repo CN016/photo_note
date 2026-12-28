@@ -931,11 +931,12 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
   .gallery-main { width: calc(100% - 12px); padding: 4px 0 calc(112px + env(safe-area-inset-bottom)) !important; }
   .gallery-main { padding-bottom: 16px !important; }
   .gallery-create-fab :deep(.create-fab) { bottom: calc(78px + env(safe-area-inset-bottom)); }
-  .gallery-meta { margin: 8px 0 10px; }
+  /* 结果统计与排序行收紧为 32px 可视高度，减少搜索框与图片网格之间的空白。 */
+  .gallery-meta { margin: 2px 0 4px; }
   .gallery-main :deep(.load-more-wrap) { margin: 10px 0 4px; }
   .gallery-main :deep(.library-board) { margin-top: 8px; margin-bottom: 6px; }
   .gallery-workspace > .workspace-footer { padding-top: 8px; padding-bottom: 8px; }
-  .gallery-sort-button { min-height: 44px; padding-inline: 5px; }
+  .gallery-sort-button { min-height: 32px; padding-inline: 4px; }
   .gallery-manage-bar { right: 10px; bottom: calc(82px + env(safe-area-inset-bottom)); left: 10px; width: auto; flex-wrap: wrap; transform: none; padding: 8px 10px; }
   .gallery-manage-summary { width: 100%; justify-content: space-between; }
   .gallery-manage-actions { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -943,8 +944,13 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
   .gallery-manage-bar-enter-from, .gallery-manage-bar-leave-to { transform: translateY(12px); }
   .inspiration-grid { gap: 3px; }
   .inspiration-grid.is-dense { gap: 0; }
-  .gallery-side-nav { right: 2px; }
+  /* 结果行上移后，滚动滑块固定在 42% 处会压住排序箭头；移动端下移到图片区域（至少从网格顶部开始）。 */
+  .gallery-side-nav { top: max(52%, 424px); right: 2px; }
   .inspiration-card :deep(.thumbnail-frame) { border-radius: var(--gallery-thumbnail-radius, 3px) !important; }
+}
+/* 高度不足时没有足够空间把滑块放在图片区域，隐藏自定义滑块，保留系统滚动，避免遮挡控件。 */
+@media (max-width: 768px) and (max-height: 639px) {
+  .gallery-side-nav { display: none; }
 }
 @media (min-width: 769px) {
   .inspiration-grid { grid-template-columns: repeat(var(--grid-columns, 4), minmax(0, 1fr)); gap: var(--gallery-grid-gap, 6px); }
