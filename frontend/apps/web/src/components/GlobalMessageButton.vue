@@ -18,7 +18,7 @@ const unreadCount = computed(() => appShell.unreadCount)
 
 <template>
   <header v-if="auth.user && !route.meta.public && route.name !== 'project-editor'" class="global-message-bar" :inert="navigationDrawer.progress > 0">
-    <RouterLink class="global-message-brand" to="/workbench" :aria-label="t('common.workbench')">
+    <RouterLink class="global-message-brand" to="/inspirations" :aria-label="t('common.inspirations')">
       <BrandMark size="small" /><strong>{{ t('common.brand') }}</strong>
     </RouterLink>
     <div class="global-message-actions">

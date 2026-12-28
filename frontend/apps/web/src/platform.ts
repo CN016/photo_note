@@ -79,8 +79,8 @@ export function initializePlatform(router: Router): void {
     if (closeTopOverlay()) return
     const active = document.activeElement
     if (active instanceof HTMLElement && active.matches('input, textarea, [contenteditable="true"]')) { active.blur(); return }
-    if (['/workbench', '/inspirations', '/login', '/maintenance'].includes(router.currentRoute.value.path)) { void minimizeApp(); return }
+    if (['/inspirations', '/login', '/maintenance'].includes(router.currentRoute.value.path)) { void minimizeApp(); return }
     if (router.options.history.state.back) router.back()
-    else void router.replace('/workbench')
+    else void router.replace('/inspirations')
   })
 }

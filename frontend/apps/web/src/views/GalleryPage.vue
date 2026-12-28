@@ -1065,7 +1065,7 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
 .gallery-image-note { overflow: hidden; margin: 0; padding: 7px 2px 2px; color: var(--ink); font-size: 13px; line-height: 1.5; white-space: nowrap; text-overflow: ellipsis; }
 @media (max-width: 768px) {
   .gallery-main { width: calc(100% - 12px); padding: 4px 0 calc(112px + env(safe-area-inset-bottom)) !important; }
-  .gallery-main { padding-bottom: 16px !important; }
+  .gallery-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
   .gallery-create-fab :deep(.create-fab) { bottom: calc(78px + env(safe-area-inset-bottom)); }
   /* 结果统计与排序行收紧为 32px 可视高度，减少搜索框与图片网格之间的空白。 */
   .gallery-meta { margin: 2px 0 3px; min-height: 28px; }

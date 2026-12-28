@@ -282,7 +282,6 @@ body,
  */
 body .app-header,
 body .app-navigation,
-body .mobile-navigation-bar,
 body .drawer-preferences,
 body .delivery-top,
 body .app-context-menu,
@@ -488,34 +487,6 @@ body .app-header {
     width: min(calc(100vw - 352px), 1450px) !important;
     margin-left: calc(268px + max(0px, (100vw - 268px - min(calc(100vw - 352px), 1450px)) / 2)) !important;
   }
-}
-
-body .mobile-navigation-bar {
-  right: 10px;
-  bottom: calc(2px + env(safe-area-inset-bottom));
-  left: 10px;
-  padding: 4px;
-  border: 1px solid var(--glass-border);
-  border-radius: 24px;
-  background: var(--glass-bg-strong) !important;
-  box-shadow: var(--glass-shadow-raised) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  backdrop-filter: blur(28px) saturate(180%);
-}
-
-body .mobile-navigation-bar .mobile-nav {
-  border-radius: 20px;
-}
-
-body .mobile-navigation-bar .mobile-nav-item.active {
-  border-radius: 16px;
-  background: rgb(252 249 242 / 64%);
-  box-shadow: inset 0 1px 0 rgb(255 253 247 / 88%), 0 4px 14px rgb(55 64 51 / 10%);
-}
-
-:root[data-theme='dark'] body .mobile-navigation-bar .mobile-nav-item.active {
-  background: rgb(255 255 255 / 12%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 20%), 0 4px 14px rgb(0 0 0 / 24%);
 }
 
 body .app-navigation.drawer-visible {
@@ -984,7 +955,6 @@ body .global-mobile-menu-item:hover {
 @media (prefers-reduced-transparency: reduce) {
   body .app-header,
   body .app-navigation,
-  body .mobile-navigation-bar,
   body .el-dialog,
   body .el-message-box,
   body .el-drawer,

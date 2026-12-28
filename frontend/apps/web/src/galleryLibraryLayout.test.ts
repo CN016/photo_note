@@ -119,12 +119,15 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(tools).toContain('watch(currentYear, latest => { if (year.value > latest) year.value = latest })')
   })
 
-  it('移动端底栏按 r44 图二参考改为悬浮胶囊（距底 10px + 安全区），不保留旧的 2px/18px 定位', () => {
+  it('移动端底栏改为贴底通栏图标栏，不再保留悬浮胶囊定位', () => {
     const theme = source('./swiftui-theme.css')
-    expect(theme).toContain('bottom: calc(10px + env(safe-area-inset-bottom)) !important;')
+    expect(theme).toContain('bottom: 0 !important;')
+    expect(theme).toContain('width: 100% !important;')
+    expect(theme).toContain('border-radius: 0 !important;')
+    expect(theme).not.toContain('bottom: calc(10px + env(safe-area-inset-bottom)) !important;')
     expect(theme).not.toContain('bottom: calc(2px + env(safe-area-inset-bottom)) !important;')
     expect(theme).not.toContain('bottom: calc(18px + env(safe-area-inset-bottom)) !important;')
-    expect(theme).toContain('border-radius: 32px !important;')
+    expect(theme).not.toContain('border-radius: 32px !important;')
   })
 
   it('图库快照与日历月份一起恢复，项目筛选跟随顶部月份', () => {

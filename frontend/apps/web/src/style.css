@@ -752,11 +752,10 @@ p { line-height: 1.55; }
 @media (max-width: 768px) {
   .app-navigation { inset: auto 0 0; width: 100%; height: calc(64px + env(safe-area-inset-bottom)); padding: 0 8px env(safe-area-inset-bottom); border-top: 1px solid color-mix(in srgb, var(--line) 72%, transparent); border-right: 0; background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%); }
   .app-navigation > .brand-lockup, .desktop-nav, .navigation-account { display: none; }
-  .mobile-nav { display: grid; height: 64px; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; }
-  .mobile-nav-item { display: grid; align-content: center; justify-items: center; gap: 2px; border-radius: 14px; color: var(--muted); text-decoration: none; transition: color var(--duration-fast) var(--ease-spring), background-color var(--duration-fast) var(--ease-spring), transform var(--duration-fast) var(--ease-spring); }
-  .mobile-nav-item > span { font-size: 20px; line-height: 1.15; }
-  .mobile-nav-item > small { font-size: 12px; }
-  .mobile-nav-item.active { background: color-mix(in srgb, var(--accent-soft) 72%, transparent); color: var(--accent-hover); }
+  .mobile-nav { display: grid; height: 56px; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; }
+  .mobile-nav-item { display: grid; place-items: center; border-radius: 0; color: var(--muted); text-decoration: none; transition: color var(--duration-fast) var(--ease-spring), transform var(--duration-fast) var(--ease-spring); }
+  .mobile-nav-item > .el-icon { font-size: 24px; }
+  .mobile-nav-item.active { background: transparent; color: var(--accent); }
   .mobile-nav-item:active { transform: scale(.94); }
   .gallery-main, .editor-main, .profile-main, .messages-main { width: calc(100% - 34px); margin: 0 auto; }
   .gallery-main { padding-bottom: 48px; }

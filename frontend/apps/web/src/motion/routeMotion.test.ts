@@ -34,7 +34,7 @@ describe('route motion planning', () => {
   it('uses a page transition when a detail route is opened directly', () => {
     expect(planRouteMotion(
       { name: 'edit-inspiration', path: '/inspirations/abc' },
-      { name: 'workbench', path: '/workbench' },
+      { name: 'gallery', path: '/inspirations' },
       null,
       null,
     )).toEqual({ kind: 'page' })

@@ -32,12 +32,13 @@ describe('移动端外壳与详情浮层一致性', () => {
     expect(mobileNav).not.toContain('to="/workbench"')
     expect(mobileNav).not.toContain('to="/schedule"')
     expect(mobileNav).not.toContain('to="/portfolios"')
-    // r44：底栏文案键与入口一一对应；旧的 mobileSchedule 键保留在语言包中但不再用于底栏。
+    // r50：底栏改为纯图标，只保留 aria-label/title 读取原有中英文文案键，不让可见文字占用高度。
     const labelKeys = ['common.mobileInspirations', 'common.mobileProjects', 'common.mobileDelivery', 'common.mobileProfile']
-    const labelPositions = labelKeys.map(key => mobileNav.indexOf(`t('${key}')`))
+    const labelPositions = labelKeys.map(key => mobileNav.indexOf(`:aria-label="t('${key}')"`))
     expect(labelPositions.every(position => position >= 0)).toBe(true)
     expect([...labelPositions].sort((first, second) => first - second)).toEqual(labelPositions)
     expect(mobileNav).not.toContain('common.mobileSchedule')
+    expect(mobileNav).not.toContain('<small')
 
     const styles = source('./style.css')
     expect(styles.match(/\.mobile-nav \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/g)).toHaveLength(2)

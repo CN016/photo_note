@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElNotification } from 'element-plus'
-import { Calendar, ChatDotRound, Clock, Files, FolderOpened, House, List, Picture, PictureFilled, Setting, User, Expand, Close, Grid } from '@element-plus/icons-vue'
+import { Calendar, ChatDotRound, Clock, Files, FolderOpened, List, Notebook, Picture, PictureFilled, Setting, User, UserFilled, Expand, Close, Grid } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { useAppShellStore } from '../stores/appShell'
 import LanguageSwitcher from './LanguageSwitcher.vue'
@@ -156,7 +156,6 @@ function active(path: string): boolean {
   if (path === '/inspirations') return route.path === '/inspirations' || route.path.startsWith('/inspirations/')
   if (path === '/portfolios') return route.path === '/portfolios' || route.path.startsWith('/portfolios/')
   if (path === '/projects') return route.path === '/projects' || route.path.startsWith('/projects/') || route.path.startsWith('/project-reviews')
-  if (path === '/workbench') return route.path === '/workbench'
   if (path === '/delivery') return route.path === '/delivery' || route.path.startsWith('/delivery/')
   return route.path === path
 }
@@ -164,7 +163,6 @@ function active(path: string): boolean {
 /** 详情页仍属于对应一级栏目；只有一级入口本身才标记为当前页面。 */
 function ariaCurrent(path: string): 'page' | 'location' | undefined {
   if (!active(path)) return undefined
-  if (path === '/workbench' && route.path !== '/workbench') return 'location'
   return 'page'
 }
 
@@ -192,7 +190,7 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
 </script>
 
 <template>
-  <button v-if="drawerListRoutes.has(String(route.name)) && !route.meta.standalone && route.name !== 'workbench'" class="mobile-list-menu-trigger" type="button" :aria-label="t('common.openNavigation')" aria-controls="app-navigation-drawer" :aria-expanded="isDrawer" @click="setNavigationDrawer(true)">
+  <button v-if="drawerListRoutes.has(String(route.name)) && !route.meta.standalone" class="mobile-list-menu-trigger" type="button" :aria-label="t('common.openNavigation')" aria-controls="app-navigation-drawer" :aria-expanded="isDrawer" @click="setNavigationDrawer(true)">
     <el-icon aria-hidden="true"><Expand /></el-icon>
     <span v-if="unreadCount" class="mobile-list-menu-unread-dot" aria-hidden="true" />
   </button>
@@ -204,7 +202,6 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
 
     <nav class="desktop-nav" :aria-label="t('common.navigation')">
       <p class="nav-group-title">{{ t('common.navigationGroups.create') }}</p>
-      <RouterLink class="nav-item" :class="{ active: active('/workbench') }" :aria-current="ariaCurrent('/workbench')" to="/workbench"><el-icon aria-hidden="true"><House /></el-icon>{{ t('common.workbench') }}</RouterLink>
       <RouterLink class="nav-item" :class="{ active: active('/delivery') }" :aria-current="ariaCurrent('/delivery')" to="/delivery"><el-icon aria-hidden="true"><Files /></el-icon>{{ t('common.delivery') }}</RouterLink>
       <RouterLink class="nav-item" :class="{ active: active('/collage') }" :aria-current="ariaCurrent('/collage')" to="/collage"><el-icon aria-hidden="true"><Grid /></el-icon>{{ t('common.collage') }}</RouterLink>
       <RouterLink class="nav-item" :class="{ active: active('/inspirations') }" :aria-current="ariaCurrent('/inspirations')" to="/inspirations"><el-icon aria-hidden="true"><Picture /></el-icon>{{ t('common.inspirations') }}</RouterLink>
@@ -236,12 +233,12 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
     </footer>
   </aside>
   <!-- 底栏独立于抽屉，避免继承抽屉的隐藏、位移和滚动状态。 -->
-  <div v-if="!route.meta.standalone && !['edit-inspiration', 'organization-edit-inspiration', 'platform-edit-inspiration'].includes(String(route.name))" class="mobile-navigation-bar" :class="{ 'workbench-mobile-nav': route.name === 'workbench' }">
+  <div v-if="!route.meta.standalone && !['edit-inspiration', 'organization-edit-inspiration', 'platform-edit-inspiration'].includes(String(route.name))" class="mobile-navigation-bar">
     <nav class="mobile-nav" :inert="isDrawer" :aria-label="t('common.mobileNavigation')">
-      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/inspirations') }" :aria-current="ariaMobileCurrent('/inspirations')" to="/inspirations"><el-icon aria-hidden="true"><Picture /></el-icon><small>{{ t('common.mobileInspirations') }}</small></RouterLink>
-      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/projects') }" :aria-current="ariaMobileCurrent('/projects')" to="/projects"><el-icon aria-hidden="true"><Files /></el-icon><small>{{ t('common.mobileProjects') }}</small></RouterLink>
-      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/delivery') }" :aria-current="ariaMobileCurrent('/delivery')" to="/delivery"><el-icon aria-hidden="true"><FolderOpened /></el-icon><small>{{ t('common.mobileDelivery') }}</small></RouterLink>
-      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/profile') }" :aria-current="ariaMobileCurrent('/profile')" to="/profile"><el-icon aria-hidden="true"><User /></el-icon><small>{{ t('common.mobileProfile') }}</small></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/inspirations') }" :aria-current="ariaMobileCurrent('/inspirations')" :aria-label="t('common.mobileInspirations')" :title="t('common.mobileInspirations')" to="/inspirations"><el-icon aria-hidden="true"><PictureFilled v-if="mobileActive('/inspirations')" /><Picture v-else /></el-icon></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/projects') }" :aria-current="ariaMobileCurrent('/projects')" :aria-label="t('common.mobileProjects')" :title="t('common.mobileProjects')" to="/projects"><el-icon aria-hidden="true"><Notebook /></el-icon></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/delivery') }" :aria-current="ariaMobileCurrent('/delivery')" :aria-label="t('common.mobileDelivery')" :title="t('common.mobileDelivery')" to="/delivery"><el-icon aria-hidden="true"><FolderOpened /></el-icon></RouterLink>
+      <RouterLink class="mobile-nav-item" :class="{ active: mobileActive('/profile') }" :aria-current="ariaMobileCurrent('/profile')" :aria-label="t('common.mobileProfile')" :title="t('common.mobileProfile')" to="/profile"><el-icon aria-hidden="true"><UserFilled v-if="mobileActive('/profile')" /><User v-else /></el-icon></RouterLink>
     </nav>
   </div>
 </template>
@@ -278,7 +275,7 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
   .mobile-list-menu-trigger:focus-visible { outline: 0; }
   .mobile-list-menu-trigger:focus-visible::before { outline: 2px solid var(--focus); outline-offset: 2px; }
   .mobile-list-menu-unread-dot { position: absolute; z-index: 1; top: 7px; right: 7px; width: 7px; height: 7px; border: 2px solid var(--surface); border-radius: 50%; background: var(--danger); }
-  .mobile-navigation-bar { display: block; position: fixed; z-index: 40; inset: auto 0 0; padding: 0 8px env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--surface); }
+  .mobile-navigation-bar { display: block; position: fixed; z-index: 40; inset: auto 0 0; padding: 0 0 env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--surface); }
   .app-navigation { inset: 0 auto 0 0; width: min(320px, 86vw); height: 100dvh; border-top: 0; border-right: 1px solid var(--line); background: var(--surface); transform: translateX(-100%); visibility: hidden; transition: transform 220ms var(--ease-spring), visibility 0s linear 220ms; }
   .app-navigation.drawer-visible { visibility: visible; transition: transform 220ms var(--ease-spring); }
   .app-navigation .desktop-nav { display: grid; }

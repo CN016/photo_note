@@ -480,38 +480,6 @@ body .gallery-workspace .gallery-search-panel.is-toolbar .gallery-text-search .e
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
-body .mobile-navigation-bar {
-  border-color: var(--line);
-  border-radius: 18px;
-  background: rgb(252 253 251 / 92%) !important;
-  box-shadow: 0 1px 2px rgb(35 48 41 / 5%), 0 10px 28px rgb(35 48 41 / 8%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(115%);
-  backdrop-filter: blur(16px) saturate(115%);
-}
-
-body .mobile-navigation-bar .mobile-nav-item {
-  gap: 1px;
-  border-radius: 12px;
-  color: var(--muted);
-}
-
-body .mobile-navigation-bar .mobile-nav-item .el-icon {
-  font-size: 19px;
-}
-
-body .mobile-navigation-bar .mobile-nav-item small {
-  font-size: 11px;
-  font-weight: 450;
-  letter-spacing: .01em;
-}
-
-body .mobile-navigation-bar .mobile-nav-item.active {
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: none;
-}
-
 body .gallery-create-fab.create-fab {
   border-radius: 14px;
   box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 18%, transparent);

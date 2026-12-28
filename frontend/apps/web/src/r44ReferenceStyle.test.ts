@@ -18,7 +18,7 @@ function contrastRatio(foreground: string, background: string): number {
 /**
  * r44 图二（「拍序」双机图）规范：
  * - 图标蓝取左机选中图标与右机强调色的大面积稳定值 #5565DF；
- * - 底栏参考左机：白色悬浮胶囊 + 选中项淡紫蓝圆角底块 + 蓝色图标/文字 + 墨色未选中项；
+ * - 底栏按用户图三参考改为贴底通栏纯图标栏：无文字、无圆角/投影/底部留白，选中项换强调蓝；
  * - 全站（含工作台、底栏、按钮、链接、选中态、图表主色、深色主题）不再使用旧 iOS 蓝 #007AFF。
  */
 describe('r44 参考图二：底栏视觉与全站靛蓝', () => {
@@ -34,61 +34,59 @@ describe('r44 参考图二：底栏视觉与全站靛蓝', () => {
     expect(contrastRatio('#A1ACF7', '#8A96F2'), 'dark hover contrast').toBeGreaterThanOrEqual(1.1)
   })
 
-  it('底栏为白色悬浮胶囊：距底边 10px + 安全区、32px 圆角、5px 内边距、52px 导航高度', () => {
-    expect(theme).toContain('bottom: calc(10px + env(safe-area-inset-bottom)) !important;')
-    expect(theme).toContain('width: min(calc(100% - 32px), 430px) !important;')
-    expect(theme).toContain('border-radius: 32px !important;')
-    expect(theme).toContain('padding: 5px !important;')
-    expect(theme).toContain('background: var(--glass-bg-strong) !important;')
-    expect(theme).toContain('box-shadow: var(--glass-shadow-raised) !important;')
-    expect(theme).toContain('body .mobile-navigation-bar .mobile-nav { height: 52px; gap: 2px; }')
-    // 所有页面（包括工作台）共用同一胶囊，不再有“仅非工作台底栏”的选择器分支。
-    expect(theme).not.toContain(':not(.workbench-mobile-nav)')
+  it('底栏为贴底通栏纯图标栏：无侧边距、无圆角/投影/模糊，56px 图标区', () => {
+    expect(theme).toContain('bottom: 0 !important;')
+    expect(theme).toContain('width: 100% !important;')
+    expect(theme).toContain('padding: 0 0 env(safe-area-inset-bottom) !important;')
+    expect(theme).toContain('border-radius: 0 !important;')
+    expect(theme).toContain('background: var(--surface) !important;')
+    expect(theme).toContain('box-shadow: none !important;')
+    expect(theme).toContain('body .mobile-navigation-bar .mobile-nav { height: 56px; gap: 0; }')
+    expect(theme).not.toContain('bottom: calc(10px + env(safe-area-inset-bottom)) !important;')
+    expect(theme).not.toContain('border-radius: 32px !important;')
+    const barBlock = theme.slice(theme.indexOf('body .mobile-navigation-bar {'), theme.indexOf('body .mobile-navigation-bar .mobile-nav {'))
+    expect(barBlock).not.toContain('box-shadow: var(--glass-shadow-raised)')
   })
 
-  it('未选中项使用墨色图标与文字，选中项使用强调蓝图标/文字与淡紫蓝圆角底块', () => {
+  it('底栏不显示文字标签，未选中用中性灰图标，选中项只换强调蓝且不保留底块', () => {
     const itemBlock = theme.slice(theme.indexOf('body .mobile-navigation-bar .mobile-nav-item {'), theme.indexOf('body .mobile-navigation-bar .mobile-nav-item:hover'))
-    expect(itemBlock).toContain('min-height: 50px;')
-    expect(itemBlock).toContain('gap: 3px;')
-    expect(itemBlock).toContain('border-radius: 20px !important;')
-    expect(itemBlock).toContain('color: var(--ink) !important;')
-    expect(itemBlock).toContain('font-size: 11px;')
-    expect(itemBlock).toContain('font-weight: 500;')
-    expect(itemBlock).not.toContain('color: var(--muted)')
+    expect(itemBlock).toContain('min-height: 56px;')
+    expect(itemBlock).toContain('font-size: 0;')
+    expect(itemBlock).toContain('color: var(--muted) !important;')
+    expect(itemBlock).toContain('background: transparent !important;')
+    expect(itemBlock).not.toContain('font-size: 11px;')
     expect(theme).toContain('body .mobile-navigation-bar .mobile-nav-item:hover { color: var(--accent) !important; }')
     const activeBlock = theme.slice(theme.indexOf('body .mobile-navigation-bar .mobile-nav-item.active {'), theme.indexOf('body .mobile-navigation-bar .mobile-nav-item.active {') + 320)
-    expect(activeBlock).toContain('border-radius: 20px !important;')
-    expect(activeBlock).toContain('background: var(--accent-soft) !important;')
+    expect(activeBlock).toContain('border-radius: 0 !important;')
+    expect(activeBlock).toContain('background: transparent !important;')
     expect(activeBlock).toContain('color: var(--accent) !important;')
-    expect(activeBlock).toContain('font-weight: 600;')
-    expect(activeBlock).not.toContain('var(--accent-hover)')
-    // 浅色选中底块 #E9EBFD 与文字/图标强调蓝 #5565DF 对应深色 rgba(85 101 223 / 24%)。
+    expect(activeBlock).not.toContain('var(--accent-soft)')
+    // 强调蓝在浅色/深色主题下仍分别为 #5565DF / #8A96F2，选中态只依赖该颜色和实心图标。
     expect(theme).toMatch(/:root\[data-theme='light'\][\s\S]*?--accent-soft: #E9EBFD;/)
     expect(theme).toMatch(/:root\[data-theme='dark'\][\s\S]*?--accent-soft: rgb\(85 101 223 \/ 24%\);/)
   })
 
-  it('工作台底栏不再单独覆盖颜色/底块，与其他页面共用参考图二底栏；保留悬浮类名与无障碍回退', () => {
+  it('旧工作台页已移除，底栏不再有工作台专用类；减少透明度回退仍保留', () => {
     const header = source('./components/AppHeader.vue')
-    expect(header).toContain("'workbench-mobile-nav': route.name === 'workbench'")
-    expect(header).not.toContain('.workbench-mobile-nav .mobile-nav-item')
-    expect(header).not.toContain('--wb-nav-muted')
-    expect(header).not.toContain('--wb-nav-edge')
-    expect(header).not.toContain('--wb-nav-shadow')
+    expect(header).not.toContain('workbench')
+    expect(header).not.toContain('.workbench-mobile-nav')
     expect(header).toContain('@media (prefers-reduced-transparency: reduce)')
     expect(header).toContain('.mobile-navigation-bar { background: var(--surface) !important;')
     expect(header).toContain('.mobile-navigation-bar { display: none; }')
   })
 
-  it('底栏继续使用 Element Plus 图标并保持四项入口，不改写为手绘 SVG', () => {
+  it('底栏继续使用 Element Plus 图标并保持四项入口，用图标替代可见文字', () => {
     const header = source('./components/AppHeader.vue')
-    expect(header).toContain('<Picture />')
-    expect(header).toContain('<Files />')
+    expect(header).toContain('<PictureFilled v-if="mobileActive(\'/inspirations\')" /><Picture v-else />')
+    expect(header).toContain('<Notebook />')
     expect(header).toContain('<FolderOpened />')
-    expect(header).toContain('<User />')
+    expect(header).toContain('<UserFilled v-if="mobileActive(\'/profile\')" /><User v-else />')
     expect(header.match(/class="mobile-nav-item"/g)).toHaveLength(4)
     const navStart = header.indexOf('class="mobile-navigation-bar"')
     const navEnd = header.indexOf('</nav>', navStart)
-    expect(header.slice(navStart, navEnd)).not.toContain('<svg')
+    const mobileNav = header.slice(navStart, navEnd)
+    expect(mobileNav).not.toContain('<svg')
+    expect(mobileNav).not.toContain('<small')
   })
 
   it('参考图取色来源与旧蓝清理写入主题说明，防止后续改回 iOS 蓝', () => {

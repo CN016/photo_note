@@ -63,7 +63,6 @@ describe('r44 移动底栏高亮与路由壳', () => {
       ['/planning-messages', { '/profile': true }],
       ['/planning-messages/abc', { '/profile': true }],
       ['/schedule', {}],
-      ['/workbench', {}],
       ['/inspirations', { '/inspirations': true }],
       ['/inspirations/abc', { '/inspirations': true }],
       ['/projects', { '/projects': true }],
@@ -94,7 +93,6 @@ describe('r44 移动底栏高亮与路由壳', () => {
       ['/planning-messages', '/profile', 'location'],
       ['/schedule', '/delivery', undefined],
       ['/schedule', '/profile', undefined],
-      ['/workbench', '/projects', undefined],
     ]
     for (const [path, mobilePath, expected] of cases) {
       expect(headerFor({ path }).ariaMobileCurrent(mobilePath), `${path} → ${mobilePath}`).toBe(expected)
@@ -111,8 +109,8 @@ describe('r44 移动底栏高亮与路由壳', () => {
   })
 
   it('“我的”作为列表路由在移动端复用悬浮菜单入口，并由主题样式恢复页面大标题', () => {
-    // drawerListRoutes 新增 profile 后，“我的”与灵感库/策划/交付一样显示左上菜单；非 standalone 且非工作台。
-    expect(header).toContain('v-if="drawerListRoutes.has(String(route.name)) && !route.meta.standalone && route.name !== \'workbench\'"')
+    // 列表路由统一使用左上悬浮菜单；旧工作台已移除，不再需要针对它的排除条件。
+    expect(header).toContain('v-if="drawerListRoutes.has(String(route.name)) && !route.meta.standalone"')
     expect(source('./swiftui-theme.css')).toContain('#app:has(.mobile-list-menu-trigger) .profile-heading { display: block !important; }')
   })
 
@@ -149,11 +147,22 @@ describe('r44 移动底栏高亮与路由壳', () => {
     expect(router.match(/DeliveryHubPage\.vue/g)).toHaveLength(1)
   })
 
-  it('相关入口回改到新的列表地址，工作台“全部”仍进入交付汇总页', () => {
+  it('相关入口保持交付汇总路径，旧工作台入口不再存在', () => {
     expect(source('./components/DeliveryWorkspace.vue')).toContain('to="/delivery/tasks"')
     expect(source('./projects/views/ProjectWorkflowPanel.vue')).toContain("path: '/delivery/tasks', query: { create:'1', project_id: props.source.business_id }")
-    const workbench = source('./views/WorkbenchPage.vue')
-    expect(workbench).toContain('class="wb-more-row" to="/delivery"')
-    expect(workbench).not.toContain('to="/delivery/tasks"')
+    const router = source('./router.ts')
+    expect(router).not.toContain('WorkbenchPage.vue')
+    expect(source('./components/GlobalMessageButton.vue')).toContain('to="/inspirations"')
+    expect(source('./components/GlobalMessageButton.vue')).not.toContain('/workbench')
+  })
+
+  it('移动端默认进入灵感库，旧 /workbench 地址重定向到灵感库', () => {
+    const router = source('./router.ts')
+    expect(router).toMatch(/if \(isWindowsPC\(\)\) return '\/delivery'\s+return '\/inspirations'/)
+    expect(router).toContain("{ path: '/workbench', redirect: '/inspirations' }")
+    expect(router).not.toContain("isMobile ? '/workbench'")
+    const platform = source('./platform.ts')
+    expect(platform).not.toContain("'/workbench'")
+    expect(platform).toContain("void router.replace('/inspirations')")
   })
 })

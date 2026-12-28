@@ -4,11 +4,10 @@ import { checkBackendAvailability } from './backendHealth'
 import { api } from './api/client'
 import { isWindowsPC } from '../../../packages/platform-adapters'
 
-/** Windows 客户端从交付开始，登录和恢复会话均回到同一入口，不接受外部跳转参数。 */
+/** 普通 Web 与移动端直接进入灵感库；Windows 客户端保留既有交付入口，不接受外部跳转参数。 */
 export function defaultAuthenticatedRoute(): string {
   if (isWindowsPC()) return '/delivery'
-  const isMobile = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 768px)').matches
-  return isMobile ? '/workbench' : '/inspirations'
+  return '/inspirations'
 }
 
 /** 页面边界按账号、灵感图列表、批量新增和编辑工作区拆分，适合后续壳应用复用。 */
@@ -29,7 +28,8 @@ export const router = createRouter({
     { path: '/d/:token', name: 'public-delivery', component: () => import('./views/PublicDeliveryPage.vue'), meta: { public: true, standalone: true } },
     { path: '/portfolios', name: 'portfolios', component: () => import('./views/PortfolioPage.vue') },
     { path: '/portfolios/:id', name: 'portfolio-detail', component: () => import('./views/PortfolioPage.vue') },
-    { path: '/workbench', name: 'workbench', component: () => import('./views/WorkbenchPage.vue') },
+    // 旧工作台首页已移除；保留地址重定向，让历史收藏和通知链接继续落到灵感库。
+    { path: '/workbench', redirect: '/inspirations' },
     { path: '/collage', name: 'collage', component: () => import('./views/CollagePage.vue') },
     { path: '/inspirations', name: 'gallery', component: () => import('./views/GalleryPage.vue') },
     { path: '/inspirations/statistics', name: 'inspiration-statistics', component: () => import('./views/InspirationStatisticsPage.vue') },
