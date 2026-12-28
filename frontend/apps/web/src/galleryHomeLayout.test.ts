@@ -69,6 +69,20 @@ function sliceBetween(text: string, from: string, to: string): string {
   return text.slice(start, end)
 }
 
+/** 取出首页 <GallerySearchPanel ... /> 的完整开标签；r43 的 :show-clear 表达式内含 `>`，不能用 `[^>]*` 截断。 */
+function pageSearchPanelTag(text: string): string {
+  const start = text.indexOf('<GallerySearchPanel')
+  expect(start, '首页缺少 <GallerySearchPanel').toBeGreaterThan(-1)
+  const end = text.indexOf('/>', start)
+  expect(end, '<GallerySearchPanel 缺少自闭合结尾').toBeGreaterThan(start)
+  return text.slice(start, end + 2)
+}
+
+/** 取出行内所有年/月标题按钮的完整标签，用于确认箭头图标与文字仍处于同一按钮内。 */
+function jumpTitleButtons(text: string): string[] {
+  return [...text.matchAll(/<button type="button" class="calendar-jump-title-button"[^>]*>[\s\S]*?<\/button>/g)].map(match => match[0])
+}
+
 const calendar = source('./components/InspirationCalendarSearch.vue')
 const panel = source('./components/GallerySearchPanel.vue')
 const page = source('./views/GalleryPage.vue')
@@ -198,7 +212,11 @@ describe('r42 首页搜索工具栏', () => {
   it('GallerySearchPanel 新增 toolbar prop；首页传 toolbar 与 ref，选择器仍只传 hide-search', () => {
     expect(panel).toContain('toolbar?: boolean')
     expect(panel).toContain('hideSearch?: boolean')
-    expect(page).toMatch(/<GallerySearchPanel ref="searchPanelRef"[^>]*\btoolbar\b[^>]*\/>/)
+    // r43 起 :show-clear 表达式内含 `>`，旧 `[^>]*` 正则会被截断；改为提取完整开标签后校验 ref 与 toolbar。
+    const homeTag = pageSearchPanelTag(page)
+    expect(homeTag).toContain('ref="searchPanelRef"')
+    expect(homeTag).toMatch(/\stoolbar\b/)
+    expect(homeTag).not.toContain('hide-search')
     expect(page).not.toMatch(/<GallerySearchPanel[^>]*hide-search[^>]*\/>/)
     const pickerTag = picker.match(/<GallerySearchPanel[^>]*\/>/)?.[0] ?? ''
     expect(pickerTag).toContain('<GallerySearchPanel')
@@ -249,7 +267,7 @@ describe('r42 首页搜索工具栏', () => {
     expect(panel).toContain('defineExpose({ collapseSearch })')
     // 首页给面板加 ref，重置入口才能调用暴露的收起方法。
     expect(page).toContain('const searchPanelRef = ref<InstanceType<typeof GallerySearchPanel> | null>(null)')
-    expect(page).toMatch(/<GallerySearchPanel ref="searchPanelRef"[^>]*\btoolbar\b[^>]*\/>/)
+    expect(pageSearchPanelTag(page)).toContain('ref="searchPanelRef"')
     const resetBody = sliceBetween(page, 'function resetFilters()', '/** 将双指距离吸附')
     expect(resetBody).toContain('libraryFilters.value = {}')
     expect(resetBody).toContain('gallerySearch.value = createGallerySearchState()')
@@ -452,6 +470,262 @@ describe('r42 中英文文案', () => {
   })
 
   it('r42 用到的搜索/筛选/排序文案键在中英文中都存在', () => {
+    for (const key of ['searchPlaceholder', 'searchConditions', 'conditionColor', 'conditionColorShort', 'conditionTags', 'conditionPeople', 'sort', 'sortNewest', 'sortOldest', 'sortEdited', 'sortColorMatch', 'clearFilters', 'clearFiltersShort']) {
+      expect(zhKeys, `zh ${key}`).toContain(key)
+      expect(enKeys, `en ${key}`).toContain(key)
+    }
+  })
+})
+
+describe('r43 日历跳转面板：年/月标题按钮增加下拉箭头', () => {
+  const arrow = '<el-icon aria-hidden="true"><ArrowDown /></el-icon>'
+  const heading = sliceBetween(calendar, 'class="calendar-jump-heading"', '<button type="button" class="calendar-jump-close"')
+  const dayView = sliceBetween(heading, "<template v-if=\"jumpMode === 'day'\">", "<template v-else-if=\"jumpMode === 'month'\">")
+  const monthView = sliceBetween(heading, "<template v-else-if=\"jumpMode === 'month'\">", '<template v-else>')
+  const yearView = sliceBetween(heading, '<template v-else>', '</template>')
+
+  it('日期视图：年、月按钮文字仍在 span 中，箭头图标位于文字之后且仅作视觉提示', () => {
+    const buttons = jumpTitleButtons(dayView)
+    expect(buttons).toHaveLength(2)
+    const [yearButton = '', monthButton = ''] = buttons
+    expect(yearButton).toContain('@click="showYearMode"')
+    expect(yearButton).toContain("<span>{{ t('gallery.library.yearButton', { year: jumpYear }) }}</span>")
+    expect(yearButton).toContain(arrow)
+    expect(yearButton.indexOf('<span>')).toBeLessThan(yearButton.indexOf(arrow))
+    expect(monthButton).toContain('@click="showMonthMode"')
+    expect(monthButton).toContain("<span>{{ galleryMonthName(jumpMonth, locale, 'long') }}</span>")
+    expect(monthButton).toContain(arrow)
+    expect(monthButton.indexOf('<span>')).toBeLessThan(monthButton.indexOf(arrow))
+    // aria-hidden 让图标不进入按钮的可访问名称，文字仍由 span 提供。
+    expect(yearButton).toContain('<el-icon aria-hidden="true">')
+    expect(monthButton).toContain('<el-icon aria-hidden="true">')
+    expect(dayView).not.toContain('calendar-jump-caption')
+  })
+
+  it('月份视图：年按钮同样带箭头，月份说明保留；年份视图无年月标题按钮，只保留翻页箭头与年份范围', () => {
+    const monthButtons = jumpTitleButtons(monthView)
+    expect(monthButtons).toHaveLength(1)
+    const monthYearButton = monthButtons[0] ?? ''
+    expect(monthYearButton).toContain('@click="showYearMode"')
+    expect(monthYearButton).toContain("<span>{{ t('gallery.library.yearButton', { year: jumpYear }) }}</span>")
+    expect(monthYearButton).toContain(arrow)
+    expect(monthYearButton.indexOf('<span>')).toBeLessThan(monthYearButton.indexOf(arrow))
+    expect(monthView).toContain("<span class=\"calendar-jump-caption\">{{ t('gallery.library.chooseMonth') }}</span>")
+    expect(monthView).not.toContain('showMonthMode')
+    // 年份视图没有年月标题按钮，也没有下拉箭头。
+    expect(jumpTitleButtons(yearView)).toHaveLength(0)
+    expect(yearView).not.toContain('calendar-jump-title-button')
+    expect(yearView).not.toContain(arrow)
+    expect(yearView).not.toContain('showYearMode')
+    expect(yearView).not.toContain('showMonthMode')
+    expect(yearView).toContain('<el-icon aria-hidden="true"><ArrowLeft /></el-icon>')
+    expect(yearView).toContain('<el-icon aria-hidden="true"><ArrowRight /></el-icon>')
+    expect(yearView).toContain("t('gallery.library.yearRange', { from: jumpYearRange.from, to: jumpYearRange.to })")
+    expect(yearView).toContain('@click="shiftYearPage(-12)"')
+    expect(yearView).toContain('@click="shiftYearPage(12)"')
+    // 整个标题区恰有 3 个下拉箭头（日视图年/月 + 月份视图年），不会误加到年份视图或主日历标题。
+    expect(heading.split(arrow)).toHaveLength(4)
+  })
+
+  it('带箭头的年/月按钮仍绑定原处理函数，年→月→日跳转与关闭还焦点行为不变', () => {
+    const showYear = sliceBetween(calendar, 'function showYearMode(): void {', 'function showMonthMode')
+    expect(showYear).toContain('yearPage.value = yearPageFor(jumpYear.value)')
+    expect(showYear).toContain("jumpMode.value = 'year'")
+    const showMonth = sliceBetween(calendar, 'function showMonthMode(): void {', 'function shiftYearPage')
+    expect(showMonth).toContain("jumpMode.value = 'month'")
+    expect(calendar).toContain('@click="chooseJumpYear(year)"')
+    const chooseYear = sliceBetween(calendar, 'function chooseJumpYear(year: number): void {', '/** 选中月份')
+    expect(chooseYear).toContain("jumpMode.value = 'month'")
+    expect(chooseYear).toContain("emit('update:month', targetMonth)")
+    const chooseMonth = sliceBetween(calendar, 'function chooseJumpMonth(month: number): void {', '/** 选中某天')
+    expect(chooseMonth).toContain("jumpMode.value = 'day'")
+    expect(chooseMonth).toContain("emit('update:month', jumpMonthKey.value)")
+    const selectDay = sliceBetween(calendar, 'function selectJumpDay(day: string): void {', 'function jumpToday')
+    expect(selectDay).toContain("emit('update:filters', { ...props.filters, date_from: day, date_to: day })")
+    expect(selectDay).toContain('closeJump()')
+    // 关闭（关闭按钮/遮罩/Esc 都走 closeJump）后焦点回到月份触发按钮。
+    expect(calendar).toContain('if (restoreFocus) void nextTick(() => monthTrigger.value?.focus())')
+    expect(calendar).toContain("if (event.key === 'Escape')")
+  })
+
+  it('标题按钮改为 inline-flex 居中并用 gap 排布，箭头图标 12px/0.78 不参与伸缩', () => {
+    const buttonRule = cssRule(calendar, '.calendar-jump-title-button')
+    expect(buttonRule).toContain('display: inline-flex;')
+    expect(buttonRule).toContain('min-height: 32px;')
+    expect(buttonRule).toContain('align-items: center;')
+    expect(buttonRule).toContain('gap: 2px;')
+    expect(buttonRule).toContain('white-space: nowrap;')
+    expect(buttonRule).not.toContain('display: block;')
+    const iconRule = cssRule(calendar, '.calendar-jump-title-button > .el-icon')
+    expect(iconRule).toContain('flex: 0 0 auto;')
+    expect(iconRule).toContain('font-size: 12px;')
+    expect(iconRule).toContain('opacity: .78;')
+  })
+})
+
+describe('r43 清除筛选：从结果行移入首页工具栏', () => {
+  it('GallerySearchPanel 新增 showClear prop 与 clear emit，工具栏行末尾在 </nav> 之后渲染清除按钮', () => {
+    expect(panel).toContain('showClear?: boolean')
+    expect(panel).toContain("const emit = defineEmits<{ 'update:modelValue': [value: GallerySearchState]; clear: [] }>()")
+    // 只有工具栏且 showClear 为真才给行加 has-clear，避免选择器或普通布局被连带改变。
+    expect(panel).toContain(":class=\"{ 'is-toolbar': toolbar, 'has-clear': toolbar && showClear }\"")
+    const rowStart = panel.indexOf('class="gallery-search-row"')
+    expect(rowStart).toBeGreaterThan(-1)
+    const row = panel.slice(rowStart, panel.indexOf('<template v-if="!hideSearch && searchExpanded">', rowStart))
+    const navEnd = row.indexOf('</nav>')
+    expect(navEnd).toBeGreaterThan(-1)
+    const clearStart = row.indexOf('class="gallery-filter-clear"')
+    expect(clearStart).toBeGreaterThan(navEnd)
+    expect(row.indexOf('</div>', clearStart)).toBeGreaterThan(clearStart)
+    const clearButton = row.slice(row.lastIndexOf('<button', clearStart), row.indexOf('</button>', clearStart) + '</button>'.length)
+    expect(clearButton).toContain('v-if="toolbar && showClear"')
+    expect(clearButton).toContain('type="button"')
+    expect(clearButton).toContain('class="gallery-filter-clear"')
+    expect(clearButton).toContain(':aria-label="t(\'gallery.clearFilters\')"')
+    expect(clearButton).toContain(':title="t(\'gallery.clearFilters\')"')
+    expect(clearButton).toContain('@click="clearFilters"')
+    // 可见文字用短标签；完整文案留给 aria-label/title，并继续供空态按钮使用。
+    expect(clearButton).toContain("{{ t('gallery.clearFiltersShort') }}")
+    expect(clearButton).not.toContain("{{ t('gallery.clearFilters') }}")
+    expect(panel).toContain("t('gallery.clearFiltersShort')")
+    expect(page).toContain("t('gallery.clearFilters')")
+  })
+
+  it('放大镜绑定 searchToggle ref；clearFilters 发出 clear 后在下一帧把焦点还给放大镜入口', () => {
+    const toggleStart = panel.indexOf('class="gallery-search-toggle"')
+    const toggle = panel.slice(panel.lastIndexOf('<button', toggleStart), panel.indexOf('</button>', toggleStart) + '</button>'.length)
+    expect(toggle).toContain('ref="searchToggle"')
+    expect(toggle).toContain('v-if="toolbar && !hideSearch"')
+    expect(panel).toContain('const searchToggle = ref<HTMLButtonElement | null>(null)')
+    const clearBody = sliceBetween(panel, 'function clearFilters()', 'watch(() => props.modelValue.query')
+    expect(clearBody.indexOf("emit('clear')")).toBeGreaterThan(-1)
+    expect(clearBody).toContain('void nextTick(() => searchToggle.value?.focus({ preventScroll: true }))')
+    // 先通知首页重置，再在清除按钮随条件隐藏后的下一帧还焦点，避免焦点丢失。
+    expect(clearBody.indexOf("emit('clear')")).toBeLessThan(clearBody.indexOf('nextTick'))
+    expect(clearBody).toContain('preventScroll: true')
+  })
+
+  it('首页以 hasAnyFilters && items.length > 0 控制清除入口，并通过 @clear="resetFilters" 接入完整重置', () => {
+    const pageTag = pageSearchPanelTag(page)
+    expect(pageTag).toContain('ref="searchPanelRef"')
+    expect(pageTag).toContain('v-model="gallerySearch"')
+    expect(pageTag).toContain(':tags="tags"')
+    expect(pageTag).toContain(':tags-loading="tagsLoading"')
+    expect(pageTag).toContain(':show-clear="hasAnyFilters && items.length > 0"')
+    expect(pageTag).toContain('@clear="resetFilters"')
+    // 属性顺序：ref → v-model → tags → tags-loading → show-clear → toolbar → clear。
+    let cursor = 0
+    for (const attribute of [
+      'ref="searchPanelRef"',
+      'v-model="gallerySearch"',
+      ':tags="tags"',
+      ':tags-loading="tagsLoading"',
+      ':show-clear="hasAnyFilters && items.length > 0"',
+      ' toolbar ',
+      '@clear="resetFilters"',
+    ]) {
+      const index = pageTag.indexOf(attribute, cursor)
+      expect(index, `属性顺序 ${attribute}`).toBeGreaterThanOrEqual(cursor)
+      cursor = index + attribute.length
+    }
+    // 真实可见条件是“筛选生效且有结果”；空态（items 为空）时工具栏不传 show-clear，只有空态按钮。
+    expect(page).toContain(':show-clear="hasAnyFilters && items.length > 0"')
+    const filtersActive = sliceBetween(page, 'const filtersActive = computed(', 'const hasAnyFilters')
+    expect(filtersActive).toContain('gallerySearchHasValue(gallerySearch.value) || Object.values(libraryFilters.value).some(Boolean)')
+    expect(page).toContain('const hasAnyFilters = filtersActive')
+    // 清除筛选复用首页完整重置：清空日期/搜索条件、恢复默认排序并收起搜索框。
+    const resetBody = sliceBetween(page, 'function resetFilters()', '/** 将双指距离吸附')
+    expect(resetBody).toContain('libraryFilters.value = {}')
+    expect(resetBody).toContain('gallerySearch.value = createGallerySearchState()')
+    expect(resetBody).toContain("sort.value = 'created_desc'")
+    expect(resetBody).toContain('searchPanelRef.value?.collapseSearch()')
+  })
+
+  it('结果行不再有清除按钮与旧样式；空态 el-button 清除筛选仍保留', () => {
+    // 旧的结果行清除按钮与样式已移除。
+    expect(page).not.toContain('<button v-if="hasAnyFilters"')
+    expect(page).not.toContain('.gallery-result-summary button')
+    expect(page).not.toContain('gallery-filter-clear')
+    const resultSummary = sliceBetween(page, '<div class="gallery-result-summary">', '</div>')
+    expect(resultSummary).toContain("{{ filtersActive ? t('gallery.foundCount', { count: total }) : t('gallery.count', { count: total }) }}")
+    expect(resultSummary).not.toContain('<button')
+    // 空态继续用完整文案的“清除筛选”按钮，与工具栏短标签分工不同。
+    expect(page).toMatch(/<section v-else-if="!loading && !error && filtersActive" class="gallery-empty gallery-filter-empty">/)
+    const emptyState = sliceBetween(page, 'class="gallery-empty gallery-filter-empty"', '</section>')
+    expect(emptyState).toContain("<el-button @click=\"resetFilters\">{{ t('gallery.clearFilters') }}</el-button>")
+    expect(emptyState).not.toContain('gallery-filter-clear')
+  })
+})
+
+describe('r43 清除筛选样式：工具栏胶囊与 320px 窄屏收紧', () => {
+  it('.gallery-filter-clear 采用 40px 高、圆角 12 的强调色胶囊，缩写内边距且不换行，并限定在灵感库工作区', () => {
+    const rule = cssRule(refined, '.gallery-filter-clear')
+    for (const declaration of [
+      'display: inline-flex;',
+      'height: 40px;',
+      'flex: 0 0 auto;',
+      'align-items: center;',
+      'justify-content: center;',
+      'padding: 0 10px;',
+      'border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));',
+      'border-radius: 12px;',
+      'background: color-mix(in srgb, var(--surface-overlay) 72%, transparent);',
+      'color: var(--accent);',
+      'font-size: 12px;',
+      'font-weight: 600;',
+      'line-height: 1;',
+      'white-space: nowrap;',
+    ]) expect(rule, declaration).toContain(declaration)
+    expect(refined).toContain('body .gallery-workspace .gallery-filter-clear {')
+    expect(refined).toContain('body .gallery-workspace .gallery-filter-clear:hover {')
+    expect(refined).toContain('body .gallery-workspace .gallery-filter-clear:focus-visible {')
+    const hover = cssRule(refined, '.gallery-filter-clear:hover')
+    expect(hover).toContain('border-color: color-mix(in srgb, var(--accent) 42%, var(--line));')
+    expect(hover).toContain('background: var(--accent-soft);')
+    expect(hover).toContain('color: var(--accent);')
+    const focus = cssRule(refined, '.gallery-filter-clear:focus-visible')
+    expect(focus).toContain('outline: 2px solid var(--focus);')
+    expect(focus).toContain('outline-offset: 2px;')
+  })
+
+  it('基线工具栏 gap 仍为 6px；max-width: 340px 下仅 has-clear 行收紧 gap、隐藏筛选图标并收紧 clear 内边距', () => {
+    expect(cssRule(refined, '.gallery-search-row.is-toolbar')).toContain('gap: 6px;')
+    const media = mediaBlock(refined, 'max-width: 340px')
+    expect(cssRule(media, '.gallery-search-row.is-toolbar.has-clear')).toContain('gap: 4px;')
+    const tabs = cssRule(media, '.gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar')
+    expect(tabs).toContain('gap: 4px;')
+    const tab = cssRule(media, '.gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar .gallery-condition-tab')
+    expect(tab).toContain('gap: 4px;')
+    expect(tab).toContain('padding: 0 5px;')
+    // 三个筛选入口的图标（颜色环 + 标签/人数图标）在窄屏且显示清除入口时隐藏，保证中英文标签完整可读。
+    const hideStart = media.indexOf('.gallery-condition-tab > .el-icon')
+    expect(hideStart).toBeGreaterThan(-1)
+    const hideRule = media.slice(hideStart, media.indexOf('}', hideStart) + 1)
+    expect(hideRule).toContain('.condition-color-ring')
+    expect(hideRule).toContain('display: none;')
+    expect(cssRule(media, '.gallery-filter-clear')).toContain('padding: 0 8px;')
+    // 收紧规则都挂在 is-toolbar.has-clear 行下，普通工具栏与选择器不受影响。
+    expect(media).toContain('.gallery-search-row.is-toolbar.has-clear {')
+    expect(refined).toContain('@media (max-width: 340px) {')
+  })
+})
+
+describe('r43 中英文文案：新增 clearFiltersShort', () => {
+  const zhKeys = leafKeys(zh)
+  const enKeys = leafKeys(en)
+
+  it('clearFiltersShort 与 clearFilters 中英均存在且值正确；clearFilters 前缀键集合一致', () => {
+    expect(enKeys.sort()).toEqual(zhKeys.sort())
+    expect(zhKeys.filter(key => key.startsWith('clearFilters')).sort()).toEqual(['clearFilters', 'clearFiltersShort'])
+    expect(enKeys.filter(key => key.startsWith('clearFilters')).sort()).toEqual(['clearFilters', 'clearFiltersShort'])
+    // 工具栏可见短线文案保留中文四字；英文工具栏用 Clear，空态与无障碍标签仍用完整 Clear filters。
+    expect(zh.clearFiltersShort).toBe('清除筛选')
+    expect(en.clearFiltersShort).toBe('Clear')
+    expect(zh.clearFilters).toBe('清除筛选')
+    expect(en.clearFilters).toBe('Clear filters')
+  })
+
+  it('r42 的搜索/筛选/排序文案键在 r43 后仍全部保留', () => {
     for (const key of ['searchPlaceholder', 'searchConditions', 'conditionColor', 'conditionColorShort', 'conditionTags', 'conditionPeople', 'sort', 'sortNewest', 'sortOldest', 'sortEdited', 'sortColorMatch', 'clearFilters']) {
       expect(zhKeys, `zh ${key}`).toContain(key)
       expect(enKeys, `en ${key}`).toContain(key)

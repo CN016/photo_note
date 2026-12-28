@@ -24,8 +24,10 @@ const props = defineProps<{
   hideSearch?: boolean
   /** 灵感库首页的紧凑工具栏：搜索收敛为放大镜图标，颜色/标签/人数改为带文字的等宽筛选按钮。 */
   toolbar?: boolean
+  /** 首页工具栏是否显示“清除筛选”入口；与颜色/标签/人数同级，仅在筛选生效且有结果时出现。 */
+  showClear?: boolean
 }>()
-const emit = defineEmits<{ 'update:modelValue': [value: GallerySearchState] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: GallerySearchState]; clear: [] }>()
 const { t } = useI18n()
 const wheel = ref<HTMLButtonElement>()
 const brightnessTrack = ref<HTMLButtonElement>()
@@ -41,6 +43,7 @@ const peopleAdvanced = ref(false)
 const colorExpanded = ref(props.modelValue.kind === 'color')
 const searchOpen = ref(false)
 const searchInput = ref<{ focus: () => void } | null>(null)
+const searchToggle = ref<HTMLButtonElement | null>(null)
 let wheelPointerID: number | null = null
 let brightnessPointerID: number | null = null
 
@@ -107,6 +110,12 @@ function collapseSearch() {
   searchOpen.value = false
 }
 defineExpose({ collapseSearch })
+
+/** 工具栏“清除筛选”：交由首页执行完整重置；按钮随后会随筛选状态隐藏，因此把焦点交还给放大镜入口。 */
+function clearFilters() {
+  emit('clear')
+  void nextTick(() => searchToggle.value?.focus({ preventScroll: true }))
+}
 
 watch(() => props.modelValue.query, query => { if (query) searchOpen.value = true })
 
@@ -303,10 +312,11 @@ watch(() => props.modelValue.color, color => {
 
 <template>
   <section class="gallery-search-panel" :class="{ 'is-toolbar': toolbar }" :aria-label="t('gallery.searchConditions')">
-    <div class="gallery-search-row" :class="{ 'is-toolbar': toolbar }">
+    <div class="gallery-search-row" :class="{ 'is-toolbar': toolbar, 'has-clear': toolbar && showClear }">
       <!-- 首页工具栏默认只保留放大镜图标；点击后展开搜索输入，避免常驻的大搜索框占据视觉。 -->
       <button
         v-if="toolbar && !hideSearch"
+        ref="searchToggle"
         type="button"
         class="gallery-search-toggle"
         :class="{ active: searchExpanded }"
@@ -336,6 +346,17 @@ watch(() => props.modelValue.color, color => {
           <span v-if="!toolbar && modelValue.kind === option.kind && conditionHasValue" class="condition-active-dot" aria-hidden="true" />
         </button>
       </nav>
+      <!-- 清除筛选与颜色/标签/人数同为工具栏入口，不再放在结果数量旁；由首页控制仅在筛选生效且有结果时显示。 -->
+      <button
+        v-if="toolbar && showClear"
+        type="button"
+        class="gallery-filter-clear"
+        :aria-label="t('gallery.clearFilters')"
+        :title="t('gallery.clearFilters')"
+        @click="clearFilters"
+      >
+        {{ t('gallery.clearFiltersShort') }}
+      </button>
     </div>
 
     <template v-if="!hideSearch && searchExpanded">

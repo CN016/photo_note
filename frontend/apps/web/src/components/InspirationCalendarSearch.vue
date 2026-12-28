@@ -356,11 +356,20 @@ onBeforeUnmount(() => {
         <header class="calendar-jump-header">
           <div class="calendar-jump-heading">
             <template v-if="jumpMode === 'day'">
-              <button type="button" class="calendar-jump-title-button" @click="showYearMode">{{ t('gallery.library.yearButton', { year: jumpYear }) }}</button>
-              <button type="button" class="calendar-jump-title-button" @click="showMonthMode">{{ galleryMonthName(jumpMonth, locale, 'long') }}</button>
+              <button type="button" class="calendar-jump-title-button" @click="showYearMode">
+                <span>{{ t('gallery.library.yearButton', { year: jumpYear }) }}</span>
+                <el-icon aria-hidden="true"><ArrowDown /></el-icon>
+              </button>
+              <button type="button" class="calendar-jump-title-button" @click="showMonthMode">
+                <span>{{ galleryMonthName(jumpMonth, locale, 'long') }}</span>
+                <el-icon aria-hidden="true"><ArrowDown /></el-icon>
+              </button>
             </template>
             <template v-else-if="jumpMode === 'month'">
-              <button type="button" class="calendar-jump-title-button" @click="showYearMode">{{ t('gallery.library.yearButton', { year: jumpYear }) }}</button>
+              <button type="button" class="calendar-jump-title-button" @click="showYearMode">
+                <span>{{ t('gallery.library.yearButton', { year: jumpYear }) }}</span>
+                <el-icon aria-hidden="true"><ArrowDown /></el-icon>
+              </button>
               <span class="calendar-jump-caption">{{ t('gallery.library.chooseMonth') }}</span>
             </template>
             <template v-else>
@@ -520,7 +529,8 @@ onBeforeUnmount(() => {
 .calendar-jump-panel { position: fixed; display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 24px); padding: 12px; overflow-y: auto; border: 1px solid var(--line); border-radius: 18px; background: var(--surface-overlay); color: var(--ink); box-shadow: var(--shadow); outline: none; overscroll-behavior: contain; }
 .calendar-jump-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .calendar-jump-heading { display: flex; min-width: 0; align-items: center; gap: 2px; }
-.calendar-jump-title-button { min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.calendar-jump-title-button { display: inline-flex; min-height: 32px; align-items: center; gap: 2px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.calendar-jump-title-button > .el-icon { flex: 0 0 auto; font-size: 12px; opacity: .78; }
 .calendar-jump-title-button:hover { background: var(--accent-soft); }
 .calendar-jump-caption { padding: 0 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .calendar-jump-nav, .calendar-jump-close { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; }

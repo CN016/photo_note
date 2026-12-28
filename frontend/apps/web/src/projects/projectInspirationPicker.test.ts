@@ -101,9 +101,20 @@ describe('选择器复用灵感库色系/标签/人数筛选', () => {
     // 灵感库首页改为传 toolbar 使用紧凑工具栏；选择器仍只传 hide-search，不传 toolbar。
     expect(pickerTemplate).toMatch(/<GallerySearchPanel[^>]*hide-search[^>]*\/>/)
     expect(pickerTemplate).not.toMatch(/<GallerySearchPanel[^>]*\btoolbar\b[^>]*\/>/)
-    expect(galleryPage).toContain('<GallerySearchPanel ref="searchPanelRef" v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" toolbar />')
+    // r43：首页工具栏传入清除筛选开关与 clear 事件；标签顺序为 ref → v-model → tags → tags-loading → show-clear → toolbar → clear。
+    expect(galleryPage).toContain('<GallerySearchPanel ref="searchPanelRef" v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="hasAnyFilters && items.length > 0" toolbar @clear="resetFilters" />')
     expect(galleryPage).not.toContain('<GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" hide-search />')
     expect(galleryPage).not.toMatch(/<GallerySearchPanel[^>]*hide-search[^>]*\/>/)
+    // 清除筛选入口只挂在首页工具栏上；选择器不传 show-clear，也没有清除按钮。
+    const pickerTag = pickerTemplate.match(/<GallerySearchPanel[^>]*\/>/)?.[0] ?? ''
+    expect(pickerTag).toContain('hide-search')
+    expect(pickerTag).not.toMatch(/\bshow-clear\b/)
+    expect(pickerTag).not.toContain('@clear')
+    expect(picker).not.toContain('show-clear')
+    expect(picker).not.toContain('@clear')
+    expect(picker).not.toContain('gallery-filter-clear')
+    expect(searchPanel).toContain('v-if="toolbar && showClear"')
+    expect(searchPanel).toContain("'has-clear': toolbar && showClear")
   })
 
   it('搜索与色系/标签/人数条件合并为同一请求，并加载标签供条件面板使用', () => {

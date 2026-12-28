@@ -850,10 +850,10 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
 
       <InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />
 
-      <GallerySearchPanel ref="searchPanelRef" v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" toolbar />
+      <GallerySearchPanel ref="searchPanelRef" v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="hasAnyFilters && items.length > 0" toolbar @clear="resetFilters" />
 
       <div v-if="items.length" class="gallery-meta">
-        <div class="gallery-result-summary"><span>{{ filtersActive ? t('gallery.foundCount', { count: total }) : t('gallery.count', { count: total }) }}</span><button v-if="hasAnyFilters" type="button" @click="resetFilters">{{ t('gallery.clearFilters') }}</button></div>
+        <div class="gallery-result-summary"><span>{{ filtersActive ? t('gallery.foundCount', { count: total }) : t('gallery.count', { count: total }) }}</span></div>
         <!-- 自绘排序浮层直接锚定在排序按钮下方并覆盖在图片之上，不再经过 ElDropdown/Popper 的缩放过渡与重新定位。 -->
         <div class="gallery-sort" :class="{ 'is-open': sortMenuOpen }" @keydown.esc.stop.prevent="closeSortMenu(true)">
           <div v-if="sortMenuOpen" class="gallery-sort-backdrop" aria-hidden="true" @click="closeSortMenu(true)" @touchmove.prevent @wheel.prevent></div>
@@ -974,7 +974,6 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
 .gallery-create-fab :deep(.create-fab) { bottom: calc(86px + env(safe-area-inset-bottom)); }
 .gallery-meta { justify-content: space-between; margin: 6px 0 6px; }
 .gallery-result-summary { display: flex; align-items: center; gap: 10px; }
-.gallery-result-summary button { padding: 4px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
 .gallery-sort { position: relative; display: flex; align-items: center; }
 .gallery-sort-backdrop { position: fixed; z-index: 55; inset: 0; background: transparent; }
 /* 自绘排序浮层：锚定在排序按钮正下方并直接盖在图片网格之上，不参与文档流，也不从页面底部过渡。 */

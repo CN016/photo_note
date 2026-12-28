@@ -405,6 +405,66 @@ body .gallery-workspace .gallery-condition-tab .condition-tab-label {
   white-space: nowrap;
 }
 
+/*
+ * 清除筛选与颜色/标签/人数同为工具栏入口：同为 40px 高、圆角 12 的胶囊，
+ * 用强调色文字与描边区分“操作”而非“筛选条件”；只在筛选生效且有结果时出现。
+ */
+body .gallery-workspace .gallery-filter-clear {
+  display: inline-flex;
+  height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-overlay) 72%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+
+body .gallery-workspace .gallery-filter-clear:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+body .gallery-workspace .gallery-filter-clear:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 320px 级别窄屏且显示清除入口时，五个控件同行最紧：隐藏筛选图标并收紧间距，保证中英文标签完整可读。 */
+@media (max-width: 340px) {
+  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear {
+    gap: 4px;
+  }
+
+  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar {
+    gap: 4px;
+  }
+
+  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar .gallery-condition-tab {
+    gap: 4px;
+    padding: 0 5px;
+  }
+
+  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar .gallery-condition-tab > .el-icon,
+  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar .condition-color-ring {
+    display: none;
+  }
+
+  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-filter-clear {
+    padding: 0 8px;
+  }
+}
+
 body .gallery-workspace .gallery-search-panel.is-toolbar .gallery-condition-body.text-condition {
   padding: 0;
   border: 0;
