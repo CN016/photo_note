@@ -133,7 +133,7 @@ describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
     expect(dayContent).toContain('class="calendar-search-lunar"')
     expect(dayContent).not.toContain('calendar-search-day-count')
     // 数量徽标自身是独立元素，源码位置在日期内容闭合之后。
-    expect(dayCell).toContain('<small v-if="dayCount(day)" class="calendar-search-day-count" :class="{ \'is-wide\': dayCount(day) >= 1000 }">{{ badgeNumber(dayCount(day)) }}</small>')
+    expect(dayCell).toContain('<small v-if="dayCount(day, page.key)" class="calendar-search-day-count" :class="{ \'is-wide\': dayCount(day, page.key) >= 1000 }">{{ badgeNumber(dayCount(day, page.key)) }}</small>')
     expect(dayCell.indexOf('class="calendar-search-day-count"')).toBeGreaterThan(content.end)
   })
 
@@ -168,10 +168,10 @@ describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
     expect(baseStyle).toContain('.calendar-search-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 9.5px;')
     expect(baseStyle).toMatch(/\.calendar-search-day-count \{[^}]*font-size: 10\.5px;/)
     // 移动端 6 周（is-compact）收紧。
-    expect(mobile).toContain('.calendar-search.is-compact .calendar-search-day { padding: 0 3px; }')
-    expect(mobile).toContain('.calendar-search.is-compact .calendar-search-day-head strong { font-size: 12.5px;')
-    expect(mobile).toContain('.calendar-search.is-compact .calendar-search-lunar { font-size: 9px;')
-    expect(mobile).toContain('.calendar-search.is-compact .calendar-search-day-count { font-size: 10px;')
+    expect(mobile).toContain('.calendar-search-page.is-compact .calendar-search-day { padding: 0 3px; }')
+    expect(mobile).toContain('.calendar-search-page.is-compact .calendar-search-day-head strong { font-size: 12.5px;')
+    expect(mobile).toContain('.calendar-search-page.is-compact .calendar-search-lunar { font-size: 9px;')
+    expect(mobile).toContain('.calendar-search-page.is-compact .calendar-search-day-count { font-size: 10px;')
     // 桌面端基础字号。
     expect(desktop).toContain('.calendar-search-day-head strong { font-size: 14px; }')
     expect(desktop).toContain('.calendar-search-lunar { font-size: 10px; line-height: 1.15; }')
@@ -179,10 +179,10 @@ describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
     // 桌面日期格把日期/农历与数量作为一个整体居中，徽标紧跟文字。
     expect(desktop).toContain('.calendar-search-day { grid-template-columns: auto auto; justify-content: center; padding: 2px 6px; border-radius: 10px; }')
     // 桌面端 6 周同样收紧。
-    expect(desktop).toContain('.calendar-search.is-compact .calendar-search-day { padding: 1px 6px; }')
-    expect(desktop).toContain('.calendar-search.is-compact .calendar-search-day-head strong { font-size: 13px;')
-    expect(desktop).toContain('.calendar-search.is-compact .calendar-search-lunar { font-size: 9.5px;')
-    expect(desktop).toContain('.calendar-search.is-compact .calendar-search-day-count { font-size: 10.5px;')
+    expect(desktop).toContain('.calendar-search-page.is-compact .calendar-search-day { padding: 1px 6px; }')
+    expect(desktop).toContain('.calendar-search-page.is-compact .calendar-search-day-head strong { font-size: 13px;')
+    expect(desktop).toContain('.calendar-search-page.is-compact .calendar-search-lunar { font-size: 9.5px;')
+    expect(desktop).toContain('.calendar-search-page.is-compact .calendar-search-day-count { font-size: 10.5px;')
   })
 
   it('日历高度保持 272px（移动）/348px（桌面）；is-compact 仅由 6 周控制；无每日预览与紧凑视口引用', () => {
@@ -193,9 +193,10 @@ describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
     expect(baseStyle).toContain('min-height: 272px;')
     expect(desktop).toContain('height: 348px;')
     expect(desktop).toContain('min-height: 348px;')
-    // 6 周是 is-compact 的唯一来源；5 周与 6 周都不再因预览切换布局。
+    // 6 周是 is-compact 的唯一来源；根节点保留当前月状态，r48 每个月份页各带一份 is-compact 供 5/6 周并行渲染。
     expect(calendar).toContain(":class=\"{ 'is-loading': loading, 'is-compact': calendarWeeks >= 6 }\"")
-    expect(calendar.match(/'is-compact':/g) ?? []).toHaveLength(1)
+    expect(calendar.match(/'is-compact':/g) ?? []).toHaveLength(2)
+    expect(calendar).toContain(":class=\"{ 'is-compact': page.compact, 'is-current': page.key === effectiveMonth }\"")
     expect(calendar).toContain('const calendarWeeks = computed(() => galleryCalendarWeekCount(effectiveMonth.value))')
     // 桌面每日预览已整体移除：不再有缩略图、紧凑视口 hook、compact 标志和预览容器样式。
     expect(calendar).not.toContain('previews')
@@ -207,7 +208,9 @@ describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
 
   it('以北京时间今天为最晚边界：当前月禁用下月箭头，未来日、未来月、未来年均不渲染', () => {
     expect(calendar).toContain('galleryCalendarDaysUntil,')
-    expect(calendar).toContain('const calendar = computed(() => galleryCalendarDaysUntil(effectiveMonth.value, today.value))')
+    // r48：主日历按月份页渲染，每一页都调用截止到今天的网格工具，未来日期不渲染。
+    expect(calendar).toContain('const calendarPages = computed(() => {')
+    expect(calendar).toContain('visibleCalendar: galleryCalendarDaysUntil(key, today.value).slice(0, weeks * 7)')
     // 可见徽标不加千分位，4 位数也可在窄格中与右侧数量并存；读屏标签仍保留完整本地化数字。
     expect(calendar).toContain("const badgeNumber = (value: number) => new Intl.NumberFormat(locale.value, { useGrouping: false }).format(value)")
     expect(calendar).toContain('const canNextMonth = computed(() => effectiveMonth.value < currentMonth.value)')
@@ -260,14 +263,14 @@ describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
     // 取消 r45 向两侧借 6px 的负外边距，卡片在窄屏不再贴边。
     expect(mainNarrow).not.toContain('calc(100% + 12px)')
     expect(mainNarrow).not.toContain('margin: 0 -6px 4px')
-    expect(mainNarrow).toContain('.calendar-search.is-compact .calendar-search-day { column-gap: 1px; padding: 1px 2px; }')
-    expect(mainNarrow).toContain('.calendar-search.is-compact .calendar-search-day-count { padding: 0 2px; font-size: 9.5px; line-height: 1.1; }')
-    expect(mainNarrow).toContain('.calendar-search.is-compact .calendar-search-day-count.is-wide { padding: 0 1px; font-size: 7.5px; line-height: 1.1; }')
+    expect(mainNarrow).toContain('.calendar-search-page.is-compact .calendar-search-day { column-gap: 1px; padding: 1px 2px; }')
+    expect(mainNarrow).toContain('.calendar-search-page.is-compact .calendar-search-day-count { padding: 0 2px; font-size: 9.5px; line-height: 1.1; }')
+    expect(mainNarrow).toContain('.calendar-search-page.is-compact .calendar-search-day-count.is-wide { padding: 0 1px; font-size: 7.5px; line-height: 1.1; }')
     const tiny = mediaBlock(calendar, 'max-width: 360px')
     expect(tiny).toContain('.calendar-search { width: 100%; margin: 0 0 4px; padding: 8px 6px; }')
-    expect(tiny).toContain('.calendar-search.is-compact .calendar-search-day { padding: 1px 1px; }')
-    expect(tiny).toContain('.calendar-search.is-compact .calendar-search-day-count { padding: 0 1px; font-size: 9px; }')
-    expect(tiny).toContain('.calendar-search.is-compact .calendar-search-day-count.is-wide { font-size: 7px; }')
+    expect(tiny).toContain('.calendar-search-page.is-compact .calendar-search-day { padding: 1px 1px; }')
+    expect(tiny).toContain('.calendar-search-page.is-compact .calendar-search-day-count { padding: 0 1px; font-size: 9px; }')
+    expect(tiny).toContain('.calendar-search-page.is-compact .calendar-search-day-count.is-wide { font-size: 7px; }')
     // 千位以上徽标在 430 基准宽度也收紧，4 位数不挤掉农历。
     expect(calendar).toContain('.calendar-search-day-count.is-wide { padding: 0 2px; font-size: 8px; line-height: 1.15; }')
     expect(calendar).toContain('.calendar-jump-day-count.is-wide { padding: 0 1px; font-size: 8px; }')

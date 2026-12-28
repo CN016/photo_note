@@ -48,7 +48,7 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(calendar).not.toContain('grid-template-rows: repeat(6, var(--calendar-row))')
     expect(calendar).toContain('height: 272px;')
     expect(calendar).toContain('height: 348px;')
-    expect(calendar).toContain('dayCount(day)')
+    expect(calendar).toContain('dayCount(day, page.key)')
     expect(calendar).toContain('selectedDate === day')
     expect(calendar).toContain('emit(\'update:filters\', { ...props.filters, date_from: value, date_to: value })')
     expect(calendar).toContain('const target = galleryClampMonth(shiftGalleryMonth(effectiveMonth.value, delta), today.value)')

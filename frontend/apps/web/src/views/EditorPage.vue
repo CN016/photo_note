@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { loadDetailImage, loadManagedDetailImage, takeDetailRecord } from '../images/detailImages'
+import { loadDetailImage, loadManagedDetailImage, preloadInspirationDetail, takeDetailRecord, type PreparedInspirationDetail } from '../images/detailImages'
 import EditorToolSurface from '../components/EditorToolSurface.vue'
 import ColorPaletteRing from '../components/ColorPaletteRing.vue'
 import ImageAnchorMarker from '../components/ImageAnchorMarker.vue'
@@ -52,7 +52,7 @@ interface AnchorMoveDraft { anchorId: string; pointerId: number; startX: number;
 interface AnchorLabelResizeDraft { anchorId: string; pointerId: number; startX: number; startY: number; startScale: number; scale: number }
 interface WatermarkMoveDraft { pointerId: number; startX: number; startY: number; viewX: number; viewY: number }
 /** 详情单指左右滑动状态：先判定横向/纵向，纵向滚动与第二指加入都立即取消。 */
-interface DetailSwipeGesture { identifier: number; startX: number; startY: number; startedAt: number; axis: 'x' | 'y' | null; moved: boolean }
+interface DetailSwipeGesture { identifier: number; startX: number; startY: number; axis: 'x' | 'y' | null; lastX: number; lastTime: number; velocity: number }
 /** 全屏查看里的单指平移或双指缩放；两种手势都保留用户选择的位置和比例。 */
 type FullscreenGesture =
   | { mode: 'pan'; startX: number; startY: number; startFrame: FullscreenFrame; moved: boolean; startedAt: number }
@@ -352,6 +352,30 @@ const activeDetailSequence = computed(() => {
 const detailSwipeLoading = ref(false)
 let detailSwipeGesture: DetailSwipeGesture | null = null
 let swipeClickTimer: ReturnType<typeof setTimeout> | undefined
+/** r48 图片翻页：与策划脚本翻页一致的页间距、时长、阈值与轨道状态。 */
+const DETAIL_PAGE_GAP = 12
+const DETAIL_PAGE_TRANSITION_MS = 320
+const DETAIL_SWIPE_MIN_START = 10
+const DETAIL_SWIPE_THRESHOLD_RATIO = 0.18
+const DETAIL_SWIPE_VELOCITY = 0.38
+const detailStageViewport = ref<HTMLElement | null>(null)
+const detailPageWidth = ref(0)
+/** 仅在拖动/过渡/交接期间展开轨道并挂载相邻图片预览；静止时 DOM 仍只有当前这张图。 */
+const detailPagerExpanded = ref(false)
+const detailPagerDragging = ref(false)
+const detailPagerAnimate = ref(true)
+const detailPagerOffset = ref(0)
+const detailPagerTurning = ref(false)
+/** 路由已切到目标图片、但新图尚未绘制完成时，用目标页预览图覆盖舞台，避免滑到一半变黑/闪回。 */
+const detailPagerHandoff = ref(false)
+/** 相邻图片的 1600px 预览（来自图库预取队列）；只保留当前相邻与交接目标，离开详情即释放引用。 */
+const detailPreviews = ref<Record<string, PreparedInspirationDetail>>({})
+let detailTurnDelta: -1 | 0 | 1 = 0
+let detailTurnTimer: ReturnType<typeof setTimeout> | undefined
+let detailViewportObserver: ResizeObserver | null = null
+let detailHandoffFrame = 0
+let detailPagePrefetching = false
+let detailHandoffToken = 0
 
 /** 详情页只展示已采集到的属性；元数据中的空值不会占据面板空间。 */
 const imageMetadataSections = computed(() => {
@@ -429,6 +453,32 @@ const canSwipeDetail = computed(() => isExisting.value && !managementMode.value 
   && !zoomActive.value && !zoomFullscreen.value && !detailImageMenuOpen.value
   && !transformDialog.value && !movingAnchor.value && !resizingAnchor.value
   && !detailSwipeLoading.value && !error.value)
+/** 当前展开的图片页：仅当翻页轨道展开时加入上一张/下一张；每页带预取预览（当前页为实时画布）。 */
+const detailPagerPages = computed(() => {
+  const id = itemId.value
+  const sequence = activeDetailSequence.value
+  if (!detailPagerExpanded.value || !sequence) return [{ id, preview: detailPreviews.value[id] ?? null }]
+  const prev = adjacentGalleryDetailID(sequence.ids, id, -1)
+  const next = adjacentGalleryDetailID(sequence.ids, id, 1)
+  const pages: { id: string; preview: PreparedInspirationDetail | null }[] = []
+  if (prev) pages.push({ id: prev, preview: detailPreviews.value[prev] ?? null })
+  pages.push({ id, preview: detailPreviews.value[id] ?? null })
+  if (next) pages.push({ id: next, preview: detailPreviews.value[next] ?? null })
+  return pages
+})
+/** 模板按上一张/当前/下一张显式渲染（避免 v-for 把实时画布的 ref 变成数组），这里给出两侧 id。 */
+const detailPagerPrev = computed(() => {
+  const sequence = activeDetailSequence.value
+  return detailPagerExpanded.value && sequence ? adjacentGalleryDetailID(sequence.ids, itemId.value, -1) : ''
+})
+const detailPagerNext = computed(() => {
+  const sequence = activeDetailSequence.value
+  return detailPagerExpanded.value && sequence ? adjacentGalleryDetailID(sequence.ids, itemId.value, 1) : ''
+})
+const detailPagerIndex = computed(() => detailPagerPrev.value ? 1 : 0)
+const detailTrackStyle = computed(() => ({
+  transform: `translate3d(${-(detailPagerIndex.value * (detailPageWidth.value + DETAIL_PAGE_GAP)) + detailPagerOffset.value}px, 0, 0)`,
+}))
 const hasUnsavedChanges = computed(() => {
   if (editSnapshot.value === '') return false
   const documentChanged = JSON.stringify(documentData.value) !== editSnapshot.value
@@ -670,22 +720,208 @@ function resetDetailForSwipeSwitch(): void {
 
 function beginDetailSwipe(event: TouchEvent): void {
   detailSwipeGesture = null
-  if (!canSwipeDetail.value || event.touches.length !== 1) return
+  if (!canSwipeDetail.value || detailPagerTurning.value || detailPagerDragging.value || event.touches.length !== 1) return
   const target = event.target
   // canvas 自身带 role=button，因此不能按 role 排除；只跳过真正可交互控件、锚点与水印手柄。
   if (target instanceof Element && target.closest('button,a,input,textarea,select,[contenteditable="true"],[role="slider"],.image-anchor,.image-anchor-resize,.image-watermark')) return
   const touch = event.touches[0]
   if (!touch) return
-  detailSwipeGesture = {
-    identifier: touch.identifier, startX: touch.clientX, startY: touch.clientY, startedAt: Date.now(), axis: null, moved: false,
+  detailSwipeGesture = { identifier: touch.identifier, startX: touch.clientX, startY: touch.clientY, axis: null, lastX: touch.clientX, lastTime: performance.now(), velocity: 0 }
+}
+
+/** 与策划翻页一致的减少动态效果判断：开启时跳过轨道动画，直接切换图片。 */
+function detailPrefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function measureDetailViewport(): void {
+  const width = detailStageViewport.value?.clientWidth ?? 0
+  if (width > 0) detailPageWidth.value = width
+}
+
+/** 当前已挂载的相邻页 id（-1 上一张 / 1 下一张）；不存在时返回空字符串。 */
+function detailPagerNeighbor(delta: -1 | 1): string {
+  const index = detailPagerIndex.value
+  return detailPagerPages.value[index + delta]?.id || ''
+}
+
+/** 首尾页继续向外拖动时使用与策划翻页一致的阻尼，跟手但不露出大块空白。 */
+function detailDragOffset(dx: number): number {
+  if (dx < 0 && !detailPagerNeighbor(1)) return dx * 0.28
+  if (dx > 0 && !detailPagerNeighbor(-1)) return dx * 0.28
+  return dx
+}
+
+/** 开始横向拖动：挂载相邻图片预览、测量舞台宽度并关闭过渡，让图片 1:1 跟手。 */
+function expandDetailPager(): void {
+  measureDetailViewport()
+  detailPagerOffset.value = 0
+  detailPagerExpanded.value = true
+  detailPagerDragging.value = true
+  detailPagerAnimate.value = false
+  ensureDetailNeighbors()
+}
+
+/** 第二指加入捏合或页面接管手势：立即收起翻页轨道，避免缩放时舞台停在半页位置。 */
+function abortDetailPagerDrag(): void {
+  if (!detailPagerDragging.value) return
+  if (detailTurnTimer !== undefined) { clearTimeout(detailTurnTimer); detailTurnTimer = undefined }
+  detailTurnDelta = 0
+  endDetailPagerTurnVisuals()
+}
+
+/** 拖动松手后的吸附：delta=0 回弹当前图，±1 滑向相邻页；320ms 后提交或收起。 */
+function finishDetailTurn(delta: -1 | 0 | 1): void {
+  detailPagerDragging.value = false
+  detailTurnDelta = delta
+  detailPagerAnimate.value = true
+  detailPagerOffset.value = delta === 0 ? 0 : -delta * (Math.max(1, detailPageWidth.value) + DETAIL_PAGE_GAP)
+  detailPagerTurning.value = true
+  if (detailPrefersReducedMotion()) { completeDetailTurn(); return }
+  if (detailTurnTimer !== undefined) clearTimeout(detailTurnTimer)
+  detailTurnTimer = setTimeout(completeDetailTurn, DETAIL_PAGE_TRANSITION_MS)
+}
+
+/** 收起轨道并恢复动画；等待两帧无过渡采样，避免收起时基准位置变化被当成位移动画重播。 */
+function endDetailPagerTurnVisuals(): void {
+  detailPagerHandoff.value = false
+  detailPagerTurning.value = false
+  detailPagerDragging.value = false
+  detailPagerExpanded.value = false
+  detailPagerAnimate.value = false
+  detailPagerOffset.value = 0
+  detailTurnDelta = 0
+  detailHandoffToken += 1
+  if (detailHandoffFrame) { cancelAnimationFrame(detailHandoffFrame); detailHandoffFrame = 0 }
+  void nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+    // 两帧内若已开始下一次拖动/翻页或交接，保持无过渡，避免新跟手被旧定时帧打开动画。
+    if (!detailPagerDragging.value && !detailPagerTurning.value && !detailPagerHandoff.value) detailPagerAnimate.value = true
+  })))
+  ensureDetailNeighbors()
+}
+
+/** 过渡结束：有目标页则更新序列并切换路由；否则回弹当前图。 */
+function completeDetailTurn(): void {
+  if (detailTurnTimer !== undefined) { clearTimeout(detailTurnTimer); detailTurnTimer = undefined }
+  const delta = detailTurnDelta
+  detailTurnDelta = 0
+  if (delta === 0) { endDetailPagerTurnVisuals(); return }
+  const nextId = adjacentGalleryDetailID(activeDetailSequence.value?.ids ?? [], itemId.value, delta)
+  if (!nextId) { endDetailPagerTurnVisuals(); return }
+  suppressSwipeClick()
+  void commitDetailPage(nextId)
+}
+
+/** 更新序列指针并用 replace 切换到目标图；历史条目与图库来源 token 保持不变。 */
+async function commitDetailPage(nextId: string): Promise<void> {
+  const sequence = activeDetailSequence.value
+  if (!sequence || !sequence.ids.includes(nextId) || !setGalleryDetailCurrent(detailScope.value, sequence.token, nextId)) {
+    endDetailPagerTurnVisuals()
+    return
+  }
+  try {
+    await router.replace({
+      name: 'edit-inspiration', params: { id: nextId }, query: route.query,
+      state: { ...(window.history.state || {}), galleryDetailKey: sequence.token },
+    })
+  } catch {
+    endDetailPagerTurnVisuals()
   }
 }
 
-/** 单指先锁定方向：纵向滚动交给浏览器，横向超过阈值后取消长按与后续 click。 */
+/** 键盘左右键与滑动共用：先挂载相邻页再滑向目标；末尾分页或减少动态效果时退回即时切换。 */
+function turnDetailPage(delta: -1 | 1): void {
+  if (!canSwipeDetail.value || detailPagerTurning.value || detailPagerDragging.value) return
+  const nextId = adjacentGalleryDetailID(activeDetailSequence.value?.ids ?? [], itemId.value, delta)
+  if (!nextId || detailPrefersReducedMotion()) { void navigateDetail(delta); return }
+  measureDetailViewport()
+  detailPagerExpanded.value = true
+  detailPagerDragging.value = false
+  detailPagerAnimate.value = false
+  detailPagerOffset.value = 0
+  detailTurnDelta = delta
+  detailPagerTurning.value = true
+  ensureDetailNeighbors()
+  void nextTick(() => {
+    void detailStageViewport.value?.querySelector<HTMLElement>('.detail-stage-track')?.offsetWidth
+    detailPagerAnimate.value = true
+    detailPagerOffset.value = -delta * (Math.max(1, detailPageWidth.value) + DETAIL_PAGE_GAP)
+    if (detailTurnTimer !== undefined) clearTimeout(detailTurnTimer)
+    detailTurnTimer = setTimeout(completeDetailTurn, DETAIL_PAGE_TRANSITION_MS)
+  })
+}
+
+/** 相邻图预取：只保留上一张/下一张与交接目标的预览引用；失败时滑入页显示深色占位，不阻塞翻页。 */
+function ensureDetailNeighbors(): void {
+  const sequence = activeDetailSequence.value
+  if (!sequence || managementMode.value || route.query.returnTo) return
+  const prev = adjacentGalleryDetailID(sequence.ids, itemId.value, -1)
+  const next = adjacentGalleryDetailID(sequence.ids, itemId.value, 1)
+  const keep = new Set<string>([prev, next].filter(Boolean) as string[])
+  if (detailPagerHandoff.value) keep.add(itemId.value)
+  const retained: Record<string, PreparedInspirationDetail> = {}
+  for (const id of keep) if (detailPreviews.value[id]) retained[id] = detailPreviews.value[id]
+  if (Object.keys(retained).length !== Object.keys(detailPreviews.value).length) detailPreviews.value = retained
+  for (const id of [prev, next]) {
+    if (!id || detailPreviews.value[id]) continue
+    const record = sequence.records.find(item => item.business_id === id)
+    if (!record) continue
+    void preloadInspirationDetail(record).then(prepared => {
+      const current = activeDetailSequence.value
+      if (!current || !current.ids.includes(id)) return
+      const stillNeeded = id === adjacentGalleryDetailID(current.ids, itemId.value, -1)
+        || id === adjacentGalleryDetailID(current.ids, itemId.value, 1)
+        || (detailPagerHandoff.value && id === itemId.value)
+      if (!stillNeeded) return
+      detailPreviews.value = { ...detailPreviews.value, [id]: prepared }
+    }).catch(() => { /* 预览失败保留深色占位；提交后由 loadExisting 决定是否显示错误 */ })
+  }
+  if (!next && sequence.ids.length < sequence.total && !detailPagePrefetching) void ensureNextDetailPage()
+}
+
+/** 当前是已加载序列的最后一张且图库还有下一页时，后台预取下一页，让继续左滑也能展示真实下一页。 */
+async function ensureNextDetailPage(): Promise<void> {
+  const sequence = activeDetailSequence.value
+  if (!sequence || detailPagePrefetching || sequence.ids.length >= sequence.total || adjacentGalleryDetailID(sequence.ids, itemId.value, 1)) return
+  detailPagePrefetching = true
+  try {
+    const result = await api.inspirations(sequence.page + 1, sequence.pageSize, sequence.request)
+    const updated = appendGalleryDetailPage(detailScope.value, sequence.token, result.items, result.page, result.total)
+    if (updated && baseDetailSequence.value?.token === sequence.token) {
+      baseDetailSequence.value = updated
+      ensureDetailNeighbors()
+    }
+  } catch { /* 预取失败时继续使用 navigateDetail 的即时分页与错误提示兜底 */ }
+  finally { detailPagePrefetching = false }
+}
+
+/** 新画布绘制完成（或加载失败）后结束交接，收起预览覆盖层与轨道。 */
+function completeDetailHandoff(): void {
+  if (!detailPagerHandoff.value) return
+  detailPagerHandoff.value = false
+  detailPagerTurning.value = false
+  detailPagerDragging.value = false
+  detailPagerExpanded.value = false
+  detailPagerAnimate.value = false
+  detailPagerOffset.value = 0
+  detailTurnDelta = 0
+  detailHandoffToken += 1
+  if (detailHandoffFrame) { cancelAnimationFrame(detailHandoffFrame); detailHandoffFrame = 0 }
+  void nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!detailPagerDragging.value && !detailPagerTurning.value && !detailPagerHandoff.value) detailPagerAnimate.value = true
+  })))
+  ensureDetailNeighbors()
+}
+
+/** 单指先锁方向：纵向滚动交给浏览器，横向锁定后挂载相邻页、1:1 跟手并抑制合成 click。 */
 function moveDetailSwipe(event: TouchEvent): void {
   const gesture = detailSwipeGesture
   if (!gesture) return
-  if (event.touches.length !== 1) { detailSwipeGesture = null; return }
+  if (event.touches.length !== 1) {
+    detailSwipeGesture = null
+    abortDetailPagerDrag()
+    return
+  }
   const touch = Array.from(event.touches).find(item => item.identifier === gesture.identifier)
   if (!touch) return
   const dx = touch.clientX - gesture.startX
@@ -696,30 +932,57 @@ function moveDetailSwipe(event: TouchEvent): void {
       detailImageLongPress.cancel()
       return
     }
-    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    if (Math.abs(dx) > DETAIL_SWIPE_MIN_START && Math.abs(dx) > Math.abs(dy) * 1.25) {
       gesture.axis = 'x'
-      gesture.moved = true
       detailImageLongPress.cancel()
       suppressSwipeClick()
-    }
-    return
+      expandDetailPager()
+    } else return
   }
-  if (gesture.axis === 'x') gesture.moved = true
+  if (gesture.axis !== 'x') return
+  if (event.cancelable) event.preventDefault()
+  const now = performance.now()
+  const elapsed = Math.max(1, now - gesture.lastTime)
+  gesture.velocity = (touch.clientX - gesture.lastX) / elapsed
+  gesture.lastX = touch.clientX
+  gesture.lastTime = now
+  detailPagerOffset.value = detailDragOffset(dx)
+  if (Math.abs(dx) > DETAIL_SWIPE_MIN_START) suppressSwipeClick()
 }
 
+/** 松手后按 18% 页宽或 0.38px/ms 速度吸附翻页；首尾/未挂载目标时回弹或退回即时切换。 */
 function endDetailSwipe(event: TouchEvent): void {
   const gesture = detailSwipeGesture
   detailSwipeGesture = null
-  if (!gesture || gesture.axis !== 'x') return
+  if (!gesture || gesture.axis !== 'x' || !detailPagerDragging.value) return
   const touch = Array.from(event.changedTouches).find(item => item.identifier === gesture.identifier) ?? event.changedTouches[0]
-  if (!touch) return
+  if (!touch) { finishDetailTurn(0); return }
   const dx = touch.clientX - gesture.startX
   const dy = touch.clientY - gesture.startY
-  if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) void navigateDetail(dx < 0 ? 1 : -1)
+  const heldStill = performance.now() - gesture.lastTime > 90
+  const velocity = heldStill ? 0 : gesture.velocity
+  const width = Math.max(1, detailPageWidth.value)
+  const threshold = Math.max(24, width * DETAIL_SWIPE_THRESHOLD_RATIO)
+  let delta: -1 | 0 | 1 = 0
+  if (dx <= -threshold || (velocity < -DETAIL_SWIPE_VELOCITY && dx < -12)) delta = 1
+  else if (dx >= threshold || (velocity > DETAIL_SWIPE_VELOCITY && dx > 12)) delta = -1
+  if (delta !== 0 && !detailPagerNeighbor(delta)) {
+    const sequence = activeDetailSequence.value
+    // 只有末尾分页尚未预取完成（已加载序列 < 总数）才退回即时导航兜底；首张右滑等真实边界应与策划翻页一致回弹。
+    if (delta === 1 && sequence && sequence.ids.length < sequence.total) {
+      endDetailPagerTurnVisuals()
+      void navigateDetail(delta)
+      return
+    }
+    delta = 0
+  }
+  suppressSwipeClick()
+  finishDetailTurn(delta)
 }
 
 function cancelDetailSwipe(): void {
   detailSwipeGesture = null
+  if (detailPagerDragging.value) finishDetailTurn(0)
 }
 
 /** 跳到序列中的相邻图片；末尾且图库仍有下一页时按已应用请求继续分页，首尾不循环。 */
@@ -756,7 +1019,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
   const target = event.target
   if (target instanceof Element && target.closest('input,textarea,select,[contenteditable="true"],[role="slider"],.image-anchor')) return
   event.preventDefault()
-  void navigateDetail(event.key === 'ArrowRight' ? 1 : -1)
+  turnDetailPage(event.key === 'ArrowRight' ? 1 : -1)
 }
 
 /** 文档自动保存按提交顺序串行执行，防止备注、锚点和颜色画像互相覆盖。 */
@@ -1017,6 +1280,8 @@ async function loadExisting(): Promise<void> {
     scheduleRender()
     await nextTick()
     observeStage()
+    // 图库来源详情：提前准备相邻图片预览与下一页分页，翻页轨道可立即显示目标图。
+    ensureDetailNeighbors()
   } catch (cause) {
     if (version === decodeVersion) {
       error.value = localError(cause, t('editor.loadError'))
@@ -1570,7 +1835,12 @@ function endPreviewPinch(event?: TouchEvent): void {
 /** 开始双指手势时同步复制真实画布像素，首帧就与用户手指位置对齐。 */
 function beginPreviewPinch(event: TouchEvent): void {
   beginDetailSwipe(event)
-  if (event.touches.length === 2) detailImageLongPress.cancel()
+  if (event.touches.length === 2) {
+    // 第二指落下即从翻页切换为捏合：放弃本次翻页手势并收起半页位移，避免缩放时图片停在一侧。
+    detailSwipeGesture = null
+    abortDetailPagerDrag()
+    detailImageLongPress.cancel()
+  }
   else if (event.touches.length === 1 && isExisting.value && !isEditing.value
     && !watermarkMode.value && !anchorEditorOpen.value
     && (event.target as Element)?.closest('.editor-canvas')) {
@@ -2369,11 +2639,56 @@ function observeStage(): void {
   resizeObserver.observe(stageBox.value)
 }
 
-/** 同一实例内路由参数切到相邻图片时重新加载；图库滑动序列和直接改地址都走这里。 */
+/** 翻页交接：新图加载结束且画布绘制两帧后再收起预览覆盖层；加载失败则立即结束交接。 */
+watch([loading, imageReady], ([isLoading, ready]) => {
+  if (!detailPagerHandoff.value || isLoading) return
+  if (!ready) { completeDetailHandoff(); return }
+  const token = ++detailHandoffToken
+  if (detailHandoffFrame) cancelAnimationFrame(detailHandoffFrame)
+  detailHandoffFrame = requestAnimationFrame(() => {
+    detailHandoffFrame = requestAnimationFrame(() => {
+      detailHandoffFrame = 0
+      if (token === detailHandoffToken && detailPagerHandoff.value) completeDetailHandoff()
+    })
+  })
+})
+
+/** 舞台进入/离开 DOM 时同步宽度，保证轨道按真实页宽定位。 */
+watch(detailStageViewport, element => {
+  detailViewportObserver?.disconnect()
+  detailViewportObserver = null
+  if (!element) return
+  measureDetailViewport()
+  if (typeof ResizeObserver !== 'undefined') {
+    detailViewportObserver = new ResizeObserver(() => measureDetailViewport())
+    detailViewportObserver.observe(element)
+  }
+})
+
+/** 同一实例内路由参数切到相邻图片时重新加载；图库翻页来源保持轨道展开并交接预览，直接改地址则收起。 */
 watch(itemId, async (id, previous) => {
   if (!id || !previous || id === previous) return
+  const fromPager = detailPagerTurning.value
   syncDetailSequence()
+  if (fromPager) {
+    // 路由已指向目标图：轨道保持展开，基准位移归零（新当前页仍在同一屏幕位置）；等新画布绘制后再收起。
+    detailPagerHandoff.value = true
+    detailPagerAnimate.value = false
+    detailPagerOffset.value = 0
+    detailHandoffToken += 1
+  } else {
+    if (detailTurnTimer !== undefined) { clearTimeout(detailTurnTimer); detailTurnTimer = undefined }
+    if (detailHandoffFrame) { cancelAnimationFrame(detailHandoffFrame); detailHandoffFrame = 0 }
+    detailPagerHandoff.value = false
+    detailPagerTurning.value = false
+    detailPagerDragging.value = false
+    detailPagerExpanded.value = false
+    detailPagerOffset.value = 0
+    detailTurnDelta = 0
+    detailPagerAnimate.value = true
+  }
   resetDetailForSwipeSwitch()
+  ensureDetailNeighbors()
   await loadExisting()
 })
 
@@ -2385,7 +2700,7 @@ onMounted(() => {
   if (toolPanel.value === 'properties') {
     void nextTick(() => { toolAnchor.value = document.querySelector<HTMLElement>('.detail-more') ?? undefined })
   }
-  if (isExisting.value) void loadExisting()
+  if (isExisting.value) { ensureDetailNeighbors(); void loadExisting() }
   else { isEditing.value = true; history = new DocumentHistory(documentData.value); historyRevision.value += 1 }
 })
 
@@ -2434,7 +2749,17 @@ onBeforeRouteLeave(async to => {
 onBeforeUnmount(() => {
   // 先交出真实渲染像素，再释放原画布；退出动画不依赖已经卸载的编辑组件。
   detailImageLongPress.cancel()
-  cancelDetailSwipe()
+  // 卸载时不触发回弹动画，直接清理翻页轨道、定时器与预览引用。
+  detailSwipeGesture = null
+  if (detailTurnTimer !== undefined) { clearTimeout(detailTurnTimer); detailTurnTimer = undefined }
+  if (detailHandoffFrame) { cancelAnimationFrame(detailHandoffFrame); detailHandoffFrame = 0 }
+  detailViewportObserver?.disconnect()
+  detailViewportObserver = null
+  detailPagerExpanded.value = false
+  detailPagerDragging.value = false
+  detailPagerTurning.value = false
+  detailPagerHandoff.value = false
+  detailPreviews.value = {}
   if (swipeClickTimer !== undefined) { clearTimeout(swipeClickTimer); swipeClickTimer = undefined }
   window.removeEventListener('keydown', onDetailKeydown)
   detailImageMenuOpen.value = false
@@ -2457,7 +2782,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="workspace-page editor-page" :class="{ 'is-editing': isEditing, 'is-detail': isExisting && !isEditing }" :style="[anchorDisplayStyle, detailAmbientStyle]">
+  <div class="workspace-page editor-page" :class="{ 'is-editing': isEditing, 'is-detail': isExisting && !isEditing, 'is-pager-dragging': detailPagerDragging, 'is-pager-turning': detailPagerTurning }" :style="[anchorDisplayStyle, detailAmbientStyle]">
     <ContentZoom><main id="main-content" class="editor-main">
       <header class="image-detail-header">
         <el-tooltip :content="t('common.back')" placement="bottom-start" effect="dark" popper-class="image-detail-tooltip" :show-after="260">
@@ -2474,19 +2799,33 @@ onBeforeUnmount(() => {
         <p v-if="loading" class="loading-inline" role="status"><span class="loading-dot"></span>{{ t('common.loading') }}</p>
       </section>
 
-      <div v-else-if="imageReady" class="editor-workspace">
+      <div v-else-if="imageReady || detailPagerHandoff" class="editor-workspace">
         <section class="editor-canvas-column" :aria-label="t('editor.previewLabel')">
-          <div
-            ref="stageBox"
-            class="canvas-stage"
-            :data-content-zoom-ignore="cropMode || anchorMode || watermarkMode || (isExisting && !isEditing) ? 'true' : undefined"
-            :class="{ 'anchor-active': anchorMode, 'crop-active': cropMode, 'watermark-active': watermarkMode, 'preview-ready': isExisting && !isEditing }"
-            @click="onStageClick"
-            @touchstart="beginPreviewPinch"
-            @touchmove="movePreviewPinch"
-            @touchend="endPreviewPinch"
-            @touchcancel="endPreviewPinch"
-          >
+          <!-- r48 图片翻页轨道：拖动/过渡/交接时挂载相邻图片预览；静止时只渲染当前画布。 -->
+          <div ref="detailStageViewport" class="detail-stage-pager">
+            <div class="detail-stage-track" :class="{ 'is-dragging': detailPagerDragging, 'is-instant': !detailPagerAnimate }" :style="detailTrackStyle">
+              <!-- 不用 v-for 包住实时画布：避免画布/舞台等模板 ref 被 Vue 视为 v-for 数组引用。 -->
+              <div v-if="detailPagerPrev" class="detail-stage-page" inert aria-hidden="true">
+                <div class="detail-stage-preview" aria-hidden="true">
+                  <template v-if="detailPreviews[detailPagerPrev]">
+                    <img class="detail-stage-preview-backdrop" :src="detailPreviews[detailPagerPrev]?.url" alt="" aria-hidden="true" draggable="false" />
+                    <img class="detail-stage-preview-image" :src="detailPreviews[detailPagerPrev]?.url" alt="" draggable="false" />
+                  </template>
+                  <span v-else class="detail-stage-preview-placeholder" aria-hidden="true" />
+                </div>
+              </div>
+              <div class="detail-stage-page is-current">
+                  <div
+                    ref="stageBox"
+                    class="canvas-stage"
+                    :data-content-zoom-ignore="cropMode || anchorMode || watermarkMode || (isExisting && !isEditing) ? 'true' : undefined"
+                    :class="{ 'anchor-active': anchorMode, 'crop-active': cropMode, 'watermark-active': watermarkMode, 'preview-ready': isExisting && !isEditing }"
+                    @click="onStageClick"
+                    @touchstart="beginPreviewPinch"
+                    @touchmove="movePreviewPinch"
+                    @touchend="endPreviewPinch"
+                    @touchcancel="endPreviewPinch"
+                  >
             <canvas v-if="!isEditing" ref="backdropCanvas" class="canvas-backdrop" aria-hidden="true"></canvas>
             <div v-if="imageReady" class="editor-canvas-wrap" :class="{ 'watermark-mode': watermarkMode }" :style="{ width: `${displayDimensions.width}px`, height: `${displayDimensions.height}px` }">
               <canvas
@@ -2590,6 +2929,23 @@ onBeforeUnmount(() => {
               >{{ t('common.brand') }}</span>
             </div>
             <div v-else class="loading-inline" role="status"><span class="loading-dot"></span>{{ t('common.loading') }}</div>
+                  </div>
+                  <!-- 路由已切到目标图、但新画布还没绘制完成时，用预取的目标图预览盖住舞台，滑入画面不会中断。 -->
+                  <div v-if="detailPagerHandoff && detailPreviews[itemId] && !imageReady" class="detail-stage-preview is-handoff" aria-hidden="true">
+                    <img class="detail-stage-preview-backdrop" :src="detailPreviews[itemId]?.url" alt="" aria-hidden="true" draggable="false" />
+                    <img class="detail-stage-preview-image" :src="detailPreviews[itemId]?.url" alt="" draggable="false" />
+                  </div>
+              </div>
+              <div v-if="detailPagerNext" class="detail-stage-page" inert aria-hidden="true">
+                <div class="detail-stage-preview" aria-hidden="true">
+                  <template v-if="detailPreviews[detailPagerNext]">
+                    <img class="detail-stage-preview-backdrop" :src="detailPreviews[detailPagerNext]?.url" alt="" aria-hidden="true" draggable="false" />
+                    <img class="detail-stage-preview-image" :src="detailPreviews[detailPagerNext]?.url" alt="" draggable="false" />
+                  </template>
+                  <span v-else class="detail-stage-preview-placeholder" aria-hidden="true" />
+                </div>
+              </div>
+            </div>
           </div>
           <div v-if="cropMode" class="crop-action-row"><span>{{ t('editor.cropHint') }}</span><el-button class="compact-button" @click="cancelCrop">{{ t('common.cancel') }}</el-button><el-button class="primary-button compact-button" type="primary" :disabled="!cropSelection" @click="applyCrop">{{ t('editor.cropApply') }}</el-button></div>
           <p v-else-if="watermarkMode" class="stage-hint">{{ watermarkDraft ? t('editor.watermarkAdjustHint') : t('editor.watermarkPlaceHint') }}</p>
@@ -3005,6 +3361,20 @@ onBeforeUnmount(() => {
 .detail-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .detail-more { width: 44px; height: 44px; font-size: 22px; }
 .editor-workspace { display: block; }
+/* r48：图片翻页轨道，参考策划脚本翻页：100% 页宽、12px 页间距、1:1 跟手与 320ms 吸附；静止时仅当前页。 */
+.detail-stage-pager { position: relative; overflow: hidden; }
+.detail-stage-track { display: flex; gap: 12px; will-change: transform; transition: transform .3s cubic-bezier(.22, .61, .36, 1); }
+.detail-stage-track.is-dragging,
+.detail-stage-track.is-instant { transition: none; }
+.detail-stage-page { position: relative; flex: 0 0 100%; min-width: 0; }
+.detail-stage-preview { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; height: calc(100dvh - 228px); min-height: 280px; background: #09090b; }
+.detail-stage-preview.is-handoff { position: absolute; z-index: 2; inset: 0; height: auto; min-height: 0; }
+.detail-stage-preview-image { position: relative; z-index: 1; display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.detail-stage-preview-backdrop { position: absolute; z-index: 0; inset: -44px; width: calc(100% + 88px); height: calc(100% + 88px); max-width: none; max-height: none; object-fit: cover; filter: blur(34px) saturate(1.18); opacity: .58; transform: scale(1.04); pointer-events: none; }
+.detail-stage-preview-placeholder { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, rgb(255 255 255 / 6%), transparent 62%), #09090b; }
+.detail-caption { transition: opacity .18s ease; }
+.editor-page.is-pager-dragging .detail-caption,
+.editor-page.is-pager-turning .detail-caption { opacity: 0; pointer-events: none; }
 .canvas-stage { height: calc(100dvh - 228px); min-height: 280px; max-height: none; background-image: none; border: 0; background-color: var(--surface-soft); isolation: isolate; }
 .is-detail .canvas-stage { background-color: #0c0c0e; }
 .canvas-backdrop { position: absolute; z-index: -1; inset: -36px; width: calc(100% + 72px); height: calc(100% + 72px); filter: blur(28px) saturate(1.15); opacity: .62; transform: scale(1.035); }
@@ -3096,6 +3466,8 @@ onBeforeUnmount(() => {
   .detail-back:active, .detail-more:active { transform: scale(.94); }
   .canvas-stage { width: 100%; height: auto; min-height: 0; aspect-ratio: 2 / 3; border-radius: 0; background-color: var(--surface-soft); touch-action: pan-y; }
   .editor-page.is-detail .canvas-stage { height: auto; min-height: 0; max-height: none; aspect-ratio: 2 / 3; background-color: #09090b; }
+  .detail-stage-preview { height: auto; min-height: 0; aspect-ratio: 2 / 3; }
+  .detail-stage-preview.is-handoff { aspect-ratio: auto; }
   .editor-page.is-detail .canvas-stage::after { position: absolute; z-index: 0; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 9%), transparent 18%, transparent 82%, rgb(0 0 0 / 6%)); content: ''; pointer-events: none; }
   .editor-page.is-detail .editor-canvas-wrap { z-index: 1; box-shadow: none; }
   .editor-page.is-detail .canvas-backdrop { inset: -44px; width: calc(100% + 88px); height: calc(100% + 88px); filter: blur(34px) saturate(1.18); opacity: .58; transform: scale(1.04); }
@@ -3204,6 +3576,10 @@ onBeforeUnmount(() => {
 .image-dock-tools button { min-width: 58px; }
 @media (min-width: 769px) { .image-detail-header { position: relative; } }
 @media (max-width: 768px) { .image-dock-tools button { min-width: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .detail-stage-track { transition: none; }
+  .detail-caption { transition: none; }
+}
 </style>
 
 <style scoped>

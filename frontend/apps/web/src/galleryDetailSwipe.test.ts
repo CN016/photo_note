@@ -61,10 +61,69 @@ describe('灵感图详情左右滑动', () => {
     expect(editor).toContain('endDetailSwipe(event)')
     expect(editor).toContain("if (event?.type === 'touchcancel') cancelDetailSwipe()")
     expect(editor).toContain("target.closest('button,a,input,textarea,select,[contenteditable=\"true\"],[role=\"slider\"],.image-anchor,.image-anchor-resize,.image-watermark')")
-    expect(editor).toContain('Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4')
+    // r48：横向锁定后由翻页轨道 1:1 跟手，松手按 18% 页宽或 0.38px/ms 速度吸附，不再沿用旧的固定 56px 阈值。
+    expect(editor).toContain('Math.abs(dx) > DETAIL_SWIPE_MIN_START && Math.abs(dx) > Math.abs(dy) * 1.25')
+    expect(editor).toContain('const threshold = Math.max(24, width * DETAIL_SWIPE_THRESHOLD_RATIO)')
+    expect(editor).toContain('if (dx <= -threshold || (velocity < -DETAIL_SWIPE_VELOCITY && dx < -12)) delta = 1')
     expect(editor).toContain("window.addEventListener('keydown', onDetailKeydown)")
     expect(editor).toContain('detailImageLongPress.cancel()')
     expect(editor).toContain('suppressSwipeClick()')
+  })
+
+  it('r48：详情翻页复刻策划脚本的横向轨道与相邻页预取，滑动与键盘共用同一套翻页与交接', () => {
+    // 参数与策划脚本翻页一致：100% 页宽、12px 页间距、320ms 吸附、18% 页宽 / 0.38px/ms 手势阈值。
+    expect(editor).toContain('const DETAIL_PAGE_GAP = 12')
+    expect(editor).toContain('const DETAIL_PAGE_TRANSITION_MS = 320')
+    expect(editor).toContain('const DETAIL_SWIPE_MIN_START = 10')
+    expect(editor).toContain('const DETAIL_SWIPE_THRESHOLD_RATIO = 0.18')
+    expect(editor).toContain('const DETAIL_SWIPE_VELOCITY = 0.38')
+    expect(editor).toContain('const detailPagerPrev = computed(')
+    expect(editor).toContain('const detailPagerNext = computed(')
+    expect(editor).toContain('translate3d(${-(detailPagerIndex.value * (detailPageWidth.value + DETAIL_PAGE_GAP)) + detailPagerOffset.value}px, 0, 0)')
+    // 相邻图预览与下一页分页提前准备；只保留相邻与交接目标，标题/当前图不被意外裁掉。
+    expect(editor).toContain("import { loadDetailImage, loadManagedDetailImage, preloadInspirationDetail, takeDetailRecord, type PreparedInspirationDetail } from '../images/detailImages'")
+    expect(editor).toContain('function ensureDetailNeighbors(): void')
+    expect(editor).toContain('const record = sequence.records.find(item => item.business_id === id)')
+    expect(editor).toContain('void preloadInspirationDetail(record).then(prepared => {')
+    expect(editor).toContain('if (detailPagerHandoff.value) keep.add(itemId.value)')
+    expect(editor).toContain('if (!next && sequence.ids.length < sequence.total && !detailPagePrefetching) void ensureNextDetailPage()')
+    // 轨道模板：上一张预览 / 当前实时画布 / 下一张预览，实时画布不放入 v-for，避免模板 ref 变成数组。
+    expect(editor).toContain('class="detail-stage-pager"')
+    expect(editor).toContain('class="detail-stage-track"')
+    expect(editor).toContain('v-if="detailPagerPrev" class="detail-stage-page"')
+    expect(editor).toContain('v-if="detailPagerNext" class="detail-stage-page"')
+    expect(editor).toContain('v-if="detailPagerHandoff && detailPreviews[itemId] && !imageReady" class="detail-stage-preview is-handoff"')
+    expect(editor).toContain('data-content-zoom-ignore')
+    expect(editor).not.toContain('v-for="page in detailPagerPages"')
+    // 拖动：锁方向后展开、跟手、松手吸附；第二指加入捏合立即放弃翻页。
+    expect(editor).toContain('function expandDetailPager(): void')
+    expect(editor).toContain('detailPagerOffset.value = detailDragOffset(dx)')
+    expect(editor).toContain('if (dx < 0 && !detailPagerNeighbor(1)) return dx * 0.28')
+    expect(editor).toContain('detailSwipeGesture = null')
+    expect(editor).toContain('abortDetailPagerDrag()')
+    expect(editor).toContain('function finishDetailTurn(delta: -1 | 0 | 1): void')
+    expect(editor).toContain('detailTurnTimer = setTimeout(completeDetailTurn, DETAIL_PAGE_TRANSITION_MS)')
+    // 首张继续右滑/末尾无下一页时应回弹；只有末尾分页尚未预取完成（已加载 < 总数）才退回即时导航。
+    expect(editor).toContain('if (delta === 1 && sequence && sequence.ids.length < sequence.total) {')
+    expect(editor).toContain('delta = 0')
+    // 滑动与键盘共用 turnDetailPage；路由切换后保持轨道并用目标预览交接，新画布绘制两帧后收起。
+    expect(editor).toContain('function turnDetailPage(delta: -1 | 1): void')
+    expect(editor).toContain("turnDetailPage(event.key === 'ArrowRight' ? 1 : -1)")
+    expect(editor).toContain('const fromPager = detailPagerTurning.value')
+    expect(editor).toContain('detailPagerHandoff.value = true')
+    expect(editor).toContain('watch([loading, imageReady], ([isLoading, ready]) => {')
+    expect(editor).toContain('if (!ready) { completeDetailHandoff(); return }')
+    expect(editor).toContain('function completeDetailHandoff(): void')
+    expect(editor).toContain('if (!detailPagerDragging.value && !detailPagerTurning.value && !detailPagerHandoff.value) detailPagerAnimate.value = true')
+    // 减少动态效果时跳过轨道动画；直接打开/编辑态保持原有加载与编辑路径。
+    expect(editor).toContain('function detailPrefersReducedMotion(): boolean')
+    expect(editor).toContain('if (!nextId || detailPrefersReducedMotion()) { void navigateDetail(delta); return }')
+    expect(editor).toContain('if (isExisting.value) { ensureDetailNeighbors(); void loadExisting() }')
+    // 轨道样式与策划翻页一致：视口裁切、页 100% 宽、320ms 缓动，拖动/瞬时收起无过渡。
+    expect(editor).toContain('.detail-stage-pager { position: relative; overflow: hidden; }')
+    expect(editor).toContain('.detail-stage-track { display: flex; gap: 12px; will-change: transform; transition: transform .3s cubic-bezier(.22, .61, .36, 1); }')
+    expect(editor).toContain('.detail-stage-track.is-dragging,')
+    expect(editor).toContain('.detail-stage-page { position: relative; flex: 0 0 100%; min-width: 0; }')
   })
 
   it('删除照片防重入；图片操作层与其余图片入口不提供复制图片', () => {

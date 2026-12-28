@@ -26,9 +26,9 @@ describe('灵感库日历农历与传统节日显示', () => {
     // 主日历日期格与跳转面板日期格都在日期数字下方渲染同一份农历/节日标签，节日加粗。
     expect(calendar).toContain('<span v-if="daySubLabel(day)" class="calendar-search-lunar" :class="{ \'is-festival\': isFestivalDay(day) }">{{ daySubLabel(day) }}</span>')
     expect(calendar).toContain('<small v-if="daySubLabel(day)" class="calendar-jump-lunar" :class="{ \'is-festival\': isFestivalDay(day) }">{{ daySubLabel(day) }}</small>')
-    expect(calendar).toContain('function dayLabel(day: string): string')
+    expect(calendar).toContain('function dayLabel(day: string, month = effectiveMonth.value): string')
     expect(calendar).toContain('const sub = daySubTitle(day)')
-    expect(calendar).toContain(':aria-label="dayLabel(day)"')
+    expect(calendar).toContain(':aria-label="dayLabel(day, page.key)"')
     expect(calendar).toContain(':aria-label="panelDayLabel(day)"')
     // r42：每日预览已移除，6 周月份仍由 is-compact 标记并收紧字号；农历/节日标签继续保留。
     expect(calendar).toContain("'is-compact': calendarWeeks >= 6")
@@ -36,7 +36,7 @@ describe('灵感库日历农历与传统节日显示', () => {
     expect(calendar).not.toContain('InspirationThumbnail')
     expect(calendar).toContain('.calendar-search-lunar')
     expect(calendar).toContain('.calendar-search-lunar.is-festival { color: var(--ink); font-weight: 600; }')
-    expect(calendar).toContain('.calendar-search.is-compact .calendar-search-lunar { font-size: 9px;')
+    expect(calendar).toContain('.calendar-search-page.is-compact .calendar-search-lunar { font-size: 9px;')
   })
 
   it('中英文节日名称、完整节日名与跳转面板文案键一致且齐全', () => {
@@ -181,7 +181,9 @@ describe('点击年月跳转年/月/日面板', () => {
     expect(calendar).toContain("const currentMonth = computed(() => today.value.slice(0, 7))")
     expect(calendar).toContain("const currentYear = computed(() => Number(today.value.slice(0, 4)))")
     expect(calendar).toContain('const effectiveMonth = computed(() => galleryClampMonth(props.month, today.value))')
-    expect(calendar).toContain('const calendar = computed(() => galleryCalendarDaysUntil(effectiveMonth.value, today.value))')
+    // r48：主日历改为按月份页渲染，每一页同样调用截止到今天的网格工具，未来日期不渲染。
+    expect(calendar).toContain('const calendarPages = computed(() => {')
+    expect(calendar).toContain('visibleCalendar: galleryCalendarDaysUntil(key, today.value).slice(0, weeks * 7)')
     expect(calendar).toContain('const jumpCalendar = computed(() => galleryCalendarDaysUntil(jumpMonthKey.value, today.value))')
     expect(calendar).toContain('const canNextMonth = computed(() => effectiveMonth.value < currentMonth.value)')
     expect(calendar).toContain('if (delta > 0 && !canNextMonth.value) return')
@@ -218,6 +220,6 @@ describe('点击年月跳转年/月/日面板', () => {
     expect(calendar).toContain("document.removeEventListener('visibilitychange', onVisibilityChange)")
     // 打开面板前先刷新今天，避免后台跨日后仍按旧日期生成网格。
     expect(calendar).toContain('// 后台停留跨日后，打开面板前先刷新“今天”，避免仍按旧日上限生成日期。')
-    expect(calendar).toMatch(/function openJump\(\): void \{\s+\/\/ 后台停留跨日后/)
+    expect(calendar).toMatch(/function openJump\(\): void \{\s+\/\/ 翻页过渡期间/)
   })
 })
