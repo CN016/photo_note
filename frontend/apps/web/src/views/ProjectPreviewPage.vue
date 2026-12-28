@@ -10,6 +10,7 @@ import ProjectScriptPager from '../components/ProjectScriptPager.vue'
 import ScriptPhotoLightbox from '../components/ScriptPhotoLightbox.vue'
 import HeartBurst from '../components/HeartBurst.vue'
 import ProjectInspirationPicker from '../projects/views/ProjectInspirationPicker.vue'
+import { restoreInspirationPickerAfterMount, type InspirationPickerRestore } from '../projects/inspirationPickerRestore'
 import { loadProjectScriptImages, type ProjectScriptImage } from '../scripts/projectScriptData'
 import { shootingTimeLabel } from '../projects/workflowPresentation'
 import { createProjectInspiration } from '../projects/createProjectInspiration'
@@ -39,6 +40,8 @@ const completionBusyIndex = ref<number | null>(null)
 const heartVisible = ref(false)
 let heartTimer: number | undefined
 const pickerOpen = ref(false)
+/** 从灵感图详情返回时用于恢复选择器（筛选、页码、已添加计数与滚动位置）；普通打开前会清空。 */
+const pickerRestore = ref<InspirationPickerRestore | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const addingPhotos = ref(false)
 const maxUploadBytes = ref(fallbackProjectUploadLimit)
@@ -432,7 +435,7 @@ async function addFromInspiration(item: InspirationRecord): Promise<boolean> {
 
 function handleAddCommand(command: string | number | object): void {
   if (command === 'local') fileInput.value?.click()
-  else if (command === 'library') pickerOpen.value = true
+  else if (command === 'library') { pickerRestore.value = null; pickerOpen.value = true }
 }
 
 /**
@@ -472,11 +475,15 @@ function onVisibilityChange(): void {
 
 watch(projectID, () => { void loadProject() }, { immediate: true })
 watch(editMode, () => { previewIndex.value = null })
+watch(pickerOpen, open => { if (!open) pickerRestore.value = null })
 
 onMounted(() => {
   window.addEventListener('focus', scheduleFocusRefresh)
   document.addEventListener('visibilitychange', onVisibilityChange)
   void projectUploadLimit().then(limit => { maxUploadBytes.value = limit }).catch(() => { /* 保留默认上限 */ })
+  // 从选择器进入灵感图详情后返回：重新打开选择器并恢复离开时的筛选、页码、计数与滚动位置。
+  // 历史状态可能在挂载后的下一个任务才完整，因此延迟读取并短暂重试。
+  restoreInspirationPickerAfterMount(restore => { pickerRestore.value = restore; pickerOpen.value = true })
 })
 onBeforeRouteLeave(async () => await flushAllSaves())
 onBeforeUnmount(() => {
@@ -579,7 +586,7 @@ onBeforeUnmount(() => {
       />
       <span v-if="addingPhotos" class="sr-only" role="status">{{ t('projectPreview.addingPhotos') }}</span>
     </div>
-    <ProjectInspirationPicker v-model="pickerOpen" :add="addFromInspiration" :existing-ids="pickerExistingIds" />
+    <ProjectInspirationPicker v-model="pickerOpen" :add="addFromInspiration" :existing-ids="pickerExistingIds" :restore="pickerRestore" />
     <HeartBurst :visible="heartVisible" :message="t('scripts.photoCompleted')" />
     <ScriptPhotoLightbox
       :open="previewItem !== null"

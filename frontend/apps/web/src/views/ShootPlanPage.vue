@@ -8,6 +8,7 @@ import { api } from '../api/client'
 import { ApiError, type InspirationRecord, type ShootPlanContent, type ShootPlanQuestionnaire, type ShootPlanRecord, type ShootPlanReference, type ShootPlanTag, type ShootPlanTagCategory } from '../api/types'
 import ProjectInspirationPicker from '../projects/views/ProjectInspirationPicker.vue'
 import InspirationPickerImage from '../projects/views/InspirationPickerImage.vue'
+import { restoreInspirationPickerAfterMount, type InspirationPickerRestore } from '../projects/inspirationPickerRestore'
 import { shootingTimeLabel } from '../projects/workflowPresentation'
 import { emptyShootPlanContent, emptyShootPlanQuestionnaire, normalizeShootPlanContent, normalizeShootPlanQuestionnaire, SHOOT_PLAN_FOCUS_PRESETS, SHOOT_PLAN_SHOT_KEYS, SHOOT_PLAN_STYLES, shootPlanShotTotal, type ShootPlanShotKey } from '../shoot-plan/questionnaire'
 import { blobToDataUrl, buildShootPlanHtml, type ShootPlanExportImage } from '../shoot-plan/export'
@@ -30,6 +31,8 @@ const savingState = ref<'saved' | 'saving' | 'unsaved' | 'error'>('saved')
 const saveConflict = ref(false)
 const questionnaireOpen = ref(false)
 const pickerOpen = ref(false)
+/** 从灵感图详情返回时恢复选择器与正在替换的参考图行；普通打开前会清空。 */
+const pickerRestore = ref<InspirationPickerRestore | null>(null)
 const replacingIndex = ref<number | null>(null)
 /** 已被参考图引用的灵感图 id；替换某一行时排除该行自身，允许重新选中同一张。 */
 const pickerExistingIds = computed(() => references.value
@@ -246,6 +249,7 @@ function addFocus() {
 }
 
 function openPicker(index: number | null = null) {
+  pickerRestore.value = null
   replacingIndex.value = index
   pickerOpen.value = true
 }
@@ -338,7 +342,18 @@ const visibilityHandler = () => { void refreshWhenVisible() }
 
 watch([questionnaire, plan, tags, references], () => scheduleSave(), { deep: true, flush: 'sync' })
 watch(projectID, () => { if (projectID.value) { shareURL.value = ''; void loadPlan() } })
-onMounted(() => { window.addEventListener('beforeunload', warnPending); document.addEventListener('visibilitychange', visibilityHandler); void loadPlan() })
+watch(pickerOpen, open => { if (!open) pickerRestore.value = null })
+onMounted(() => {
+  window.addEventListener('beforeunload', warnPending)
+  document.addEventListener('visibilitychange', visibilityHandler)
+  // 从选择器进入灵感图详情后返回：恢复选择器状态，并还原正在替换的参考图行。
+  restoreInspirationPickerAfterMount(restore => {
+    pickerRestore.value = restore
+    replacingIndex.value = typeof restore.context?.replacingIndex === 'number' ? restore.context.replacingIndex : null
+    pickerOpen.value = true
+  })
+  void loadPlan()
+})
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnPending); document.removeEventListener('visibilitychange', visibilityHandler); if (saveTimer) window.clearTimeout(saveTimer) })
 onBeforeRouteLeave(async () => {
   if (loading.value) return true
@@ -461,7 +476,7 @@ onBeforeRouteLeave(async () => {
       </section>
     </template>
   </main>
-  <ProjectInspirationPicker v-model="pickerOpen" :add="chooseInspiration" :existing-ids="pickerExistingIds" />
+  <ProjectInspirationPicker v-model="pickerOpen" :add="chooseInspiration" :existing-ids="pickerExistingIds" :restore="pickerRestore" :restore-context="{ replacingIndex }" />
 </template>
 
 <style scoped>

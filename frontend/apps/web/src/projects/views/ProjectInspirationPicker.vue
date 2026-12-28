@@ -3,11 +3,12 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, ArrowRight, Check, Loading, PictureFilled, Plus, Search } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowLeft, ArrowRight, Check, Loading, PictureFilled, Plus, Search } from '@element-plus/icons-vue'
 import { api } from '../../api/client'
 import type { InspirationRecord, TagRecord } from '../../api/types'
 import GallerySearchPanel from '../../components/GallerySearchPanel.vue'
 import { createGallerySearchState, inspirationRequestOptions, type GallerySearchState } from '../../gallerySearch'
+import { saveInspirationPickerRestore, type InspirationPickerContext, type InspirationPickerRestore } from '../inspirationPickerRestore'
 import InspirationPickerImage from './InspirationPickerImage.vue'
 
 const props = defineProps<{
@@ -16,6 +17,10 @@ const props = defineProps<{
   add: (item: InspirationRecord) => boolean | void | Promise<boolean | void>
   /** 当前策划已引用的灵感图 id；打开时即显示为已添加，避免重复插入。 */
   existingIds?: string[]
+  /** 从详情返回时由父页面传入的上次状态；只在本次打开时读取，普通打开会被父页面清空。 */
+  restore?: InspirationPickerRestore | null
+  /** 浏览离开时随快照保存的父页面上下文（拍摄策划用它恢复正在替换的参考图行）。 */
+  restoreContext?: InspirationPickerContext
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 const { t } = useI18n({ useScope: 'global' })
@@ -27,12 +32,16 @@ const tags = ref<TagRecord[]>([])
 const tagsLoading = ref(false)
 const items = ref<InspirationRecord[]>([])
 const page = ref(1)
-const pageSize = 24
+/** 每页 12 张：移动端 3 列 × 4 行、桌面 6 列 × 2 行，一页在默认视图内完整可见。 */
+const pageSize = 12
 const total = ref(0)
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const loading = ref(false)
 const addedIds = ref<string[]>([])
 const addingIds = ref<string[]>([])
 const flyTarget = ref<HTMLElement | null>(null)
+const bodyAnchor = ref<HTMLElement | null>(null)
+const pageJumpOpen = ref(false)
 let requestVersion = 0
 let tagsVersion = 0
 let searchTimer: number | undefined
@@ -48,6 +57,15 @@ function isAdding(item: InspirationRecord): boolean {
   return addingIds.value.includes(item.business_id)
 }
 
+/** 弹窗正文是 Element Plus 的内部滚动容器；通过正文内的锚点向上查找，便于换页与恢复时定位滚动位置。 */
+function dialogScrollBody(): HTMLElement | null {
+  return (bodyAnchor.value?.closest('.el-dialog__body') as HTMLElement | null) ?? null
+}
+function scrollDialogTo(top: number): void {
+  const body = dialogScrollBody()
+  if (body) body.scrollTop = Math.max(0, top)
+}
+
 /** 按当前搜索、色系/标签/人数条件请求灵感图分页；条件与文本 AND，选中有效色系时按相近色排序。 */
 async function load(targetPage = page.value): Promise<void> {
   const version = ++requestVersion
@@ -55,6 +73,9 @@ async function load(targetPage = page.value): Promise<void> {
   try {
     const result = await api.inspirations(targetPage, pageSize, inspirationRequestOptions(search.value, 'created_desc'))
     if (version !== requestVersion) return
+    const lastPage = Math.max(1, Math.ceil(result.total / pageSize))
+    // 从详情返回时原页可能因图片删除而越界；自动回到仍然存在的最后一页，避免停在空白页。
+    if (result.page > lastPage && lastPage !== targetPage) return load(lastPage)
     items.value = result.items
     page.value = result.page
     total.value = result.total
@@ -87,20 +108,32 @@ function scheduleReload(): void {
     searchTimer = undefined
     if (!props.modelValue) return
     page.value = 1
-    void load(1)
+    void load(1).then(() => { if (page.value === 1) void nextTick(() => scrollDialogTo(0)) })
   }, 220)
 }
 
-function changePage(delta: number): void {
+/** 翻页或跳页：页码夹在有效范围内；当前页不重复请求；换页后把正文滚回顶部。 */
+function goToPage(target: number): void {
+  pageJumpOpen.value = false
   if (loading.value) return
-  const next = page.value + delta
-  if (next < 1 || (next - 1) * pageSize >= total.value) return
+  const next = Math.min(totalPages.value, Math.max(1, Math.floor(target)))
+  if (next === page.value) return
   page.value = next
-  void load(next)
+  void load(next).then(() => { if (page.value === next) void nextTick(() => scrollDialogTo(0)) })
 }
 
-/** 点击图片其他区域进入原有灵感图详情浏览：复用锚点编辑与长按保存/删除，返回时回到当前策划。 */
+/** 点击图片其他区域进入原有灵感图详情浏览：复用锚点编辑与长按保存/删除；返回时恢复本页选择器。 */
 function browse(item: InspirationRecord): void {
+  // 先记下筛选、页码、本次已添加计数与滚动位置；返回策划历史条目时由父页面读取并重新打开选择器。
+  const body = dialogScrollBody()
+  saveInspirationPickerRestore({
+    search: JSON.parse(JSON.stringify(search.value)) as GallerySearchState,
+    page: page.value,
+    addedIds: [...addedIds.value],
+    scrollTop: body?.scrollTop ?? 0,
+    ...(props.restoreContext ? { context: { ...props.restoreContext } } : {}),
+  })
+  pageJumpOpen.value = false
   emit('update:modelValue', false)
   const returnTo = route.fullPath
   const safeReturn = returnTo.startsWith('/projects/') && !returnTo.includes('//') && !returnTo.includes('..') ? returnTo : ''
@@ -168,17 +201,22 @@ watch(() => props.modelValue, open => {
   requestVersion += 1
   tagsVersion += 1
   if (searchTimer !== undefined) { window.clearTimeout(searchTimer); searchTimer = undefined }
+  pageJumpOpen.value = false
   if (open) {
+    const restore = props.restore
     suppressSearchWatch = true
-    search.value = createGallerySearchState()
-    addedIds.value = []
+    search.value = restore ? (JSON.parse(JSON.stringify(restore.search)) as GallerySearchState) : createGallerySearchState()
+    addedIds.value = restore ? [...restore.addedIds] : []
     addingIds.value = []
     items.value = []
     total.value = 0
-    page.value = 1
+    page.value = restore ? Math.max(1, Math.floor(restore.page)) : 1
     loading.value = false
     void nextTick(() => { suppressSearchWatch = false })
-    void load(1)
+    const target = page.value
+    void load(target).then(() => {
+      if (restore && page.value === target) void nextTick(() => scrollDialogTo(restore.scrollTop))
+    })
     void loadTags()
   }
 }, { immediate: true })
@@ -200,7 +238,7 @@ onBeforeUnmount(() => {
     destroy-on-close
     @close="emit('update:modelValue', false)"
   >
-    <div class="inspiration-picker-toolbar">
+    <div ref="bodyAnchor" class="inspiration-picker-toolbar">
       <el-input v-model="query" clearable :placeholder="t('projects.pickerSearch')" :aria-label="t('projects.pickerSearch')">
         <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
       </el-input>
@@ -240,13 +278,58 @@ onBeforeUnmount(() => {
 
     <template #footer>
       <div class="picker-footer">
-        <span class="picker-pagination-info">{{ total }} / {{ page }} {{ t('projects.select') }}</span>
+        <!-- 左下角页码：显示当前页/总页数；点击打开页码选择面板跳转。 -->
+        <div class="picker-page-nav">
+          <el-popover
+            v-model:visible="pageJumpOpen"
+            trigger="click"
+            placement="top-start"
+            :width="236"
+            :disabled="loading || totalPages <= 1"
+            :persistent="false"
+            popper-class="inspiration-picker-page-popper"
+          >
+            <template #reference>
+              <!-- el-popover 会把自身的触发属性写到引用元素上；用 span 承接，避免按钮上的 aria-haspopup/aria-expanded 被覆盖。 -->
+              <span class="picker-page-trigger-wrap">
+                <button
+                  type="button"
+                  class="picker-page-trigger"
+                  :disabled="loading || totalPages <= 1"
+                  :aria-label="t('projects.pickerPageJumpLabel', { page, total: totalPages })"
+                  :title="t('projects.pickerJumpPage')"
+                  aria-haspopup="dialog"
+                  :aria-expanded="pageJumpOpen"
+                >
+                  <span>{{ t('projects.pickerPageSummary', { page, total: totalPages }) }}</span>
+                  <el-icon v-if="totalPages > 1" aria-hidden="true"><ArrowDown /></el-icon>
+                </button>
+              </span>
+            </template>
+            <div class="picker-page-jump" role="dialog" :aria-label="t('projects.pickerJumpPage')">
+              <p class="picker-page-jump-title">{{ t('projects.pickerJumpPage') }}</p>
+              <div class="picker-page-jump-grid">
+                <button
+                  v-for="n in totalPages"
+                  :key="n"
+                  type="button"
+                  class="picker-page-jump-cell"
+                  :class="{ 'is-current': n === page }"
+                  :aria-label="t('projects.pickerPageOption', { page: n })"
+                  :aria-current="n === page ? 'page' : undefined"
+                  @click="goToPage(n)"
+                >{{ n }}</button>
+              </div>
+              <p class="picker-page-jump-summary">{{ t('projects.pickerPageJumpSummary', { page, total: totalPages }) }}</p>
+            </div>
+          </el-popover>
+        </div>
         <div class="picker-footer-end">
           <div class="picker-pagination">
-            <el-button :icon="ArrowLeft" :title="t('projects.viewer.previous')" :aria-label="t('projects.viewer.previous')" :disabled="loading || page <= 1" @click="changePage(-1)" />
-            <el-button :icon="ArrowRight" :title="t('projects.viewer.next')" :aria-label="t('projects.viewer.next')" :disabled="loading || page * pageSize >= total" @click="changePage(1)" />
+            <el-button :icon="ArrowLeft" :title="t('projects.viewer.previous')" :aria-label="t('projects.viewer.previous')" :disabled="loading || page <= 1" @click="goToPage(page - 1)" />
+            <el-button :icon="ArrowRight" :title="t('projects.viewer.next')" :aria-label="t('projects.viewer.next')" :disabled="loading || page >= totalPages" @click="goToPage(page + 1)" />
           </div>
-          <!-- 计数位于页脚最右侧：加号飞入动画的落点就是屏幕右下角；翻页箭头紧随列表信息之后。 -->
+          <!-- 计数位于页脚最右侧：加号飞入动画的落点就是屏幕右下角；翻页箭头在它左侧。 -->
           <span ref="flyTarget" class="picker-added" :class="{ 'is-active': addedIds.length > 0 }" role="status" aria-live="polite">
             <el-icon aria-hidden="true"><PictureFilled /></el-icon>
             <span>{{ t('projects.pickerAddedCount', { count: addedIds.length }) }}</span>
@@ -274,22 +357,41 @@ onBeforeUnmount(() => {
 .inspiration-picker-card:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
 .inspiration-picker-browse { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .inspiration-picker-browse:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 13px; }
-/* 每张图片最下方悬浮的半透明白色加号；只有它执行加入策划，其余位置点击都是浏览。 */
+/* 每张图片最下方悬浮的半透明加号：图标更小、圆底更透明，尽量露出背后的照片；只有它执行加入策划。 */
 .inspiration-picker-add {
-  position: absolute; bottom: 8px; left: 50%; display: grid; width: 36px; height: 36px; place-items: center; padding: 0;
-  border: 1px solid rgb(255 255 255 / 52%); border-radius: 50%; background: rgb(255 255 255 / 22%); color: rgb(255 255 255 / 94%);
-  font-size: 18px; cursor: pointer; transform: translateX(-50%); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 22%); transition: background-color .16s ease, transform .16s ease;
+  position: absolute; bottom: 8px; left: 50%; display: grid; width: 30px; height: 30px; place-items: center; padding: 0;
+  border: 1px solid rgb(255 255 255 / 30%); border-radius: 50%; background: rgb(255 255 255 / 10%); color: rgb(255 255 255 / 88%);
+  font-size: 15px; line-height: 1; cursor: pointer; transform: translateX(-50%); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 14%); transition: background-color .16s ease, border-color .16s ease, transform .16s ease;
 }
-.inspiration-picker-add:hover { background: rgb(255 255 255 / 36%); }
+/* 小圆点仍保留约 42px 的触摸热区，避免图标缩小后难以点中；热区只作用于 + 按钮本身。 */
+.inspiration-picker-add::after { position: absolute; inset: -6px; border-radius: 50%; content: ''; }
+.inspiration-picker-add:hover { background: rgb(255 255 255 / 20%); border-color: rgb(255 255 255 / 46%); }
 .inspiration-picker-add:active { transform: translateX(-50%) scale(.94); }
-.inspiration-picker-add.is-added { border-color: rgb(255 255 255 / 72%); background: rgb(255 255 255 / 34%); cursor: default; }
+/* 已加入策划的勾选使用产品强调蓝 #007AFF；圆底保持低透明度，仍能看见背后的图片。 */
+.inspiration-picker-add.is-added { border-color: rgb(255 255 255 / 46%); background: rgb(255 255 255 / 24%); color: #007AFF; cursor: default; }
+.inspiration-picker-add.is-added:hover { background: rgb(255 255 255 / 30%); }
 .inspiration-picker-add.is-adding { cursor: wait; }
 .inspiration-picker-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.inspiration-picker-add .el-icon { font-size: inherit; }
 .inspiration-picker-add .el-icon.is-loading { animation: picker-spin 1s linear infinite; }
 .picker-state { display: grid; min-height: 170px; place-items: center; color: var(--muted); }
 .picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
-.picker-pagination-info { white-space: nowrap; }
+.picker-page-nav { display: flex; min-width: 0; align-items: center; }
+.picker-page-trigger-wrap { display: inline-flex; min-width: 0; align-items: center; }
+.picker-page-trigger { display: inline-flex; min-height: 32px; align-items: center; gap: 2px; padding: 0 6px; border: 0; border-radius: 9px; background: transparent; color: var(--ink-soft); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: background-color .16s ease, color .16s ease; }
+.picker-page-trigger:hover:not(:disabled) { background: var(--surface-soft); color: var(--ink); }
+.picker-page-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.picker-page-trigger:disabled { color: var(--muted); cursor: default; }
+.picker-page-trigger .el-icon { font-size: 12px; }
+.picker-page-jump { display: grid; gap: 8px; }
+.picker-page-jump-title { margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; }
+.picker-page-jump-grid { display: grid; max-height: 184px; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; overflow-y: auto; padding: 1px; }
+.picker-page-jump-cell { display: grid; min-height: 34px; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); color: var(--ink-soft); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.picker-page-jump-cell:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); color: var(--ink); }
+.picker-page-jump-cell.is-current { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.picker-page-jump-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.picker-page-jump-summary { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .picker-footer-end { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .picker-added { display: inline-flex; min-height: 28px; align-items: center; gap: 4px; padding: 0 10px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 12px; white-space: nowrap; transform-origin: center; }
 .picker-added.is-active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
@@ -303,8 +405,9 @@ onBeforeUnmount(() => {
   :global(.inspiration-picker-dialog .el-dialog__body) { max-height: none; padding: 0 12px 6px; }
   :global(.inspiration-picker-dialog .el-dialog__footer) { padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
   .inspiration-picker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .inspiration-picker-add { width: 34px; height: 34px; bottom: 7px; }
+  .inspiration-picker-add { width: 28px; height: 28px; bottom: 7px; font-size: 14px; }
   .picker-footer :deep(.el-button) { min-width: 40px; min-height: 40px; }
+  .picker-page-trigger { min-height: 40px; }
   .picker-added { min-height: 28px; padding: 0 8px; }
 }
 @media (max-width: 380px) {

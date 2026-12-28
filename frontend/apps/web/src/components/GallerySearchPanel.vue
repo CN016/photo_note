@@ -35,7 +35,8 @@ const wheelBrightness = ref(1)
 const rememberedHue = ref(0)
 const rememberedSaturation = ref(1)
 const peopleAdvanced = ref(false)
-const colorExpanded = ref(false)
+// 颜色条件被恢复（例如从灵感图详情返回选择器）时直接展开色环，避免选中色系却看不到已选颜色。
+const colorExpanded = ref(props.modelValue.kind === 'color')
 let wheelPointerID: number | null = null
 let brightnessPointerID: number | null = null
 
@@ -264,6 +265,7 @@ function brightnessKeydown(event: KeyboardEvent): void {
 }
 
 watch(() => props.modelValue.kind, kind => {
+  if (kind === 'color') colorExpanded.value = true
   if (kind !== 'color') cancelWheel()
   if (kind !== 'people') peopleAdvanced.value = false
 })
