@@ -4,6 +4,7 @@ import {
   galleryCalendarWeekCount,
   galleryChinaDay,
   galleryMonthLabel,
+  galleryMonthName,
   galleryMonthOf,
   galleryMonthRange,
   gallerySelectedDay,
@@ -58,6 +59,10 @@ describe('灵感库日历检索工具', () => {
   it('月份标题与周标签跟随语言，选中日期只在起止相同时成立', () => {
     expect(galleryMonthLabel('2026-12', 'zh-CN')).toContain('2026')
     expect(galleryMonthLabel('2026-12', 'en-US')).toContain('December')
+    expect(galleryMonthName(12, 'zh-CN')).toBe('12月')
+    expect(galleryMonthName(3, 'zh-CN', 'short')).toBe('3月')
+    expect(galleryMonthName(12, 'en-US')).toBe('December')
+    expect(galleryMonthName(3, 'en-US', 'short')).toBe('Mar')
     expect(galleryWeekdayLabels('en-US')).toHaveLength(7)
     expect(galleryWeekdayLabels('zh-CN')[0]).toBeTruthy()
     expect(gallerySelectedDay({ date_from: '2026-12-20', date_to: '2026-12-20' })).toBe('2026-12-20')

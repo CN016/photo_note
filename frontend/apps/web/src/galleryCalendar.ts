@@ -59,6 +59,12 @@ export function galleryMonthLabel(month: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`))
 }
 
+/** 跳转面板使用的月份按钮/月份格名称：中文为“12月”，其他语言按 Intl 的 long/short 月份名。 */
+export function galleryMonthName(month: number, locale: string, style: 'long' | 'short' = 'long'): string {
+  if (locale.toLowerCase().startsWith('zh')) return `${month}月`
+  return new Intl.DateTimeFormat(locale, { month: style, timeZone: 'UTC' }).format(new Date(Date.UTC(2026, month - 1, 1)))
+}
+
 /** 周一到周日标签，与日历网格保持一致。 */
 export function galleryWeekdayLabels(locale: string): string[] {
   return Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 5 + index))))
