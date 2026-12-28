@@ -31,6 +31,10 @@ const saveConflict = ref(false)
 const questionnaireOpen = ref(false)
 const pickerOpen = ref(false)
 const replacingIndex = ref<number | null>(null)
+/** 已被参考图引用的灵感图 id；替换某一行时排除该行自身，允许重新选中同一张。 */
+const pickerExistingIds = computed(() => references.value
+  .filter((_, index) => index !== replacingIndex.value)
+  .map(reference => reference.inspiration_id))
 const newTagName = ref('')
 const newTagCategory = ref<ShootPlanTagCategory>('scene')
 const customFocus = ref('')
@@ -246,20 +250,21 @@ function openPicker(index: number | null = null) {
   pickerOpen.value = true
 }
 
-/** 选择灵感图后只保存业务 UUID 和说明；缩略图字段由服务端读取时补充。 */
-function chooseInspiration(item: InspirationRecord) {
+/** 选择灵感图后只保存业务 UUID 和说明；缩略图字段由服务端读取时补充。返回 false 表示达到上限未添加。 */
+function chooseInspiration(item: InspirationRecord): boolean {
   const reason = replacingIndex.value === null ? '' : references.value[replacingIndex.value]?.reason || ''
   const next: ShootPlanReference = {
     inspiration_id: item.business_id, reason, tag_names: (item.tag_names || []).slice(0, 10),
     image_key: item.image_key, file_name: item.file_name, file_hash: item.file_hash,
   }
   if (replacingIndex.value === null) {
-    if (references.value.length >= 12) { ElMessage.warning(t('shootPlan.references.limit')); return }
+    if (references.value.length >= 12) { ElMessage.warning(t('shootPlan.references.limit')); return false }
     references.value.push(next)
   } else {
     references.value.splice(replacingIndex.value, 1, next)
   }
   replacingIndex.value = null
+  return true
 }
 
 function removeReference(index: number) { references.value.splice(index, 1) }
@@ -456,7 +461,7 @@ onBeforeRouteLeave(async () => {
       </section>
     </template>
   </main>
-  <ProjectInspirationPicker v-model="pickerOpen" @select="chooseInspiration" />
+  <ProjectInspirationPicker v-model="pickerOpen" :add="chooseInspiration" :existing-ids="pickerExistingIds" />
 </template>
 
 <style scoped>

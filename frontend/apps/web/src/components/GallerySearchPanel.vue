@@ -20,6 +20,8 @@ const props = defineProps<{
   modelValue: GallerySearchState
   tags: TagRecord[]
   tagsLoading?: boolean
+  /** 选择器等外部容器自带搜索框时，只复用色系/标签/人数条件而不重复渲染文本搜索。 */
+  hideSearch?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: GallerySearchState] }>()
 const { t } = useI18n()
@@ -296,16 +298,18 @@ watch(() => props.modelValue.color, color => {
       </button>
     </nav>
 
-    <div class="gallery-condition-body text-condition">
-      <el-input
-        :model-value="modelValue.query"
-        class="gallery-text-search"
-        :aria-label="t('gallery.searchPlaceholder')"
-        :placeholder="t('gallery.searchDescriptionPlaceholder')"
-        clearable
-        @update:model-value="setQuery"
-      />
-    </div>
+    <template v-if="!hideSearch">
+      <div class="gallery-condition-body text-condition">
+        <el-input
+          :model-value="modelValue.query"
+          class="gallery-text-search"
+          :aria-label="t('gallery.searchPlaceholder')"
+          :placeholder="t('gallery.searchDescriptionPlaceholder')"
+          clearable
+          @update:model-value="setQuery"
+        />
+      </div>
+    </template>
 
     <div v-if="modelValue.kind === 'color'" class="color-filter-row">
       <button type="button" class="color-filter-toggle" :aria-expanded="colorExpanded" @click="colorExpanded = !colorExpanded">

@@ -43,6 +43,10 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const addingPhotos = ref(false)
 const maxUploadBytes = ref(fallbackProjectUploadLimit)
 const pager = ref<InstanceType<typeof ProjectScriptPager> | null>(null)
+/** 当前策划正文已引用的灵感图 id；选择器打开时据此显示已添加，避免重复插入同一张图。 */
+const pickerExistingIds = computed(() => items.value.flatMap(item => item.record ? [item.record.business_id] : []))
+/** 选择器连续点 + 时串行写入：项目保存依赖 revision，并发 append 会读取同一版本而互相覆盖或冲突。 */
+let inspirationAddQueue: Promise<unknown> = Promise.resolve()
 /** 第一行右侧页码由分页模块通过 page-change 同步；无图片时保持 1 / 1。 */
 const scriptPage = ref(1)
 const scriptPageCount = ref(1)
@@ -408,16 +412,22 @@ async function onFilesSelected(event: Event): Promise<void> {
   await addFiles(files)
 }
 
-async function addFromInspiration(item: InspirationRecord): Promise<void> {
-  if (previewMode.value || addingPhotos.value) return
-  addingPhotos.value = true
+async function runAddFromInspiration(item: InspirationRecord): Promise<boolean> {
   try {
     const template = ensureProjectScriptTemplate(item.data)
     if (template) await api.updateInspiration(item.business_id, template)
     await appendInspirationImages([item.business_id])
+    return true
   }
-  catch { ElMessage.error(t('projectPreview.addPhotoError')) }
-  finally { addingPhotos.value = false }
+  catch { ElMessage.error(t('projectPreview.addPhotoError')); return false }
+}
+
+/** 选择器加号的真实添加入口；成功返回 true，失败或不可编辑返回 false，由选择器决定是否标记与播放飞入。 */
+async function addFromInspiration(item: InspirationRecord): Promise<boolean> {
+  if (previewMode.value || !project.value) return false
+  const run = inspirationAddQueue.then(() => runAddFromInspiration(item))
+  inspirationAddQueue = run.catch(() => false)
+  return run
 }
 
 function handleAddCommand(command: string | number | object): void {
@@ -569,7 +579,7 @@ onBeforeUnmount(() => {
       />
       <span v-if="addingPhotos" class="sr-only" role="status">{{ t('projectPreview.addingPhotos') }}</span>
     </div>
-    <ProjectInspirationPicker v-model="pickerOpen" @select="addFromInspiration" />
+    <ProjectInspirationPicker v-model="pickerOpen" :add="addFromInspiration" :existing-ids="pickerExistingIds" />
     <HeartBurst :visible="heartVisible" :message="t('scripts.photoCompleted')" />
     <ScriptPhotoLightbox
       :open="previewItem !== null"

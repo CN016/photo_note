@@ -169,8 +169,11 @@ function switchMode() {
 
 /** 从项目正文进入附属拍摄策划页；离开前由路由守卫排空自动保存。 */
 function openShootPlan() { void router.push(`/projects/${encodeURIComponent(projectID.value)}/shoot-plan`) }
-function insertInspiration(item: InspirationRecord) {
-  editor.value?.chain().focus().insertContent({ type: 'inspirationImage', attrs: { src: `inspiration://${item.business_id}`, width: 100, layout: 'original' } }).run()
+/** 选择器加号把灵感图引用插入正文；编辑器未就绪时返回 false，避免选择器误标记已添加。 */
+function insertInspiration(item: InspirationRecord): boolean {
+  if (!editor.value) return false
+  editor.value.chain().focus().insertContent({ type: 'inspirationImage', attrs: { src: `inspiration://${item.business_id}`, width: 100, layout: 'original' } }).run()
+  return true
 }
 
 function extOf(name: string) { return name.toLowerCase().split('.').pop() ?? '' }
@@ -375,7 +378,7 @@ onBeforeRouteLeave(async () => {
       <input ref="attachmentInput" class="hidden-file-input" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx" @change="uploadFiles" />
     </template>
   </main>
-  <ProjectInspirationPicker v-model="pickerOpen" @select="insertInspiration" />
+  <ProjectInspirationPicker v-model="pickerOpen" :add="insertInspiration" />
 </template>
 
 <style scoped>

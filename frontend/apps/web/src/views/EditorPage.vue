@@ -1118,6 +1118,11 @@ async function deleteDetailImage(): Promise<void> {
     detailImageDeleted = true
     ElMessage.success(t('contextMenu.imageDeleted'))
     if (managementMode.value) router.back()
+    // 从策划选择器进入浏览时，删除未被引用的图片后回到原策划，而不是跳去灵感库。
+    else if (detailBackTarget.value !== '/inspirations') {
+      if (window.history.state?.back === detailBackTarget.value) router.back()
+      else await router.replace(detailBackTarget.value)
+    }
     else await router.replace('/inspirations')
   } catch (cause) {
     showTopNotice(localError(cause, t('contextMenu.imageDeleteFailed')), 'error')
@@ -2454,7 +2459,12 @@ onBeforeUnmount(() => {
     </main></ContentZoom>
     <Teleport to="body">
       <Transition name="detail-image-actions">
-        <div v-if="detailImageMenuOpen" class="detail-image-actions-layer" data-native-overlay @click.self="closeDetailImageMenu">
+        <!--
+          长按在按住期间就打开操作层；松手时浏览器补发的兼容 click 会落到刚出现的遮罩上，
+          若用 click 关闭会让菜单瞬间消失。改用 pointerdown 后，这一次松手不触发关闭，
+          下一次真实按下遮罩或点击桌面鼠标仍能正常关闭。
+        -->
+        <div v-if="detailImageMenuOpen" class="detail-image-actions-layer" data-native-overlay @pointerdown.self="closeDetailImageMenu">
           <section ref="detailImageMenuSheet" class="detail-image-actions-sheet" role="dialog" aria-modal="true" :aria-label="t('contextMenu.imageActions')" tabindex="-1" @keydown.esc.prevent="closeDetailImageMenu">
             <span class="detail-image-actions-handle" aria-hidden="true"></span>
             <div class="detail-image-actions-heading">
