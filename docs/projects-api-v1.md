@@ -10,7 +10,7 @@
 | `POST` | `/api/v1/projects` | 创建项目和第一份正文快照。 |
 | `GET` | `/api/v1/projects/{business_id}` | 读取当前用户未删除项目。 |
 | `PATCH` | `/api/v1/projects/{business_id}` | 保存标题、封面、正文和资源关联。 |
-| `DELETE` | `/api/v1/projects/{business_id}` | 软删除项目；正文和关联关系继续保留。 |
+| `DELETE` | `/api/v1/projects/{business_id}` | 软删除项目；正文和关联关系继续保留，对应灵感图被删除时仅解除软删除项目的引用并保留历史正文。 |
 
 创建和更新都提交完整快照：
 
@@ -118,7 +118,7 @@
 - `completed` 必须明确为布尔值；缺失、`revision` 非正、`path` 为空或超长、路径越界或指向非图片节点返回 HTTP 422（`validation_failed`，`details.field` 标明字段）；请求 JSON 或业务 UUID 格式无效返回 HTTP 400；项目不存在或已软删除返回 HTTP 404；缺失或过期会话返回 HTTP 401。所有读写都以会话中的用户与空间限定项目范围。
 - 完成状态更新不修改项目 `updated_at`，避免打勾操作改变项目列表的编辑时间排序。
 
-正文静态图片必须引用当前用户的灵感图；服务端在保存事务中同步 `project_inspiration_usages`。软删除项目仍保留关系，所以只要任何有效或已删除项目引用某张灵感图，删除灵感图都会返回 HTTP 409。
+正文静态图片必须引用当前用户的灵感图；服务端在保存事务中同步 `project_inspiration_usages`。删除灵感图时，服务端在同一事务中从当前用户所有有效策划正文移除指向该图的 `inspirationImage` 节点，重算执行/拍摄状态并递增项目 `revision`；空引用容器补空段落。软删除项目只解除引用并保留历史正文；其他成员或其他用户的异常引用仍返回 HTTP 409，避免越权改写他人策划。
 
 ## 封面与附件
 

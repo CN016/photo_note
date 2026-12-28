@@ -52,7 +52,7 @@ func (service *InspirationService) UpdateManaged(ctx context.Context, inspiratio
 	return service.Update(ownerCtx, item.UserID, inspirationID, input, tagIDsSet, tagNamesSet, imageKeySet, fileNameSet, dataSet, imageMetadataSet)
 }
 
-// DeleteManaged 仅删除当前管理组织内的目标图片，仍遵循项目引用保护与所有者业务约束。
+// DeleteManaged 仅删除当前管理组织内的目标图片，并按原所有者范围级联解除有效策划正文引用；其他成员引用仍拒绝。
 func (service *InspirationService) DeleteManaged(ctx context.Context, inspirationID uuid.UUID) error {
 	ownerCtx, item, err := service.managedInspirationScope(ctx, inspirationID)
 	if err != nil {

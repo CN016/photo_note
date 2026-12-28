@@ -39,7 +39,7 @@ Web 所有标签页同步切换：先冻结交互、执行离开守卫、完成�
 
 平台图库为 `/api/v1/atelier-7f3c9a2e/inspirations`，必须显式且只提供一个 `orgid` 查询参数；`-1` 为受控的个人版图库管理范围。不提供省略组织后全站混查。平台选择的管理范围不改变普通业务会话。
 
-两个图库前缀均支持列表 `GET`、`/{business_id}` 的 `GET/PATCH/DELETE`、`/{business_id}/tags` 的 `GET`、`/{business_id}/files` 的 `POST`、`/{business_id}/file?storekey=...` 与 `/{business_id}/files/{storekey}` 的 `GET`。编辑复用原有字段，保留创建者；管理文件读取只允许该图实际引用的文件。被项目引用时禁止删除，错误不泄露私有项目内容。
+两个图库前缀均支持列表 `GET`、`/{business_id}` 的 `GET/PATCH/DELETE`、`/{business_id}/tags` 的 `GET`、`/{business_id}/files` 的 `POST`、`/{business_id}/file?storekey=...` 与 `/{business_id}/files/{storekey}` 的 `GET`。编辑复用原有字段，保留创建者；管理文件读取只允许该图实际引用的文件。删除时由服务端按图片实际所有者事务级联清理其有效策划正文引用；其他成员引用仍拒绝，错误不泄露私有项目内容。
 
 私有文件在 `file_ownerships` 登记 `storekey/orgid/user_id`。上传登记失败回收新文件；私有读取、引用、替换和删除均校验归属，不允许客户端认领未知 key。`GET/POST /api/v1/users/me/avatar` 专供本人头像，固定个人范围，上传字段为 `file`，验证实际位图内容；普通文件下载没有跨空间回退。
 

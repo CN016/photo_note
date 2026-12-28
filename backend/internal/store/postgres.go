@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/lib/pq"
 	"github.com/photo-nini/backend/internal/domain/fault"
 	"github.com/photo-nini/backend/internal/model"
+	"github.com/photo-nini/backend/internal/projectdoc"
+	"github.com/photo-nini/backend/internal/projectstatus"
 	"github.com/photo-nini/backend/internal/tenant"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -1061,30 +1064,134 @@ func (store *PostgresStore) UpdateInspirationImageMetadataIfVersion(ctx context.
 	return result.RowsAffected > 0, nil
 }
 
-// DeleteInspiration 仅物理删除当前用户自己的未被任何项目引用的灵感图。
-func (store *PostgresStore) DeleteInspiration(ctx context.Context, userID, inspirationID uuid.UUID) error {
-	return store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var inspiration model.Inspiration
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ? AND business_id = ?", userID, inspirationID).First(&inspiration).Error; err != nil {
-			return persistenceError(err)
-		}
-		var usages int64
-		if err := tx.Model(&model.ProjectInspirationUsage{}).Where("inspiration_business_id = ?", inspirationID).Count(&usages).Error; err != nil {
-			return persistenceError(err)
-		}
-		if usages > 0 {
-			return fault.Conflict("该灵感图仍被项目引用，请先从所有项目正文中移除")
-		}
+// errInspirationUsagesChanged 表示删除事务加锁后发现新的策划引用，需要回滚并重新锁定引用集合。
+var errInspirationUsagesChanged = errors.New("inspiration usages changed")
 
-		// 图片锁先于任务锁，与换图和回写保持同序；删除立即取消未结束的任务，历史计数保持不变。
-		if err := tx.Model(&model.InspirationProcessingJob{}).Where("user_id=? AND inspiration_id=? AND stage NOT IN ('succeeded','canceled')", userID, inspirationID).Updates(map[string]any{"stage": "canceled", "lease_token": nil, "lease_until": nil, "updated_at": time.Now().UTC()}).Error; err != nil {
-			return persistenceError(err)
+// DeleteInspiration 物理删除当前用户自己的灵感图。
+// 若图片被当前用户的有效策划正文引用，在同一事务内从正文移除对应 inspirationImage 节点、重算拍摄/执行状态并递增修订号；
+// 软删除策划只解除引用并保留历史正文；其他成员的异常引用保持 409，避免越权改写他人策划。
+// 锁顺序固定为“项目（按 UUID 排序）→ 灵感图 → 任务”，与项目保存事务一致，避免并发保存与删除互相死锁。
+func (store *PostgresStore) DeleteInspiration(ctx context.Context, userID, inspirationID uuid.UUID) error {
+	for attempt := 0; attempt < 3; attempt++ {
+		err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			var inspiration model.Inspiration
+			if err := tx.Where("user_id = ? AND business_id = ?", userID, inspirationID).First(&inspiration).Error; err != nil {
+				return persistenceError(err)
+			}
+			initialUsages, err := inspirationUsages(tx, inspirationID)
+			if err != nil {
+				return err
+			}
+			if err := ownInspirationUsages(initialUsages, userID); err != nil {
+				return err
+			}
+			initialProjects := make(map[uuid.UUID]struct{}, len(initialUsages))
+			for _, usage := range initialUsages {
+				initialProjects[usage.ProjectBusinessID] = struct{}{}
+			}
+			projectIDs := sortedProjectIDs(initialProjects)
+			lockedProjects := make(map[uuid.UUID]model.Project, len(projectIDs))
+			if len(projectIDs) > 0 {
+				var projects []model.Project
+				if err := tx.Unscoped().Clauses(clause.Locking{Strength: "UPDATE"}).
+					Where("user_id = ? AND business_id IN ?", userID, projectIDs).
+					Order("business_id ASC").Find(&projects).Error; err != nil {
+					return persistenceError(err)
+				}
+				for _, project := range projects {
+					lockedProjects[project.BusinessID] = project
+				}
+			}
+			// 项目锁之后再锁图片；并发创建/保存若引入新项目引用，重新查询后会触发重试。
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ? AND business_id = ?", userID, inspirationID).First(&inspiration).Error; err != nil {
+				return persistenceError(err)
+			}
+			currentUsages, err := inspirationUsages(tx, inspirationID)
+			if err != nil {
+				return err
+			}
+			if err := ownInspirationUsages(currentUsages, userID); err != nil {
+				return err
+			}
+			for _, usage := range currentUsages {
+				if _, known := initialProjects[usage.ProjectBusinessID]; !known {
+					return errInspirationUsagesChanged
+				}
+			}
+
+			now := time.Now().UTC()
+			for _, project := range lockedProjects {
+				if project.DeletedAt != nil {
+					// 软删除项目不恢复、不改写历史正文，只解除引用；未来若增加恢复入口应过滤失效图片。
+					continue
+				}
+				document, changed, err := projectdoc.RemoveInspiration([]byte(project.Document), inspirationID)
+				if err != nil {
+					return fault.Internal(err)
+				}
+				if !changed {
+					continue
+				}
+				status := projectstatus.Calculate(document, project.ManualSummary)
+				shot := projectstatus.CalculateShot(document, project.ShotOverride)
+				if err := tx.Model(&model.Project{}).
+					Where("user_id = ? AND business_id = ? AND deleted_at IS NULL", userID, project.BusinessID).
+					Updates(map[string]any{
+						"document": model.JSONB(document), "status": status,
+						"shot_status": shot.Status, "shot_total": shot.Total, "shot_done": shot.Done,
+						"revision": project.Revision + 1, "updated_at": now,
+					}).Error; err != nil {
+					return persistenceError(err)
+				}
+			}
+			if err := tx.Where("inspiration_business_id = ?", inspirationID).Delete(&model.ProjectInspirationUsage{}).Error; err != nil {
+				return persistenceError(err)
+			}
+
+			// 图片锁先于任务锁，与换图和回写保持同序；删除立即取消未结束的任务，历史计数保持不变。
+			if err := tx.Model(&model.InspirationProcessingJob{}).Where("user_id=? AND inspiration_id=? AND stage NOT IN ('succeeded','canceled')", userID, inspirationID).Updates(map[string]any{"stage": "canceled", "lease_token": nil, "lease_until": nil, "updated_at": now}).Error; err != nil {
+				return persistenceError(err)
+			}
+			if err := tx.Delete(&inspiration).Error; err != nil {
+				return persistenceError(err)
+			}
+			return nil
+		})
+		if errors.Is(err, errInspirationUsagesChanged) {
+			continue
 		}
-		if err := tx.Delete(&inspiration).Error; err != nil {
-			return persistenceError(err)
+		return err
+	}
+	return fault.Conflict("图片引用正在变化，请刷新后重试")
+}
+
+// inspirationUsages 读取当前组织范围内某张灵感图的全部项目引用；调用方需按 user_id 确认归属。
+func inspirationUsages(tx *gorm.DB, inspirationID uuid.UUID) ([]model.ProjectInspirationUsage, error) {
+	var usages []model.ProjectInspirationUsage
+	if err := tx.Where("inspiration_business_id = ?", inspirationID).Find(&usages).Error; err != nil {
+		return nil, persistenceError(err)
+	}
+	return usages, nil
+}
+
+// ownInspirationUsages 拒绝当前用户无法改写的他人引用，保持原有跨成员 409 保护。
+func ownInspirationUsages(usages []model.ProjectInspirationUsage, userID uuid.UUID) error {
+	for _, usage := range usages {
+		if usage.UserID != userID {
+			return fault.Conflict("该灵感图仍被其他成员的策划引用，无法删除")
 		}
-		return nil
-	})
+	}
+	return nil
+}
+
+// sortedProjectIDs 固定项目加锁顺序，避免多张图并发删除时因锁顺序相反产生死锁。
+func sortedProjectIDs(ids map[uuid.UUID]struct{}) []uuid.UUID {
+	result := make([]uuid.UUID, 0, len(ids))
+	for id := range ids {
+		result = append(result, id)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].String() < result[j].String() })
+	return result
 }
 
 // persistenceError 统一映射数据库错误，绝不把 SQL、字段值或底层驱动诊断回传客户端。

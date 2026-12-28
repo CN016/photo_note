@@ -129,4 +129,61 @@ func TestInspirationProjectsPostgres(t *testing.T) {
 			t.Fatal("未关联图片没有返回空数组")
 		}
 	}
+
+	// 删除灵感图时级联清理当前用户的有效策划正文与引用；软删除项目只解除关联，保留历史正文。
+	cascadeImage := model.Inspiration{BaseModel: model.BaseModel{BusinessID: uuid.New()}, UserID: user, ImageKey: "cascade", FileName: "cascade.png", Data: model.JSONB(`{}`)}
+	otherImage := model.Inspiration{BaseModel: model.BaseModel{BusinessID: uuid.New()}, UserID: user, ImageKey: "other", FileName: "other.png", Data: model.JSONB(`{}`)}
+	must(db.WithContext(personal).Create(&cascadeImage).Error)
+	must(db.WithContext(personal).Create(&otherImage).Error)
+	targetURI := "inspiration://" + cascadeImage.BusinessID.String()
+	otherURI := "inspiration://" + otherImage.BusinessID.String()
+	now := time.Now().UTC().Truncate(time.Second)
+	richDoc := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"保留"}]},{"type":"inspirationImage","attrs":{"src":"` + targetURI + `"}},{"type":"inspirationImage","attrs":{"src":"` + targetURI + `"}},{"type":"inspirationImage","attrs":{"src":"` + otherURI + `"}},{"type":"blockquote","content":[{"type":"inspirationImage","attrs":{"src":"` + targetURI + `"}}]}]}`
+	onlyTargetDoc := `{"type":"doc","content":[{"type":"inspirationImage","attrs":{"src":"` + targetURI + `"}}]}`
+	deletedDoc := `{"type":"doc","content":[{"type":"inspirationImage","attrs":{"src":"` + targetURI + `"}}]}`
+	active := model.Project{BaseModel: model.BaseModel{BusinessID: uuid.New(), UpdatedAt: now}, UserID: user, Title: "有效策划", CoverEmoji: "cover", Document: model.JSONB(richDoc), Revision: 3}
+	otherActive := model.Project{BaseModel: model.BaseModel{BusinessID: uuid.New(), UpdatedAt: now}, UserID: user, Title: "仅目标图", CoverEmoji: "cover", Document: model.JSONB(onlyTargetDoc), Revision: 2}
+	deleted := model.Project{BaseModel: model.BaseModel{BusinessID: uuid.New(), UpdatedAt: now}, UserID: user, Title: "已删除策划", CoverEmoji: "cover", Document: model.JSONB(deletedDoc), Revision: 1, DeletedAt: &now}
+	for _, project := range []*model.Project{&active, &otherActive, &deleted} {
+		must(db.WithContext(personal).Create(project).Error)
+		must(db.WithContext(personal).Create(&model.ProjectInspirationUsage{BaseModel: model.BaseModel{BusinessID: uuid.New()}, UserID: user, ProjectBusinessID: project.BusinessID, InspirationBusinessID: cascadeImage.BusinessID}).Error)
+	}
+	must(db.WithContext(personal).Create(&model.ProjectInspirationUsage{BaseModel: model.BaseModel{BusinessID: uuid.New()}, UserID: user, ProjectBusinessID: active.BusinessID, InspirationBusinessID: otherImage.BusinessID}).Error)
+	orphanProject := uuid.New()
+	must(db.WithContext(personal).Create(&model.ProjectInspirationUsage{BaseModel: model.BaseModel{BusinessID: uuid.New()}, UserID: user, ProjectBusinessID: orphanProject, InspirationBusinessID: cascadeImage.BusinessID}).Error)
+	must(repository.DeleteInspiration(personal, user, cascadeImage.BusinessID))
+
+	var imageCount int64
+	must(db.WithContext(personal).Model(&model.Inspiration{}).Where("business_id = ?", cascadeImage.BusinessID).Count(&imageCount).Error)
+	if imageCount != 0 {
+		t.Fatal("被当前用户有效策划引用的灵感图未删除")
+	}
+	var afterActive model.Project
+	must(db.WithContext(personal).Where("business_id = ?", active.BusinessID).First(&afterActive).Error)
+	activeDoc := string(afterActive.Document)
+	if strings.Contains(activeDoc, targetURI) || !strings.Contains(activeDoc, otherURI) || afterActive.Revision != active.Revision+1 || afterActive.ShotTotal != 1 || afterActive.ShotDone != 0 {
+		t.Fatalf("有效策划未正确移除目标图片并保留其他内容: revision=%d shot=%d/%d doc=%s", afterActive.Revision, afterActive.ShotDone, afterActive.ShotTotal, activeDoc)
+	}
+	if !strings.Contains(strings.ReplaceAll(activeDoc, " ", ""), `"type":"blockquote","content":[{"type":"paragraph"}]`) {
+		t.Fatalf("空引用容器未补空段落: %s", activeDoc)
+	}
+	var afterOther model.Project
+	must(db.WithContext(personal).Where("business_id = ?", otherActive.BusinessID).First(&afterOther).Error)
+	if strings.Contains(string(afterOther.Document), targetURI) || afterOther.Revision != otherActive.Revision+1 || afterOther.ShotTotal != 0 {
+		t.Fatalf("仅目标图策划未清理: revision=%d shotTotal=%d doc=%s", afterOther.Revision, afterOther.ShotTotal, string(afterOther.Document))
+	}
+	var afterDeleted model.Project
+	must(db.WithContext(personal).Unscoped().Where("business_id = ?", deleted.BusinessID).First(&afterDeleted).Error)
+	if !strings.Contains(string(afterDeleted.Document), targetURI) || afterDeleted.Revision != deleted.Revision {
+		t.Fatal("软删除策划历史正文不应被改写或递增修订号")
+	}
+	var usageCount int64
+	must(db.WithContext(personal).Model(&model.ProjectInspirationUsage{}).Where("inspiration_business_id = ?", cascadeImage.BusinessID).Count(&usageCount).Error)
+	if usageCount != 0 {
+		t.Fatalf("目标图片引用未清理: %d", usageCount)
+	}
+	must(db.WithContext(personal).Model(&model.ProjectInspirationUsage{}).Where("inspiration_business_id = ?", otherImage.BusinessID).Count(&usageCount).Error)
+	if usageCount != 1 {
+		t.Fatalf("其他图片引用被误清: %d", usageCount)
+	}
 }

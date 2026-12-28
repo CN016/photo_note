@@ -98,7 +98,7 @@ func managedInspirationPatchHandler(inspirations *service.InspirationService) gi
 	}
 }
 
-// managedInspirationDeleteHandler 删除受当前管理组织约束的图片，并保留项目引用保护。
+// managedInspirationDeleteHandler 删除受当前管理组织约束的图片，并在原所有者范围内级联解除项目正文引用。
 func managedInspirationDeleteHandler(inspirations *service.InspirationService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := parseBusinessID(c)

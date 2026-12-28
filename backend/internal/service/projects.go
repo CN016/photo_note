@@ -209,7 +209,7 @@ func (service *ProjectService) Update(ctx context.Context, userID, projectID uui
 	return projectView(updated), nil
 }
 
-// Delete 软删除项目；资源关联继续保留，以便删除的项目仍阻止其灵感图被清除。
+// Delete 软删除项目；资源关联暂时保留。对应灵感图被删除时，删除事务只解除软删除项目的引用并保留其历史正文。
 func (service *ProjectService) Delete(ctx context.Context, userID, projectID uuid.UUID) error {
 	return service.repository.DeleteProject(ctx, userID, projectID)
 }
