@@ -39,6 +39,7 @@ const emit = defineEmits<{
   'update-note': [item: ProjectScriptImage, html: string]
   'update-anchor': [item: ProjectScriptImage, rawIndex: number, note: string]
   'commit-text': [item: ProjectScriptImage]
+  'page-change': [current: number, total: number]
 }>()
 const { t } = useI18n({ useScope: 'global' })
 const viewport = ref<HTMLElement | null>(null)
@@ -308,6 +309,8 @@ watch(() => props.items.length, () => {
 })
 
 watch([currentPage, layoutIndex], () => { preloadAroundPage() }, { flush: 'post' })
+/** 页码与矩阵页数由分页模块统一维护，父页面第一行的页码通过该事件即时同步。 */
+watch([currentPage, pageCount], () => { emit('page-change', currentPage.value + 1, pageCount.value) })
 
 onMounted(() => {
   const measure = () => { viewportWidth.value = viewport.value?.clientWidth ?? 0 }
@@ -323,6 +326,7 @@ onMounted(() => {
   window.addEventListener('pointerup', pointerOnWindow, true)
   window.addEventListener('pointercancel', pointerOnWindow, true)
   preloadAroundPage()
+  emit('page-change', currentPage.value + 1, pageCount.value)
 })
 onBeforeUnmount(() => {
   resizeObserver?.disconnect()
@@ -338,12 +342,6 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="project-script-module" :aria-label="t('projectPreview.script')">
-    <header class="project-script-heading">
-      <h2>{{ t('projectPreview.script') }}</h2>
-      <div class="project-script-tools">
-        <span class="project-script-page-indicator" role="status" aria-live="polite">{{ t('projectPreview.pageIndicator', { current: currentPage + 1, total: pageCount }) }}</span>
-      </div>
-    </header>
     <div
       ref="viewport"
       class="project-script-viewport"
@@ -385,10 +383,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .project-script-module { display: flex; flex: 1 1 0; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
-.project-script-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
-.project-script-heading h2 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: -.02em; }
-.project-script-tools { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.project-script-page-indicator { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .project-script-viewport {
   position: relative;
   flex: 1 1 0;
@@ -420,8 +414,6 @@ onBeforeUnmount(() => {
 }
 .project-script-page :deep(.project-script-block:hover) { box-shadow: 0 2px 4px rgb(30 30 60 / 5%), 0 14px 34px rgb(80 82 130 / 10%); }
 @media (max-width: 560px) {
-  .project-script-heading { align-items: center; }
-  .project-script-tools { gap: 6px; }
   .project-script-page { gap: 8px; }
 }
 </style>

@@ -43,6 +43,9 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const addingPhotos = ref(false)
 const maxUploadBytes = ref(fallbackProjectUploadLimit)
 const pager = ref<InstanceType<typeof ProjectScriptPager> | null>(null)
+/** 第一行右侧页码由分页模块通过 page-change 同步；无图片时保持 1 / 1。 */
+const scriptPage = ref(1)
+const scriptPageCount = ref(1)
 const saveState = ref<'saved' | 'unsaved' | 'saving' | 'error'>('saved')
 const pendingIDs = new Set<string>()
 const failedIDs = new Set<string>()
@@ -62,6 +65,10 @@ const projectMeta = computed(() => {
 })
 const previewItem = computed(() => previewIndex.value === null ? null : items.value[previewIndex.value] ?? null)
 const previewNumber = computed(() => (previewIndex.value ?? 0) + 1)
+function handlePageChange(current: number, total: number): void {
+  scriptPage.value = current
+  scriptPageCount.value = total
+}
 /** 读取项目和全部引用图片的灵感图详情；图片详情并行读取，单张失败仍保留占位。 */
 async function loadProject(): Promise<void> {
   const version = ++requestVersion.value
@@ -71,6 +78,8 @@ async function loadProject(): Promise<void> {
   project.value = null
   items.value = []
   previewIndex.value = null
+  scriptPage.value = 1
+  scriptPageCount.value = 1
   try {
     const record = await api.project(projectID.value)
     if (version !== requestVersion.value) return
@@ -501,43 +510,10 @@ onBeforeUnmount(() => {
       <template v-else-if="project">
         <p v-if="projectMeta" class="project-preview-meta"><el-icon aria-hidden="true"><Calendar /></el-icon>{{ projectMeta }}</p>
 
-        <section class="project-preview-section project-preview-photo-summary" :aria-label="t('projectPreview.photos')">
-          <header class="project-preview-section-heading">
-            <div class="project-preview-section-title">
-              <h2>{{ t('projectPreview.photos') }}</h2>
-              <span class="project-preview-photo-count">{{ t('projectPreview.photoCount', { count: items.length }) }}</span>
-              <span v-if="addingPhotos" class="project-preview-uploading" role="status">{{ t('projectPreview.addingPhotos') }}</span>
-            </div>
-            <el-dropdown v-if="editMode" trigger="click" :disabled="addingPhotos" @command="handleAddCommand">
-              <button
-                type="button"
-                class="project-preview-add"
-                :disabled="addingPhotos"
-                :aria-label="t('projectPreview.addPhotos')"
-                :title="t('projectPreview.addPhotos')"
-              >
-                <el-icon v-if="!addingPhotos" aria-hidden="true"><Plus /></el-icon>
-                <span v-else class="loading-dot" aria-hidden="true"></span>
-              </button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="local"><el-icon><Upload /></el-icon>{{ t('projectPreview.addLocal') }}</el-dropdown-item>
-                  <el-dropdown-item command="library"><el-icon><Picture /></el-icon>{{ t('projectPreview.addLibrary') }}</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </header>
-          <input
-            ref="fileInput"
-            class="project-preview-file-input"
-            type="file"
-            multiple
-            accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.heif,image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif"
-            tabindex="-1"
-            aria-hidden="true"
-            @change="onFilesSelected"
-          />
-        </section>
+        <div class="project-preview-toolbar" :aria-label="t('projectPreview.photos')">
+          <span class="project-preview-photo-count">{{ t('projectPreview.photoCount', { count: items.length }) }}</span>
+          <span class="project-preview-page-indicator" role="status" aria-live="polite">{{ t('projectPreview.pageIndicator', { current: scriptPage, total: scriptPageCount }) }}</span>
+        </div>
 
         <ProjectScriptPager
           v-if="items.length"
@@ -553,6 +529,7 @@ onBeforeUnmount(() => {
           @update-note="handleNoteUpdate"
           @update-anchor="handleAnchorUpdate"
           @commit-text="handleCommitText"
+          @page-change="handlePageChange"
         />
         <section v-else class="project-preview-empty">
           <el-icon aria-hidden="true"><Picture /></el-icon>
@@ -561,6 +538,37 @@ onBeforeUnmount(() => {
         </section>
       </template>
     </main>
+    <div v-if="project && editMode" class="project-preview-add-fab">
+      <el-dropdown trigger="click" placement="top-end" :disabled="addingPhotos" @command="handleAddCommand">
+        <button
+          type="button"
+          class="project-preview-add"
+          :disabled="addingPhotos"
+          :aria-label="t('projectPreview.addPhotos')"
+          :title="t('projectPreview.addPhotos')"
+        >
+          <el-icon v-if="!addingPhotos" aria-hidden="true"><Plus /></el-icon>
+          <span v-else class="loading-dot" aria-hidden="true"></span>
+        </button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="local"><el-icon><Upload /></el-icon>{{ t('projectPreview.addLocal') }}</el-dropdown-item>
+            <el-dropdown-item command="library"><el-icon><Picture /></el-icon>{{ t('projectPreview.addLibrary') }}</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <input
+        ref="fileInput"
+        class="project-preview-file-input"
+        type="file"
+        multiple
+        accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.heif,image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif"
+        tabindex="-1"
+        aria-hidden="true"
+        @change="onFilesSelected"
+      />
+      <span v-if="addingPhotos" class="sr-only" role="status">{{ t('projectPreview.addingPhotos') }}</span>
+    </div>
     <ProjectInspirationPicker v-model="pickerOpen" @select="addFromInspiration" />
     <HeartBurst :visible="heartVisible" :message="t('scripts.photoCompleted')" />
     <ScriptPhotoLightbox
@@ -636,8 +644,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .project-preview-back:focus-visible,
-.project-preview-action:focus-visible,
-.project-preview-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+.project-preview-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
 .project-preview-actions { display: flex; align-items: center; gap: 4px; min-width: 0; justify-self: end; }
 .project-preview-action {
   display: inline-flex;
@@ -661,29 +668,30 @@ onBeforeUnmount(() => {
 .project-preview-state p { margin: 0; }
 .project-preview-meta { display: flex; flex: 0 0 auto; align-items: center; gap: 5px; margin: 0; padding: 7px 2px 1px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .project-preview-meta .el-icon { flex: 0 0 auto; font-size: 13px; }
-.project-preview-section { margin-top: 0; padding: 6px 0 4px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
-.project-preview-photo-summary { flex: 0 0 auto; padding: 5px 0 3px; }
-.project-preview-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 0; }
-.project-preview-section-title { display: flex; min-width: 0; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; }
-.project-preview-section-heading h2 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: -.02em; }
-.project-preview-photo-count { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.project-preview-uploading { color: var(--muted); font-size: 12px; }
+.project-preview-toolbar { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; padding: 3px 2px 4px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.project-preview-photo-count { color: var(--ink-soft); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.project-preview-page-indicator { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.project-preview-add-fab { position: fixed; z-index: 50; right: calc((100vw - min(100vw - 24px, 880px)) / 2 + 18px); bottom: calc(18px + env(safe-area-inset-bottom)); display: grid; place-items: center; }
 .project-preview-add {
   display: grid;
-  width: 30px;
-  height: 30px;
+  width: 52px;
+  height: 52px;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 50%;
-  background: var(--surface);
-  color: var(--accent);
-  font-size: 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 24px;
   cursor: pointer;
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 34%, transparent), 0 2px 6px rgb(20 24 40 / 14%);
+  transition: transform .16s ease, background-color .16s ease;
 }
-.project-preview-add:hover { background: var(--accent-soft); }
-.project-preview-add:disabled { opacity: .55; cursor: wait; }
-.project-preview-add .loading-dot { display: block; }
+.project-preview-add:hover { background: var(--accent-hover); transform: translateY(-1px); }
+.project-preview-add:active { transform: scale(.96); }
+.project-preview-add:disabled { opacity: .65; cursor: wait; transform: none; }
+.project-preview-add .loading-dot { display: block; background: var(--on-accent); }
+.project-preview-add:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 3px; }
 .project-preview-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 .project-preview-empty { display: grid; flex: 1 1 0; justify-items: center; align-content: center; gap: 7px; min-height: 0; padding: 24px 16px; color: var(--muted); text-align: center; }
 .project-preview-empty .el-icon { color: var(--accent); font-size: 32px; }
@@ -697,7 +705,6 @@ onBeforeUnmount(() => {
   .project-preview-action { min-height: 34px; padding: 0 4px; font-size: 11px; }
   .project-preview-action .el-icon { font-size: 16px; }
   .project-preview-meta { padding: 6px 2px 0; font-size: 11px; }
-  .project-preview-section { padding-top: 5px; }
-  .project-preview-photo-summary { padding: 4px 0 2px; }
+  .project-preview-toolbar { min-height: 28px; padding: 2px 2px 4px; }
 }
 </style>

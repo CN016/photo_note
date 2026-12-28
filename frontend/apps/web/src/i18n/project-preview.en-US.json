@@ -10,7 +10,7 @@
   "photoCount": "{count} photos",
   "script": "Shooting script",
   "emptyTitle": "No photos yet",
-  "emptyHint": "Use the + beside Shoot photos to upload from this device or import inspiration images.",
+  "emptyHint": "Use the + at the bottom right to upload from this device or import inspiration images.",
   "emptyHintPreview": "This shoot plan has no photos yet.",
   "addPhotos": "Add shoot photos",
   "addLocal": "Upload from device",

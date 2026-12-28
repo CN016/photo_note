@@ -10,7 +10,7 @@
   "photoCount": "{count} 张照片",
   "script": "拍摄脚本",
   "emptyTitle": "还没有照片",
-  "emptyHint": "点击“拍摄照片”右侧的加号，上传本机图片或从灵感图导入。",
+  "emptyHint": "点击右下角的加号，上传本机图片或从灵感图导入。",
   "emptyHintPreview": "这个策划里还没有照片。",
   "addPhotos": "添加拍摄照片",
   "addLocal": "本机上传",
