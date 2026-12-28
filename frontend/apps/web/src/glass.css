@@ -493,7 +493,7 @@ body .app-header {
 
 body .mobile-navigation-bar {
   right: 10px;
-  bottom: calc(10px + env(safe-area-inset-bottom));
+  bottom: calc(2px + env(safe-area-inset-bottom));
   left: 10px;
   padding: 4px;
   border: 1px solid var(--glass-border);

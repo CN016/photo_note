@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+describe('灵感库精简布局、常驻搜索与日历检索', () => {
+  it('移除顶部标题与子菜单，日历检索常驻在搜索面板之前，项目/存图工具保留在底部', () => {
+    const page = source('./views/GalleryPage.vue')
+    expect(page).not.toContain('gallery-intro')
+    expect(page).not.toContain('gallery-subnav')
+    expect(page).not.toContain('gallery.listSection')
+    expect(page).not.toContain('gallery.statisticsSection')
+    expect(page).not.toContain('to="/scripts"')
+    expect(page).toContain('<h1 class="sr-only">{{ t(\'gallery.title\') }}</h1>')
+    expect(page).toContain('<InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />')
+    expect(page).toContain(':revision="libraryRevision"')
+    expect(page.indexOf('<InspirationCalendarSearch')).toBeLessThan(page.indexOf('<GallerySearchPanel'))
+    expect(page.indexOf('<GallerySearchPanel')).toBeLessThan(page.indexOf('<InspirationLibraryTools'))
+    expect(page).toContain('v-model:month="calendarMonth"')
+  })
+
+  it('搜索面板移除文本搜索图标，文本输入常驻并与其他条件同时生效', () => {
+    const panel = source('./components/GallerySearchPanel.vue')
+    expect(panel).not.toContain('conditionText')
+    expect(panel).not.toContain("kind: 'text'")
+    expect(panel).not.toMatch(/import \{[^}]*\bSearch\b[^}]*\} from '@element-plus\/icons-vue'/)
+    expect(panel).not.toContain('modelValue.kind === \'text\'')
+    expect(panel).toMatch(/<div class="gallery-condition-body text-condition">\s*<el-input/)
+    expect(panel).toContain('switchGallerySearchKind(props.modelValue, kind)')
+    expect(panel).toContain('repeat(3, 40px)')
+    expect(panel).toContain('repeat(3, 38px)')
+    expect(panel).toContain("kind: 'color' as const")
+    expect(panel).toContain("kind: 'tags' as const")
+    expect(panel).toContain("kind: 'people' as const")
+  })
+
+  it('顶部日历固定 6 行高度，保留月份切换、每日数量和点击筛选', () => {
+    const calendar = source('./components/InspirationCalendarSearch.vue')
+    expect(calendar).toContain('galleryCalendarDays')
+    expect(calendar).toContain('api.inspirationBrowseSummary')
+    expect(calendar).toContain('grid-template-rows: repeat(6, var(--calendar-row))')
+    expect(calendar).toContain('height: 272px;')
+    expect(calendar).toContain('height: 348px;')
+    expect(calendar).toContain('dayCount(day)')
+    expect(calendar).toContain('selectedDate === day')
+    expect(calendar).toContain('emit(\'update:filters\', { ...props.filters, date_from: value, date_to: value })')
+    expect(calendar).toContain("emit('update:month', shiftGalleryMonth(props.month, delta))")
+    expect(calendar).toContain("t('gallery.library.allDates')")
+    expect(calendar).toContain("t('gallery.library.previousMonth')")
+    expect(calendar).toContain("t('gallery.library.nextMonth')")
+    // 日历检索是顶部常驻区域，不由条件页签或展开状态控制显示。
+    expect(calendar).not.toMatch(/<section[^>]*v-if=/)
+  })
+
+  it('底部工具移除日历视图，仅保留存图目标、热力图与项目筛选', () => {
+    const tools = source('./components/InspirationLibraryTools.vue')
+    const template = tools.slice(tools.indexOf('<template>'), tools.lastIndexOf('</template>') + '</template>'.length)
+    expect(template).not.toContain('library-calendar')
+    expect(template).not.toContain('calendar-day')
+    expect(template).not.toContain('library-tabs')
+    expect(template).not.toContain('changeMonth')
+    expect(template).toContain('project-filter-title')
+    expect(template).toContain('gallery.library.projects')
+    expect(template).toContain('library-selection')
+    expect(template).toContain('activity-grid')
+    expect(template).toContain('@click="selectDay(day)"')
+    expect(tools).toContain("emit('update:month'")
+  })
+
+  it('移动端底栏贴近底边（2px + 安全区），不保留旧的 18px 离地距离', () => {
+    const theme = source('./swiftui-theme.css')
+    const glass = source('./glass.css')
+    const header = source('./components/AppHeader.vue')
+    expect(theme).toContain('bottom: calc(2px + env(safe-area-inset-bottom)) !important;')
+    expect(theme).not.toContain('bottom: calc(18px + env(safe-area-inset-bottom)) !important;')
+    expect(glass).toContain('bottom: calc(2px + env(safe-area-inset-bottom));')
+    expect(header).toContain('bottom: calc(2px + env(safe-area-inset-bottom));')
+    expect(header).not.toContain('bottom: calc(18px + env(safe-area-inset-bottom))')
+  })
+
+  it('图库快照与日历月份一起恢复，项目筛选跟随顶部月份', () => {
+    const navigation = source('./context-menu/galleryNavigation.ts')
+    expect(navigation).toContain('calendarMonth: string')
+    expect(navigation).toContain('tools: { year: number }')
+    const page = source('./views/GalleryPage.vue')
+    expect(page).toContain('calendarMonth: calendarMonth.value')
+    expect(page).toContain('calendarMonth.value = saved.calendarMonth || galleryMonthOf(galleryChinaDay())')
+    expect(page).toContain('<InspirationLibraryTools ref="libraryTools" v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />')
+  })
+
+  it('文本/条件防抖计时器触发后复位，切换色系不会沿用旧节流状态', () => {
+    const page = source('./views/GalleryPage.vue')
+    expect(page).toMatch(/searchTimer = window\.setTimeout\(\(\) => \{\s*searchTimer = undefined\s*void loadPage\(1\)\s*\}, 220\)/)
+    expect(page).toContain('与色系共用同一个防抖计时器')
+  })
+})

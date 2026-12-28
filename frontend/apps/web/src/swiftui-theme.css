@@ -278,11 +278,11 @@ body .app-navigation .nav-item.active {
 
 body .app-navigation .nav-item.active > span { color: var(--accent); }
 
-/* 移动端底栏所有页面共用工作台的悬浮胶囊形态，工作台自有样式继续覆盖其品牌色。 */
+/* 移动端底栏所有页面共用工作台的悬浮胶囊形态；贴近屏幕底边并保留安全区，工作台自有样式继续覆盖其品牌色。 */
 body .mobile-navigation-bar {
   top: auto !important;
   right: auto !important;
-  bottom: calc(18px + env(safe-area-inset-bottom)) !important;
+  bottom: calc(2px + env(safe-area-inset-bottom)) !important;
   left: 50% !important;
   width: min(calc(100% - 32px), 430px) !important;
   padding: 6px !important;
@@ -430,6 +430,12 @@ body .gallery-condition-tab.active {
   background: var(--surface-overlay) !important;
   box-shadow: 0 1px 3px rgb(0 0 0 / 12%) !important;
   color: var(--ink) !important;
+}
+
+/* 常驻文本搜索与标签/人数/色系条件共用主题表面，深色模式不保留浅色半透明底。 */
+body .gallery-workspace .gallery-condition-body {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--surface-overlay) 78%, transparent);
 }
 
 body .messages-tabs button.active::after,

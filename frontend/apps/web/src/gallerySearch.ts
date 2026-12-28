@@ -1,14 +1,15 @@
 import type { InspirationLibraryFilters } from './api/types'
 
-/** 灵感库搜索面板一次只启用一种条件，避免隐藏的旧条件继续影响结果。 */
-export type GallerySearchKind = 'text' | 'color' | 'tags' | 'people'
+/** 灵感库的非文本检索条件；文本搜索与日历检索常驻，始终与其他条件以 AND 组合。 */
+export type GallerySearchKind = 'color' | 'tags' | 'people'
 export type GalleryPeopleMode = 'present' | 'absent' | 'exact' | 'range'
 export type GalleryPeoplePreset = 'absent' | '1' | '2' | '3' | '4' | '5' | '6' | 'many'
 export type GalleryTagSource = 'all' | 'manual' | 'ai'
 export type GallerySort = 'created_desc' | 'created_asc' | 'updated_desc' | 'color_match'
 
 export interface GallerySearchState {
-  kind: GallerySearchKind
+  /** null 表示未启用色系/标签/人数条件，只使用常驻文本搜索与日历。 */
+  kind: GallerySearchKind | null
   query: string
   color: string
   tagIds: string[]
@@ -26,8 +27,8 @@ export interface InspirationRequestOptions extends InspirationLibraryFilters {
   sort?: GallerySort
 }
 
-/** 返回新的默认值；调用方不应跨条件类型复用旧输入。 */
-export function createGallerySearchState(kind: GallerySearchKind = 'text'): GallerySearchState {
+/** 返回新的默认值；文本搜索默认空白，非文本条件从 null 开始。 */
+export function createGallerySearchState(kind: GallerySearchKind | null = null): GallerySearchState {
   return {
     kind,
     query: '',
@@ -48,10 +49,15 @@ export function galleryTagIDsFromQuery(value: unknown): string[] {
   return [...new Set(value.split(',').map(part => part.trim()).filter(part => pattern.test(part)))]
 }
 
-/** 切换搜索条件时清空其他条件，确保界面只显示且只提交当前一个搜索维度。 */
-export function switchGallerySearchKind(current: GallerySearchState, kind: GallerySearchKind): GallerySearchState {
+/** 把历史快照或未知输入收窄为当前支持的非文本条件；旧的 text 条件由常驻搜索框接管。 */
+export function gallerySearchKind(value: unknown): GallerySearchKind | null {
+  return value === 'color' || value === 'tags' || value === 'people' ? value : null
+}
+
+/** 切换条件时只清空上一种非文本条件的输入，常驻文本搜索与日历/项目条件保持不变。 */
+export function switchGallerySearchKind(current: GallerySearchState, kind: GallerySearchKind | null): GallerySearchState {
   if (current.kind === kind) return current
-  return createGallerySearchState(kind)
+  return { ...createGallerySearchState(kind), query: current.query }
 }
 
 /** 快捷人数把“多人”映射为 6 人及以上，其余按钮使用无人或精确人数条件。 */
@@ -70,25 +76,27 @@ export function galleryPeoplePreset(state: GallerySearchState): GalleryPeoplePre
   return ''
 }
 
-/** 判断当前条件是否已有可提交值；色环未选色、标签未选或文本为空都视为未设置。 */
-export function gallerySearchHasValue(state: GallerySearchState): boolean {
-  if (state.kind === 'text') return Boolean(state.query.trim())
+/** 当前选中的非文本条件是否已有可提交值；用于页签提示点，避免把常驻文本误显示为条件已选。 */
+export function galleryConditionHasValue(state: GallerySearchState): boolean {
   if (state.kind === 'color') return /^#[0-9a-f]{6}$/i.test(state.color)
   if (state.kind === 'tags') return state.tagIds.length > 0
-  return Boolean(state.peopleMode)
+  if (state.kind === 'people') return Boolean(state.peopleMode)
+  return false
 }
 
-/** 把单条件面板转换为后请求参数；日期、项目等独立浏览条件继续从 filters 合并。 */
+/** 文本搜索与非文本条件可同时存在；任一维度有值即视为已筛选。 */
+export function gallerySearchHasValue(state: GallerySearchState): boolean {
+  return Boolean(state.query.trim()) || galleryConditionHasValue(state)
+}
+
+/** 把常驻文本、所选条件与日历/项目过滤合并为同一组 AND 请求参数。 */
 export function inspirationRequestOptions(
   state: GallerySearchState,
   sort: Exclude<GallerySort, 'color_match'>,
   filters: InspirationLibraryFilters = {},
 ): InspirationRequestOptions {
   const options: InspirationRequestOptions = { ...filters, sort }
-  if (state.kind === 'text') {
-    if (state.query.trim()) options.q = state.query.trim()
-    return options
-  }
+  if (state.query.trim()) options.q = state.query.trim()
   if (state.kind === 'color') {
     if (/^#[0-9a-f]{6}$/i.test(state.color)) {
       options.color = state.color
@@ -104,11 +112,13 @@ export function inspirationRequestOptions(
     }
     return options
   }
-  options.people_mode = state.peopleMode
-  if (state.peopleMode === 'exact') options.people_min = state.peopleMin
-  if (state.peopleMode === 'range') {
-    options.people_min = Math.min(state.peopleMin, state.peopleMax)
-    options.people_max = Math.max(state.peopleMin, state.peopleMax)
+  if (state.kind === 'people') {
+    options.people_mode = state.peopleMode
+    if (state.peopleMode === 'exact') options.people_min = state.peopleMin
+    if (state.peopleMode === 'range') {
+      options.people_min = Math.min(state.peopleMin, state.peopleMax)
+      options.people_max = Math.max(state.peopleMin, state.peopleMax)
+    }
   }
   return options
 }

@@ -21,13 +21,15 @@ import { useI18n } from 'vue-i18n'
 import { ArrowDown, Check, Close, Delete, Download, PictureFilled, Plus, Search, Sort } from '@element-plus/icons-vue'
 import CreateFab from '../components/CreateFab.vue'
 import InspirationThumbnail from '../components/InspirationThumbnail.vue'
+import InspirationCalendarSearch from '../components/InspirationCalendarSearch.vue'
 import InspirationLibraryTools from '../components/InspirationLibraryTools.vue'
 import GallerySearchPanel from '../components/GallerySearchPanel.vue'
 import { useAuthStore } from '../stores/auth'
 import type { InspirationLibraryFilters, InspirationProjectSummary, ProjectSummary } from '../api/types'
 import { api } from '../api/client'
 import { ApiError, type InspirationRecord, type TagRecord } from '../api/types'
-import { createGallerySearchState, gallerySearchHasValue, galleryTagIDsFromQuery, inspirationRequestOptions, type GallerySort, type GallerySearchState } from '../gallerySearch'
+import { createGallerySearchState, gallerySearchHasValue, gallerySearchKind, galleryTagIDsFromQuery, inspirationRequestOptions, type GallerySort, type GallerySearchState } from '../gallerySearch'
+import { galleryChinaDay, galleryMonthOf } from '../galleryCalendar'
 import {
   DEFAULT_GALLERY_COLUMNS, GALLERY_GRID_GAP, GALLERY_MOBILE_GRID_GAP, GALLERY_THUMBNAIL_RADIUS,
   nearestGalleryColumnCount,
@@ -57,12 +59,15 @@ onActivated(() => {
       if (!alive || !active.value || scope !== scopeKey()) return
       const index = items.value.findIndex(item => item.business_id === id)
       if (index >= 0) items.value[index] = record
+      // 详情可能调整了项目关联或标签，返回后刷新日历数量与项目筛选统计。
+      libraryRevision.value += 1
     }).catch(cause => {
       if (!alive || !active.value || scope !== scopeKey()) return
       // 详情页删除成功后返回时应立即移除失效卡片；瞬时网络失败仍保留原内容。
       if (cause instanceof ApiError && cause.status === 404) {
         items.value = items.value.filter(item => item.business_id !== id)
         total.value = Math.max(0, total.value - 1)
+        libraryRevision.value += 1
       }
     })
   }
@@ -101,6 +106,7 @@ function applyUploadedRefresh(): boolean {
   if (!raw || raw === appliedUploadedQuery) return false
   appliedUploadedQuery = raw
   void router.replace({ name: 'gallery' })
+  libraryRevision.value += 1
   void loadPage()
   return true
 }
@@ -196,6 +202,7 @@ function openRelated(projectID: string, x: number, y: number) {
     searchKind: gallerySearch.value.kind, searchColor: gallerySearch.value.color, tagSource: gallerySearch.value.tagSource,
     peopleMode: gallerySearch.value.peopleMode, peopleMin: gallerySearch.value.peopleMin, peopleMax: gallerySearch.value.peopleMax,
     filters: JSON.parse(JSON.stringify(libraryFilters.value)), items: [...items.value], page: page.value, total: total.value,
+    calendarMonth: calendarMonth.value,
     scroll: window.scrollY, imageID: activeImage, menuPage: 0, menuScroll: menuState.value?.scroll ?? 0,
     toolsScroll: document.querySelector('.activity-scroll')?.scrollLeft ?? 0,
     tools: libraryTools.value!.snapshot(), zoom: contentZoom.value!.snapshot(),
@@ -542,12 +549,16 @@ const error = ref('')
 const auth = useAuthStore()
 const libraryFilters = ref<InspirationLibraryFilters>({})
 const libraryRevision = ref(0)
+/** 顶部日历检索的浏览月份；项目筛选统计跟随同一月份，选中日期仍保存在 libraryFilters。 */
+const calendarMonth = ref(galleryMonthOf(galleryChinaDay()))
 const hasMore = computed(() => items.value.length < total.value)
 const selectedImages = computed(() => items.value.filter(item => selectedImageIDs.value.includes(item.business_id)))
 const selectedImageCount = computed(() => selectedImages.value.length)
 const filtersActive = computed(() => gallerySearchHasValue(gallerySearch.value) || Object.values(libraryFilters.value).some(Boolean))
 const hasAnyFilters = filtersActive
-const sortLabel = computed(() => gallerySearch.value.kind === 'color'
+/** 只有已选出有效色值时才启用色系相似度排序；仅打开色系页签不改变排序。 */
+const colorSearchActive = computed(() => gallerySearch.value.kind === 'color' && /^#[0-9a-f]{6}$/i.test(gallerySearch.value.color))
+const sortLabel = computed(() => colorSearchActive.value
   ? t('gallery.sortColorMatch')
   : t(sort.value === 'created_desc' ? 'gallery.sortNewest' : sort.value === 'created_asc' ? 'gallery.sortOldest' : 'gallery.sortEdited'))
 let requestVersion = 0
@@ -623,8 +634,15 @@ watch([gallerySearch, sort, libraryFilters], () => {
     return
   }
   colorSearchQueued = false
-  if (searchTimer !== undefined) window.clearTimeout(searchTimer)
-  searchTimer = window.setTimeout(() => { void loadPage(1) }, 220)
+  // 与色系共用同一个防抖计时器；触发后必须复位，否则随后切到色系会被误判为仍在节流而不再请求。
+  if (searchTimer !== undefined) {
+    window.clearTimeout(searchTimer)
+    searchTimer = undefined
+  }
+  searchTimer = window.setTimeout(() => {
+    searchTimer = undefined
+    void loadPage(1)
+  }, 220)
 }, { deep: true })
 
 /** 清空检索条件后恢复默认的收藏时间倒序。 */
@@ -736,7 +754,7 @@ onMounted(async () => {
   if (!saved || saved.key !== history.state.galleryReturnKey || saved.position !== history.state.position) { void loadPage(); return }
   restoring = true
   gallerySearch.value = {
-    ...createGallerySearchState(saved.searchKind || 'text'),
+    ...createGallerySearchState(gallerySearchKind(saved.searchKind)),
     query: saved.search || '',
     tagIds: [...saved.tags],
     tagMatch: saved.match,
@@ -749,8 +767,9 @@ onMounted(async () => {
   const { color: _legacyColor, people: _legacyPeople, people_mode: _legacyPeopleMode, people_min: _legacyPeopleMin, people_max: _legacyPeopleMax, ...persistentFilters } = saved.filters
   void _legacyColor; void _legacyPeople; void _legacyPeopleMode; void _legacyPeopleMin; void _legacyPeopleMax
   sort.value = saved.sort === 'color_match' ? 'created_desc' : saved.sort
+  calendarMonth.value = saved.calendarMonth || galleryMonthOf(galleryChinaDay())
   libraryFilters.value = persistentFilters; items.value = saved.items; page.value = saved.page; total.value = saved.total
-  await libraryTools.value?.restore(saved.tools)
+  await libraryTools.value?.restore(saved.tools || { year: Number(calendarMonth.value.slice(0, 4)) })
   if (!alive) return
   await nextTick(); restoring = false
   contentZoom.value?.restore(saved.zoom)
@@ -769,22 +788,16 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
 <template>
   <div ref="galleryRoot" class="workspace-page gallery-workspace" :style="{ '--gallery-thumbnail-radius': `${GALLERY_THUMBNAIL_RADIUS}px`, '--gallery-grid-gap': `${GALLERY_GRID_GAP}px`, '--gallery-mobile-grid-gap': `${GALLERY_MOBILE_GRID_GAP}px` }" @touchstart="touchStart" @touchmove="touchMove" @touchend="gesture.cancel(); galleryTouchEnd($event)" @touchcancel="gesture.cancel(); galleryTouchEnd($event)" @click.capture="interceptClick">
     <main id="main-content" class="gallery-main">
-      <section class="gallery-intro">
-        <div><h1>{{ t('gallery.title') }}</h1></div>
-      </section>
+      <h1 class="sr-only">{{ t('gallery.title') }}</h1>
 
-      <nav class="gallery-subnav" :aria-label="t('gallery.sections')">
-        <RouterLink class="gallery-subnav-link is-current" to="/inspirations" aria-current="page">{{ t('gallery.listSection') }}</RouterLink>
-        <RouterLink class="gallery-subnav-link" to="/inspirations/statistics">{{ t('gallery.statisticsSection') }}</RouterLink>
-        <RouterLink class="gallery-subnav-link" to="/scripts">{{ t('common.scriptBrowser') }}</RouterLink>
-      </nav>
+      <InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />
 
       <GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" />
 
       <div v-if="items.length" class="gallery-meta">
         <div class="gallery-result-summary"><span>{{ filtersActive ? t('gallery.foundCount', { count: total }) : t('gallery.count', { count: total }) }}</span><button v-if="hasAnyFilters" type="button" @click="resetFilters">{{ t('gallery.clearFilters') }}</button></div>
-        <el-dropdown trigger="click" :disabled="gallerySearch.kind === 'color'" @command="setSort">
-          <button type="button" class="gallery-sort-button" :disabled="gallerySearch.kind === 'color'" :aria-label="t('gallery.sort')">
+        <el-dropdown trigger="click" :disabled="colorSearchActive" @command="setSort">
+          <button type="button" class="gallery-sort-button" :disabled="colorSearchActive" :aria-label="t('gallery.sort')">
             <el-icon aria-hidden="true"><Sort /></el-icon>
             <span>{{ sortLabel }}</span>
             <el-icon class="sort-chevron" aria-hidden="true"><ArrowDown /></el-icon>
@@ -826,7 +839,7 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
       <div v-if="loading && !items.length" class="gallery-loading" role="status"><span class="loading-dot"></span>{{ t('common.loading') }}</div>
       <div v-if="hasMore" class="load-more-wrap"><el-button :disabled="loading" @click="loadPage(page + 1)">{{ loading ? t('common.loading') : t('gallery.loadMore') }}</el-button></div>
 
-      <InspirationLibraryTools ref="libraryTools" v-model:filters="libraryFilters" :revision="libraryRevision" />
+      <InspirationLibraryTools ref="libraryTools" v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />
     </main>
     <Transition name="gallery-manage-bar">
       <section v-if="manageMode" class="gallery-manage-bar" role="toolbar" :aria-label="t('contextMenu.manageImage')">
@@ -861,14 +874,12 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
 <style scoped>
 /* 手机优先露出搜索与图片；桌面按可用区域增加列数，卡片本身不增加外框。 */
 .gallery-main { padding-top: 14px; }
-.gallery-intro h1 { margin-top: 0; font-size: clamp(24px, 2.8vw, 30px); line-height: 1.1; letter-spacing: -.03em; }
 .gallery-workspace { --gallery-grid-zoom: 1; }
 .gallery-grid-zoom { display: block; }
 .gallery-main :deep(.load-more-wrap) { margin: 16px 0 8px; }
 .gallery-main :deep(.library-board) { margin-top: 12px; margin-bottom: 10px; }
 .gallery-workspace > .workspace-footer { padding-top: 10px; padding-bottom: 12px; }
 .gallery-create-fab :deep(.create-fab) { bottom: calc(86px + env(safe-area-inset-bottom)); }
-.gallery-subnav { margin-top: 0; }
 .gallery-meta { justify-content: space-between; margin: 8px 0 8px; }
 .gallery-result-summary { display: flex; align-items: center; gap: 10px; }
 .gallery-result-summary button { padding: 4px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
@@ -919,9 +930,7 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
 @media (max-width: 768px) {
   .gallery-main { width: calc(100% - 12px); padding: 4px 0 calc(112px + env(safe-area-inset-bottom)) !important; }
   .gallery-main { padding-bottom: 16px !important; }
-  .gallery-intro h1 { font-size: 27px; }
   .gallery-create-fab :deep(.create-fab) { bottom: calc(78px + env(safe-area-inset-bottom)); }
-  .gallery-subnav { gap: 24px; padding-inline: 4px; }
   .gallery-meta { margin: 8px 0 10px; }
   .gallery-main :deep(.load-more-wrap) { margin: 10px 0 4px; }
   .gallery-main :deep(.library-board) { margin-top: 8px; margin-bottom: 6px; }

@@ -5,11 +5,12 @@ import type { GalleryPeopleMode, GallerySearchKind, GallerySort, GalleryTagSourc
 export interface GallerySnapshot {
   scope: string; key: string; position: number; x: number; y: number
   search: string; tags: string[]; match: 'any' | 'all'; sort: GallerySort
-  searchKind: GallerySearchKind; searchColor: string; tagSource: GalleryTagSource
+  searchKind: GallerySearchKind | null; searchColor: string; tagSource: GalleryTagSource
   peopleMode: GalleryPeopleMode; peopleMin: number; peopleMax: number
   filters: InspirationLibraryFilters; items: InspirationRecord[]; page: number; total: number
   scroll: number; imageID: string; menuPage: number; menuScroll: number; toolsScroll: number
-  tools: { year: number; month: string; view: string }; zoom: { scale: number; scroll: number }
+  calendarMonth: string
+  tools: { year: number }; zoom: { scale: number; scroll: number }
 }
 let snapshot: GallerySnapshot | null = null
 export function saveGallerySnapshot(value: GallerySnapshot) { snapshot = value }

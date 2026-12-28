@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CollectionTag, Search, Operation, User } from '@element-plus/icons-vue'
+import { CollectionTag, Operation, User } from '@element-plus/icons-vue'
 import type { TagRecord } from '../api/types'
 import {
   applyGalleryPeoplePreset,
@@ -10,8 +10,8 @@ import {
   type GallerySearchKind,
   type GallerySearchState,
   type GalleryTagSource,
+  galleryConditionHasValue,
   galleryPeoplePreset,
-  gallerySearchHasValue,
   switchGallerySearchKind,
 } from '../gallerySearch'
 import { galleryHexToHsv, galleryHsvToHex, galleryWheelColorAtPoint } from '../galleryColor'
@@ -39,7 +39,6 @@ let brightnessPointerID: number | null = null
 
 const conditionOptions = [
   { kind: 'color' as const, label: 'gallery.conditionColor' },
-  { kind: 'text' as const, icon: Search, label: 'gallery.conditionText' },
   { kind: 'tags' as const, icon: CollectionTag, label: 'gallery.conditionTags' },
   { kind: 'people' as const, icon: User, label: 'gallery.conditionPeople' },
 ]
@@ -61,7 +60,7 @@ const visibleTags = computed(() => props.tags.filter(tag => {
   if (props.modelValue.tagSource === 'manual') return tag.source === 'manual' || tag.source === 'mixed'
   return tag.source === 'ai' || tag.source === 'mixed'
 }))
-const hasValue = computed(() => gallerySearchHasValue(props.modelValue))
+const conditionHasValue = computed(() => galleryConditionHasValue(props.modelValue))
 const quickPeoplePreset = computed(() => galleryPeoplePreset(props.modelValue))
 const wheelDisplayColor = computed(() => wheelSelecting.value || brightnessSelecting.value ? wheelPreviewColor.value : props.modelValue.color)
 const wheelDisplayHsv = computed(() => galleryHexToHsv(wheelDisplayColor.value || '#ff3b30'))
@@ -94,19 +93,28 @@ function setPeopleMax(value: number | undefined) {
   patch({ peopleMax: Number(value || 0) })
 }
 
-function chooseKind(kind: GallerySearchKind) {
+function chooseKind(kind: GallerySearchKind | null) {
   if (kind !== props.modelValue.kind) emit('update:modelValue', switchGallerySearchKind(props.modelValue, kind))
 }
 
-/** 选择颜色条件时同步切换搜索类型并展开色环，避免只改展开状态却仍显示文本搜索。 */
+/** 色系、标签、人数可单选启用或再次点击关闭；文本搜索始终保留并与其他条件同时生效。 */
 function selectCondition(kind: GallerySearchKind) {
   if (kind === 'color') {
-    if (props.modelValue.kind !== 'color') chooseKind('color')
+    if (props.modelValue.kind === 'color') {
+      if (!colorExpanded.value) {
+        colorExpanded.value = true
+        return
+      }
+      colorExpanded.value = false
+      chooseKind(null)
+      return
+    }
     colorExpanded.value = true
+    chooseKind('color')
     return
   }
   colorExpanded.value = false
-  chooseKind(kind)
+  chooseKind(props.modelValue.kind === kind ? null : kind)
 }
 
 function setTagSource(source: GalleryTagSource) {
@@ -284,9 +292,20 @@ watch(() => props.modelValue.color, color => {
       >
         <span v-if="option.kind === 'color'" class="condition-color-ring" aria-hidden="true" />
         <el-icon v-else aria-hidden="true"><component :is="option.icon" /></el-icon>
-        <span v-if="modelValue.kind === option.kind && hasValue" class="condition-active-dot" aria-hidden="true" />
+        <span v-if="modelValue.kind === option.kind && conditionHasValue" class="condition-active-dot" aria-hidden="true" />
       </button>
     </nav>
+
+    <div class="gallery-condition-body text-condition">
+      <el-input
+        :model-value="modelValue.query"
+        class="gallery-text-search"
+        :aria-label="t('gallery.searchPlaceholder')"
+        :placeholder="t('gallery.searchDescriptionPlaceholder')"
+        clearable
+        @update:model-value="setQuery"
+      />
+    </div>
 
     <div v-if="modelValue.kind === 'color'" class="color-filter-row">
       <button type="button" class="color-filter-toggle" :aria-expanded="colorExpanded" @click="colorExpanded = !colorExpanded">
@@ -296,17 +315,6 @@ watch(() => props.modelValue.color, color => {
         <el-icon aria-hidden="true"><Operation /></el-icon>
       </button>
       <button v-if="modelValue.color" type="button" class="color-filter-clear" @click="chooseColor('')">{{ t('gallery.clearCondition') }}</button>
-    </div>
-
-    <div v-if="modelValue.kind === 'text'" class="gallery-condition-body text-condition">
-      <el-input
-        :model-value="modelValue.query"
-        class="gallery-text-search"
-        :aria-label="t('gallery.searchPlaceholder')"
-        :placeholder="t('gallery.searchDescriptionPlaceholder')"
-        clearable
-        @update:model-value="setQuery"
-      />
     </div>
 
     <div v-if="modelValue.kind === 'color' && colorExpanded" class="gallery-condition-body color-condition">
@@ -430,7 +438,7 @@ watch(() => props.modelValue.color, color => {
 .color-filter-current i { width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 50%; }
 .color-filter-clear { padding: 8px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
 .color-filter-toggle > .el-icon { margin-left: auto; color: var(--muted); }
-.gallery-condition-tabs { display: grid; width: max-content; grid-template-columns: repeat(4, 40px); gap: 3px; padding: 2px; border: 1px solid color-mix(in srgb, var(--line) 82%, transparent); border-radius: 11px; background: color-mix(in srgb, var(--surface-overlay) 78%, transparent); box-shadow: inset 0 1px 0 var(--glass-edge); }
+.gallery-condition-tabs { display: grid; width: max-content; grid-template-columns: repeat(3, 40px); gap: 3px; padding: 2px; border: 1px solid color-mix(in srgb, var(--line) 82%, transparent); border-radius: 11px; background: color-mix(in srgb, var(--surface-overlay) 78%, transparent); box-shadow: inset 0 1px 0 var(--glass-edge); }
 .gallery-condition-tab { position: relative; display: grid; width: 40px; height: 38px; place-items: center; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; transition: color .16s ease, background-color .16s ease, transform .16s ease; }
 .gallery-condition-tab > .el-icon { font-size: 18px; }
 .gallery-condition-tab:hover { background: var(--surface-soft); color: var(--ink); }
@@ -490,7 +498,7 @@ watch(() => props.modelValue.color, color => {
 .visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; }
 @media (max-width: 768px) {
   .gallery-search-panel { max-width: none; margin-top: 6px; }
-  .gallery-condition-tabs { grid-template-columns: repeat(4, 38px); gap: 3px; padding: 2px; }
+  .gallery-condition-tabs { grid-template-columns: repeat(3, 38px); gap: 3px; padding: 2px; }
   .gallery-condition-tab { width: 38px; height: 36px; }
   .gallery-condition-body { padding: 8px 10px; border-radius: 12px; }
   .color-condition { grid-template-columns: 146px 44px minmax(0, 1fr); gap: 10px; }

@@ -1,0 +1,59 @@
+/**
+ * 灵感库顶部日历检索使用的北京时间日期、月份切换与固定 6 周网格。
+ * 月份始终使用 YYYY-MM / YYYY-MM-DD 字符串，避免设备时区改变日期归属。
+ */
+
+/** 以北京时间返回当天日期键，供“今天”高亮与默认浏览月份使用。 */
+export function galleryChinaDay(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
+  const part = (type: string) => parts.find(value => value.type === type)?.value || ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
+/** 从完整日期键取出浏览月份；无效输入回退到当前北京时间月份。 */
+export function galleryMonthOf(day: string): string {
+  return /^\d{4}-\d{2}/.test(day) ? day.slice(0, 7) : galleryChinaDay().slice(0, 7)
+}
+
+/** 返回月份首尾日期，供浏览汇总和热力图查询使用。 */
+export function galleryMonthRange(month: string): { from: string; to: string } {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(year!, monthNumber!, 0)).getUTCDate()
+  return { from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, '0')}` }
+}
+
+/**
+ * 固定返回 6 行（42 格）的周一到周日网格；超出当月天数的格子返回空字符串。
+ * 固定 6 行保证 5 周或 6 周的月份占用相同高度，日历检索不会随月份跳动。
+ */
+export function galleryCalendarDays(month: string): string[] {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const first = new Date(Date.UTC(year!, monthNumber! - 1, 1))
+  const offset = (first.getUTCDay() + 6) % 7
+  const dayCount = new Date(Date.UTC(year!, monthNumber!, 0)).getUTCDate()
+  return Array.from({ length: 42 }, (_, index) => {
+    const day = index - offset + 1
+    return day >= 1 && day <= dayCount ? `${month}-${String(day).padStart(2, '0')}` : ''
+  })
+}
+
+/** 前后切换月份，跨年时自动进位/退位。 */
+export function shiftGalleryMonth(month: string, delta: number): string {
+  const [year, monthNumber] = month.split('-').map(Number)
+  return new Date(Date.UTC(year!, monthNumber! - 1 + delta, 1)).toISOString().slice(0, 7)
+}
+
+/** 按当前语言格式化月份标题。 */
+export function galleryMonthLabel(month: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`))
+}
+
+/** 周一到周日标签，与日历网格保持一致。 */
+export function galleryWeekdayLabels(locale: string): string[] {
+  return Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 5 + index))))
+}
+
+/** 只有起止日期相同且均存在时才视为选中某一天；日历与其他检索条件同时生效。 */
+export function gallerySelectedDay(filters: { date_from?: string; date_to?: string }): string {
+  return filters.date_from && filters.date_from === filters.date_to ? filters.date_from : ''
+}
