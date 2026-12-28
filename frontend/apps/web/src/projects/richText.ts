@@ -85,10 +85,11 @@ export function richHtmlToPlainText(value: string): string {
  * 此时回退到最新普通文本，确保返回策划后看到最新内容。
  */
 export function blockNoteRichHtml(data: Record<string, unknown> | undefined): string {
-  if (!data) return ''
-  const plain = typeof data.image_note === 'string' ? data.image_note : ''
-  if (typeof data.image_note_html === 'string' && typeof data.image_note_source === 'string' && data.image_note_source === plain) {
-    return sanitizeRichHtml(data.image_note_html)
+  const normalized = normalizeProjectScriptTemplateData(data) ?? data
+  if (!normalized) return ''
+  const plain = typeof normalized.image_note === 'string' ? normalized.image_note : ''
+  if (typeof normalized.image_note_html === 'string' && typeof normalized.image_note_source === 'string' && normalized.image_note_source === plain) {
+    return sanitizeRichHtml(normalized.image_note_html)
   }
   return plainTextToRichHtml(plain)
 }
@@ -122,9 +123,38 @@ export function editableBlockAnchors(data: Record<string, unknown> | undefined):
   })
 }
 
-/** 新增灵感图进入策划时写入的固定脚本模板：两个标题各带一个可编辑的无序列表项。 */
-export const PROJECT_SCRIPT_TEMPLATE_HTML = '<h3>动作与引导</h3><ul><li>点击填写动作与引导</li></ul><h3>拍摄方法</h3><ul><li>点击填写拍摄方法</li></ul>'
-export const PROJECT_SCRIPT_TEMPLATE_PLAIN = '动作与引导\n点击填写动作与引导\n拍摄方法\n点击填写拍摄方法'
+/**
+ * 新增灵感图进入策划时写入的固定脚本模板：两个标题下各留一个空白段落，供直接填写引导与拍摄方法。
+ * 详情页按纯文本读取 image_note，因此纯文本必须与富文本提取结果保持一致。
+ */
+export const PROJECT_SCRIPT_TEMPLATE_HTML = '<h3>引导：</h3><p><br></p><h3>拍摄方法：</h3><p><br></p>'
+export const PROJECT_SCRIPT_TEMPLATE_PLAIN = '引导：\n\n拍摄方法：'
+/** 旧版模板仅用于读取时无感迁移展示；不再写入新记录，也不覆盖用户已修改过的备注。 */
+export const LEGACY_PROJECT_SCRIPT_TEMPLATE_HTML = '<h3>动作与引导</h3><ul><li>点击填写动作与引导</li></ul><h3>拍摄方法</h3><ul><li>点击填写拍摄方法</li></ul>'
+export const LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN = '动作与引导\n点击填写动作与引导\n拍摄方法\n点击填写拍摄方法'
+
+/**
+ * 把旧版自动模板转换为新版展示数据；只命中未修改过的旧模板，返回 null 时保留原数据。
+ * 旧数据可能已存在于灵感图 data 中，读取时迁移可让详情页和策划脚本立即显示新文案，无需批量重写数据库。
+ */
+export function normalizeProjectScriptTemplateData(data: Record<string, unknown> | undefined): Record<string, unknown> | null {
+  if (!data) return null
+  const plain = typeof data.image_note === 'string' ? data.image_note : ''
+  const html = typeof data.image_note_html === 'string' ? data.image_note_html : ''
+  const source = typeof data.image_note_source === 'string' ? data.image_note_source : ''
+  // 只迁移完全未改动的旧模板：旧纯文本一致，且富文本/来源要么缺失、要么仍是旧模板原文。
+  // 用户只改过富文本格式（纯文本恰好不变）、或只改过纯文本时都保留其内容，避免误覆盖。
+  const plainIsLegacy = plain === LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN
+  const htmlIsLegacy = html === '' || html === LEGACY_PROJECT_SCRIPT_TEMPLATE_HTML
+  const sourceIsLegacy = source === '' || source === LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN
+  if (!plainIsLegacy || !htmlIsLegacy || !sourceIsLegacy) return null
+  return {
+    ...data,
+    image_note: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+    image_note_html: PROJECT_SCRIPT_TEMPLATE_HTML,
+    image_note_source: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+  }
+}
 
 /**
  * 为新增到策划的灵感图准备模板数据。

@@ -10,18 +10,20 @@ import {
 } from '../images/pinchZoom'
 import ContentZoom from '../components/ContentZoom.vue'
 import { createLongPress } from '../context-menu/longPress'
-import { copyImage } from '../context-menu/clipboard'
 import { closeMenu } from '../context-menu/menu'
+import { normalizeProjectScriptTemplateData } from '../projects/richText'
+import { adjacentGalleryDetailID, appendGalleryDetailPage, clearGalleryDetailSequence, galleryDetailSequence, setGalleryDetailCurrent, type GalleryDetailSequence } from '../galleryDetailSequence'
 import { friendlyExtra, formatMetadataValue as formatImageMetadataValue, rawMetadataValue, gpsMapUrl } from './imageMetadataDisplay'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { gsap } from 'gsap'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type UploadFile } from 'element-plus'
-import { ArrowLeft, ArrowRight, Check, Close, CopyDocument, Crop, Delete, Download, FullScreen, MagicStick, Plus, RefreshLeft, RefreshRight, UploadFilled, MoreFilled, Aim, Operation, Document } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Check, Close, Crop, Delete, Download, FullScreen, MagicStick, Plus, RefreshLeft, RefreshRight, UploadFilled, MoreFilled, Aim, Operation, Document } from '@element-plus/icons-vue'
 import { api as baseApi } from '../api/client'
 import { ApiError, type InspirationImageMetadata, type InspirationRecord } from '../api/types'
 import { useAnchorDisplayStore } from '../stores/anchorDisplay'
+import { useAuthStore } from '../stores/auth'
 import { exportFile, FileExportError } from '../platform'
 import {
   ANCHOR_DESCRIPTION_BASE_FONT_SIZE, ANCHOR_LABEL_MARKER_OFFSET, ANCHOR_TITLE_BASE_FONT_SIZE,
@@ -49,6 +51,8 @@ interface AnchorDraft { id: string | null; x: number; y: number; note: string; l
 interface AnchorMoveDraft { anchorId: string; pointerId: number; startX: number; startY: number; viewX: number; viewY: number; x: number; y: number; moved: boolean }
 interface AnchorLabelResizeDraft { anchorId: string; pointerId: number; startX: number; startY: number; startScale: number; scale: number }
 interface WatermarkMoveDraft { pointerId: number; startX: number; startY: number; viewX: number; viewY: number }
+/** 详情单指左右滑动状态：先判定横向/纵向，纵向滚动与第二指加入都立即取消。 */
+interface DetailSwipeGesture { identifier: number; startX: number; startY: number; startedAt: number; axis: 'x' | 'y' | null; moved: boolean }
 /** 全屏查看里的单指平移或双指缩放；两种手势都保留用户选择的位置和比例。 */
 type FullscreenGesture =
   | { mode: 'pan'; startX: number; startY: number; startFrame: FullscreenFrame; moved: boolean; startedAt: number }
@@ -58,7 +62,9 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const anchorDisplayStore = useAnchorDisplayStore()
+const auth = useAuthStore()
 const itemId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
+const detailScope = computed(() => `${auth.sessionID}:${auth.orgid}:${auth.sessionVersion}:${auth.user?.business_id ?? ''}`)
 const managementMode = computed(() => route.name === 'organization-edit-inspiration' || route.name === 'platform-edit-inspiration')
 const managementOrgID = computed(() => route.name === 'platform-edit-inspiration' ? Number(route.query.orgid) : undefined)
 /** 管理模式走独立授权接口，后端从原记录取得创建者，普通用户入口始终保持私有语义。 */
@@ -83,6 +89,12 @@ const detailBackTarget = computed(() => {
 /** 从策划图片块进入时优先后退到历史中的原策划页，避免返回按钮在栈里再压入一份策划记录。 */
 function onDetailBackClick(event: MouseEvent): void {
   if (route.query.returnTo && window.history.state?.back === detailBackTarget.value) {
+    event.preventDefault()
+    router.back()
+    return
+  }
+  // 图库来源的详情横向切换都使用 replace，历史中直接上一页仍是图库；返回时回退而非再压入一份列表。
+  if (!route.query.returnTo && window.history.state?.back === '/inspirations') {
     event.preventDefault()
     router.back()
   }
@@ -282,6 +294,8 @@ const watermarkMode = ref(false)
 const watermarkDraft = ref<WatermarkPlacement | null>(null)
 const watermarkMoving = ref<WatermarkMoveDraft | null>(null)
 const exportingImage = ref(false)
+/** 删除请求进行中时阻止重复确认与重复提交；成功后页面离开，按钮无需恢复。 */
+const deletingDetailImage = ref(false)
 const detailImageMenuOpen = ref(false)
 const detailImageMenuSheet = ref<HTMLElement | null>(null)
 const pressedDetailTag = ref('')
@@ -329,6 +343,15 @@ const detailImageLongPress = createLongPress(() => {
   suppressPreviewClick = true
   detailImageMenuOpen.value = true
 })
+/** 图库来源滑动序列；只有 history.state 的 token 与当前账号/空间同时匹配才启用。 */
+const baseDetailSequence = ref<GalleryDetailSequence | null>(null)
+const activeDetailSequence = computed(() => {
+  const value = baseDetailSequence.value
+  return value && value.ids.includes(itemId.value) ? value : null
+})
+const detailSwipeLoading = ref(false)
+let detailSwipeGesture: DetailSwipeGesture | null = null
+let swipeClickTimer: ReturnType<typeof setTimeout> | undefined
 
 /** 详情页只展示已采集到的属性；元数据中的空值不会占据面板空间。 */
 const imageMetadataSections = computed(() => {
@@ -395,6 +418,17 @@ function formatMetadataValue(key: string, value: unknown): string {
 const canUndo = computed(() => { historyRevision.value; return history?.canUndo ?? false })
 const canRedo = computed(() => { historyRevision.value; return history?.canRedo ?? false })
 const noteDirty = computed(() => noteDraft.value !== notePersisted.value)
+/** 左右滑动只在图库来源的干净详情态启用；任何编辑、浮层、缩放、输入或请求中状态都先退出可滑动状态。 */
+const canSwipeDetail = computed(() => isExisting.value && !managementMode.value && !route.query.returnTo
+  && activeDetailSequence.value !== null
+  && !isEditing.value && !loading.value && !saving.value && !exportingImage.value && !deletingDetailImage.value
+  && !anchorSaving.value && !tagSaving.value && !colorAnalysisSaving.value && !noteSaving.value
+  && !noteEditing.value && !noteDirty.value
+  && !toolPanel.value && !tagPickerOpen.value && !anchorEditorOpen.value
+  && !cropMode.value && !anchorMode.value && !watermarkMode.value
+  && !zoomActive.value && !zoomFullscreen.value && !detailImageMenuOpen.value
+  && !transformDialog.value && !movingAnchor.value && !resizingAnchor.value
+  && !detailSwipeLoading.value && !error.value)
 const hasUnsavedChanges = computed(() => {
   if (editSnapshot.value === '') return false
   const documentChanged = JSON.stringify(documentData.value) !== editSnapshot.value
@@ -581,6 +615,150 @@ function showTopNotice(message: string, type: 'success' | 'error'): void {
   })
 }
 
+/** 统一在解析前迁移旧版策划脚本模板，保证首次打开、自动保存回包与显式保存后文案一致。 */
+function parseDetailDocument(data: Record<string, unknown>): EditorDocument {
+  return parseEditorDocument(normalizeProjectScriptTemplateData(data) ?? data)
+}
+
+/** 按历史条目上的 token 与当前账号/空间重新绑定滑动序列；刷新、直接打开或跨空间时自然失效。 */
+function syncDetailSequence(): void {
+  const token = typeof window.history.state?.galleryDetailKey === 'string' ? window.history.state.galleryDetailKey : ''
+  baseDetailSequence.value = token ? galleryDetailSequence(detailScope.value, token) : null
+}
+
+/** 给滑动后的合成 click 留出抑制窗口，避免在画布上误加锚点。 */
+function suppressSwipeClick(): void {
+  suppressPreviewClick = true
+  if (swipeClickTimer !== undefined) clearTimeout(swipeClickTimer)
+  swipeClickTimer = setTimeout(() => {
+    swipeClickTimer = undefined
+    suppressPreviewClick = false
+  }, 400)
+}
+
+/** 切换相邻图片前清空瞬态查看状态；准入条件已保证不含未保存编辑、浮层或缩放。 */
+function resetDetailForSwipeSwitch(): void {
+  detailImageLongPress.cancel()
+  closeDetailImageMenu()
+  resetZoomViewer()
+  exitWatermarkMode()
+  closeAnchorEditor()
+  if (tagSearchTimer !== undefined) { clearTimeout(tagSearchTimer); tagSearchTimer = undefined }
+  if (noteSaveTimer !== undefined) { clearTimeout(noteSaveTimer); noteSaveTimer = undefined }
+  toolPanel.value = null
+  tagPickerOpen.value = false
+  isEditing.value = false
+  cropMode.value = false
+  anchorMode.value = false
+  watermarkMode.value = false
+  noteEditing.value = false
+  movingAnchor.value = null
+  resizingAnchor.value = null
+  transformDialog.value = null
+  anchorDraft.value = null
+  const oldCanvas = sourceCanvas.value
+  sourceCanvas.value = null
+  releaseCanvas(oldCanvas)
+  loadedImageBlob.value = null
+  loadedImageKey.value = ''
+  imageReady.value = false
+  record.value = null
+  error.value = ''
+  status.value = ''
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
+}
+
+function beginDetailSwipe(event: TouchEvent): void {
+  detailSwipeGesture = null
+  if (!canSwipeDetail.value || event.touches.length !== 1) return
+  const target = event.target
+  // canvas 自身带 role=button，因此不能按 role 排除；只跳过真正可交互控件、锚点与水印手柄。
+  if (target instanceof Element && target.closest('button,a,input,textarea,select,[contenteditable="true"],[role="slider"],.image-anchor,.image-anchor-resize,.image-watermark')) return
+  const touch = event.touches[0]
+  if (!touch) return
+  detailSwipeGesture = {
+    identifier: touch.identifier, startX: touch.clientX, startY: touch.clientY, startedAt: Date.now(), axis: null, moved: false,
+  }
+}
+
+/** 单指先锁定方向：纵向滚动交给浏览器，横向超过阈值后取消长按与后续 click。 */
+function moveDetailSwipe(event: TouchEvent): void {
+  const gesture = detailSwipeGesture
+  if (!gesture) return
+  if (event.touches.length !== 1) { detailSwipeGesture = null; return }
+  const touch = Array.from(event.touches).find(item => item.identifier === gesture.identifier)
+  if (!touch) return
+  const dx = touch.clientX - gesture.startX
+  const dy = touch.clientY - gesture.startY
+  if (gesture.axis === null) {
+    if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) {
+      gesture.axis = 'y'
+      detailImageLongPress.cancel()
+      return
+    }
+    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      gesture.axis = 'x'
+      gesture.moved = true
+      detailImageLongPress.cancel()
+      suppressSwipeClick()
+    }
+    return
+  }
+  if (gesture.axis === 'x') gesture.moved = true
+}
+
+function endDetailSwipe(event: TouchEvent): void {
+  const gesture = detailSwipeGesture
+  detailSwipeGesture = null
+  if (!gesture || gesture.axis !== 'x') return
+  const touch = Array.from(event.changedTouches).find(item => item.identifier === gesture.identifier) ?? event.changedTouches[0]
+  if (!touch) return
+  const dx = touch.clientX - gesture.startX
+  const dy = touch.clientY - gesture.startY
+  if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) void navigateDetail(dx < 0 ? 1 : -1)
+}
+
+function cancelDetailSwipe(): void {
+  detailSwipeGesture = null
+}
+
+/** 跳到序列中的相邻图片；末尾且图库仍有下一页时按已应用请求继续分页，首尾不循环。 */
+async function navigateDetail(delta: -1 | 1): Promise<void> {
+  const sequence = activeDetailSequence.value
+  if (!sequence || !canSwipeDetail.value) return
+  if (!sequence.ids.includes(itemId.value)) return
+  let nextId = adjacentGalleryDetailID(sequence.ids, itemId.value, delta)
+  if (!nextId && delta > 0 && sequence.ids.length < sequence.total) {
+    detailSwipeLoading.value = true
+    try {
+      const result = await api.inspirations(sequence.page + 1, sequence.pageSize, sequence.request)
+      const updated = appendGalleryDetailPage(detailScope.value, sequence.token, result.items, result.page, result.total)
+      if (updated && baseDetailSequence.value?.token === sequence.token) baseDetailSequence.value = updated
+      nextId = adjacentGalleryDetailID(sequence.ids, itemId.value, delta)
+    } catch (cause) {
+      showTopNotice(localError(cause, t('editor.loadError')), 'error')
+    } finally { detailSwipeLoading.value = false }
+  }
+  if (!nextId || !sequence.ids.includes(nextId) || !canSwipeDetail.value) return
+  suppressSwipeClick()
+  if (!setGalleryDetailCurrent(detailScope.value, sequence.token, nextId)) return
+  await router.replace({
+    name: 'edit-inspiration', params: { id: nextId }, query: route.query,
+    state: { ...(window.history.state || {}), galleryDetailKey: sequence.token },
+  })
+}
+
+/** 桌面键盘左右箭头作为滑动手势的等价入口；输入框、锚点滑块与编辑态不拦截。 */
+function onDetailKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  if (!canSwipeDetail.value) return
+  const target = event.target
+  if (target instanceof Element && target.closest('input,textarea,select,[contenteditable="true"],[role="slider"],.image-anchor')) return
+  event.preventDefault()
+  void navigateDetail(event.key === 'ArrowRight' ? 1 : -1)
+}
+
 /** 文档自动保存按提交顺序串行执行，防止备注、锚点和颜色画像互相覆盖。 */
 function queueDetailWrite(nextData: Record<string, unknown>): Promise<InspirationRecord> {
   const expectedId = itemId.value
@@ -597,7 +775,7 @@ function queueDetailWrite(nextData: Record<string, unknown>): Promise<Inspiratio
 /** 只有本地文档没有继续变化时才采用服务端响应，避免迟到保存覆盖正在输入的新内容。 */
 function mergePersistedDocument(updated: InspirationRecord, expectedRevision: number): void {
   if (detailLocalRevision !== expectedRevision || record.value?.business_id !== updated.business_id) return
-  documentData.value = parseEditorDocument(updated.data)
+  documentData.value = parseDetailDocument(updated.data)
   history = new DocumentHistory(documentData.value)
   historyRevision.value += 1
   scheduleRender()
@@ -803,13 +981,15 @@ async function loadExisting(): Promise<void> {
   try {
     const loaded = (!managementMode.value && takeDetailRecord(itemId.value)) || await api.inspiration(itemId.value)
     if (version !== decodeVersion) return
+    // 旧版策划脚本自动模板在读取时迁移展示，避免历史图片继续显示“动作与引导/点击填写”旧文案。
+    loaded.data = normalizeProjectScriptTemplateData(loaded.data) ?? loaded.data
     record.value = loaded
     tagNames.value = [...(loaded.tag_names ?? [])]
     tagOptions.value = [...tagNames.value]
     searchTagOptions('')
     imageMetadata.value = loaded.image_metadata ?? null
     filename.value = loaded.file_name || t('gallery.untitled')
-    documentData.value = parseEditorDocument(loaded.data)
+    documentData.value = parseDetailDocument(loaded.data)
     noteDraft.value = typeof documentData.value.image_note === 'string' ? documentData.value.image_note : ''
     notePersisted.value = noteDraft.value
     detailLocalRevision = 0
@@ -1066,7 +1246,7 @@ function stagePoint(event: PointerEvent): { x: number; y: number } {
 }
 
 function openDetailImageMenu(): void {
-  if (!isExisting.value || isEditing.value || cropMode.value || watermarkMode.value || anchorEditorOpen.value) return
+  if (!isExisting.value || isEditing.value || cropMode.value || watermarkMode.value || anchorEditorOpen.value || deletingDetailImage.value) return
   // 桌面右键会先由全局菜单捕获；打开原生底部操作层前关闭它，避免两层同时出现。
   closeMenu()
   detailImageMenuOpen.value = true
@@ -1082,19 +1262,10 @@ async function saveDetailImage(): Promise<void> {
   await exportEditedImage(false)
 }
 
-/** 复制当前详情画布的可见编辑结果，不重新请求图片或写入图片文档。 */
-async function copyDetailImage(): Promise<void> {
-  const canvas = previewCanvas.value
-  closeDetailImageMenu()
-  if (!canvas || !canvas.width || !canvas.height) return
-  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
-  if (blob) await copyImage(async () => blob)
-}
-
 /** 删除当前图片；策划引用冲突时保留当前页面并展示错误。 */
 async function deleteDetailImage(): Promise<void> {
   const imageID = record.value?.business_id
-  if (!imageID) return
+  if (!imageID || deletingDetailImage.value) return
   closeDetailImageMenu()
   try {
     await ElMessageBox.confirm(t('organizations.deleteImageConfirm'), t('contextMenu.deleteImage'), {
@@ -1104,6 +1275,7 @@ async function deleteDetailImage(): Promise<void> {
       customClass: 'editor-glass-dialog',
     })
   } catch { return }
+  deletingDetailImage.value = true
   try {
     // 删除前先结束已经提交的自动保存；尚未提交的草稿随图片一起删除，避免离页守卫再次写入。
     if (noteSaveTimer !== undefined) {
@@ -1126,7 +1298,7 @@ async function deleteDetailImage(): Promise<void> {
     else await router.replace('/inspirations')
   } catch (cause) {
     showTopNotice(localError(cause, t('contextMenu.imageDeleteFailed')), 'error')
-  }
+  } finally { deletingDetailImage.value = false }
 }
 
 watch(detailImageMenuOpen, async open => {
@@ -1346,7 +1518,9 @@ function restoreZoomViewer(): void {
 }
 
 /** 手指抬起时已达到全屏阈值就保留大图；否则完整倒放回详情画布原位置。 */
-function endPreviewPinch(): void {
+function endPreviewPinch(event?: TouchEvent): void {
+  if (event?.type === 'touchcancel') cancelDetailSwipe()
+  else if (event) endDetailSwipe(event)
   detailImageLongPress.cancel()
   if (!zoomStart || !zoomOrigin) return
   const start = zoomStart
@@ -1395,6 +1569,7 @@ function endPreviewPinch(): void {
 
 /** 开始双指手势时同步复制真实画布像素，首帧就与用户手指位置对齐。 */
 function beginPreviewPinch(event: TouchEvent): void {
+  beginDetailSwipe(event)
   if (event.touches.length === 2) detailImageLongPress.cancel()
   else if (event.touches.length === 1 && isExisting.value && !isEditing.value
     && !watermarkMode.value && !anchorEditorOpen.value
@@ -1425,6 +1600,7 @@ function beginPreviewPinch(event: TouchEvent): void {
 
 /** 手势每一帧都按当前双指距离更新缩放、位置和背景，不等待阈值再跳转全屏。 */
 function movePreviewPinch(event: TouchEvent): void {
+  moveDetailSwipe(event)
   if (event.touches.length === 1) {
     const touch = event.touches[0]
     if (touch) detailImageLongPress.move(touch.clientX, touch.clientY)
@@ -2144,7 +2320,7 @@ async function save(): Promise<void> {
       busyPhase.value = t('editor.saving')
       const updated = await queueDetailWrite(editorDataForSave())
       record.value = updated
-      documentData.value = parseEditorDocument(updated.data)
+      documentData.value = parseDetailDocument(updated.data)
       history = new DocumentHistory(documentData.value)
       historyRevision.value += 1
       noteDraft.value = typeof documentData.value.image_note === 'string' ? documentData.value.image_note : ''
@@ -2193,7 +2369,17 @@ function observeStage(): void {
   resizeObserver.observe(stageBox.value)
 }
 
+/** 同一实例内路由参数切到相邻图片时重新加载；图库滑动序列和直接改地址都走这里。 */
+watch(itemId, async (id, previous) => {
+  if (!id || !previous || id === previous) return
+  syncDetailSequence()
+  resetDetailForSwipeSwitch()
+  await loadExisting()
+})
+
 onMounted(() => {
+  syncDetailSequence()
+  window.addEventListener('keydown', onDetailKeydown)
   observeStage()
   // 直接打开 ?panel=properties 时，浮层锚点要等右上角按钮挂载后才能定位。
   if (toolPanel.value === 'properties') {
@@ -2206,6 +2392,7 @@ onMounted(() => {
 /** 通过页内返回或浏览器导航离开时，同样确认是否丢弃已有灵感图的未保存调整。 */
 onBeforeRouteLeave(async to => {
   if (detailImageDeleted) return true
+  if (deletingDetailImage.value) return false
   // 多步上传和图片保存尚未完成时不能卸载旧空间；切换协调器会保留旧组织供重试。
   // 读取预览不是写入事务，允许用户在打开动画/解码期间返回；卸载代次会丢弃迟到结果。
   // 保存与空间切换仍等待原范围任务，避免将旧空间写入带到新空间。
@@ -2247,6 +2434,9 @@ onBeforeRouteLeave(async to => {
 onBeforeUnmount(() => {
   // 先交出真实渲染像素，再释放原画布；退出动画不依赖已经卸载的编辑组件。
   detailImageLongPress.cancel()
+  cancelDetailSwipe()
+  if (swipeClickTimer !== undefined) { clearTimeout(swipeClickTimer); swipeClickTimer = undefined }
+  window.removeEventListener('keydown', onDetailKeydown)
   detailImageMenuOpen.value = false
   captureDetailImage(previewCanvas.value)
   resetZoomViewer()
@@ -2473,8 +2663,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="detail-image-actions-grid">
               <button type="button" :disabled="exportingImage" @click="saveDetailImage"><el-icon aria-hidden="true"><Download /></el-icon><span>{{ t('contextMenu.saveImage') }}</span></button>
-              <button type="button" @click="copyDetailImage"><el-icon aria-hidden="true"><CopyDocument /></el-icon><span>{{ t('contextMenu.copyImage') }}</span></button>
-              <button type="button" class="is-danger" @click="deleteDetailImage"><el-icon aria-hidden="true"><Delete /></el-icon><span>{{ t('contextMenu.deleteImage') }}</span></button>
+              <button type="button" class="is-danger" :disabled="deletingDetailImage" @click="deleteDetailImage"><el-icon aria-hidden="true"><Delete /></el-icon><span>{{ t('contextMenu.deleteImage') }}</span></button>
             </div>
           </section>
         </div>
@@ -2827,7 +3016,7 @@ onBeforeUnmount(() => {
 .detail-image-actions-heading { display: flex; min-height: 38px; align-items: center; justify-content: space-between; gap: 12px; padding: 0 2px 8px; }
 .detail-image-actions-heading h2 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 500; letter-spacing: 0; }
 .detail-image-actions-close { display: grid; width: 36px; height: 36px; place-items: center; padding: 0; border: 0; border-radius: 10px; background: var(--surface-soft); color: var(--muted); cursor: pointer; font-size: 17px; }
-.detail-image-actions-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.detail-image-actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .detail-image-actions-grid button { display: grid; min-height: 74px; place-items: center; align-content: center; gap: 7px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); color: var(--ink-soft); cursor: pointer; font: inherit; font-size: 12px; }
 .detail-image-actions-grid button .el-icon { font-size: 22px; }
 .detail-image-actions-grid button:active:not(:disabled) { transform: scale(.98); }

@@ -7,23 +7,6 @@ export async function clipboardAction(action: () => Promise<void>): Promise<void
   try { await action() } catch { ElMessage.warning(i18n.global.t('contextMenu.clipboardFailed')) }
 }
 
-/** 在点击时请求授权并转成通用 PNG；只处理已有授权读取能力提供的 Blob。 */
-export function copyImage(load: () => Promise<Blob>): Promise<void> {
-  return clipboardAction(() => clipboardAdapter.writeImage((async () => {
-    const bitmap = await createImageBitmap(await load())
-    try {
-      const canvas = document.createElement('canvas')
-      canvas.width = bitmap.width; canvas.height = bitmap.height
-      try {
-        const context = canvas.getContext('2d')
-        if (!context) throw new Error('canvas_unavailable')
-        context.drawImage(bitmap, 0, 0)
-        return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('encode_failed')), 'image/png'))
-      } finally { canvas.width = 0; canvas.height = 0 }
-    } finally { bitmap.close() }
-  })()))
-}
-
 /** 快照输入选区，右键浮层获得焦点后仍对原输入框操作；密码不允许复制或剪切。 */
 export function defaultEntries(target: HTMLElement) {
   const t = i18n.global.t

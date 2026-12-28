@@ -67,6 +67,7 @@
     "file_too_large": "文件超过服务端允许的大小。",
     "invalid_file": "无法读取此文件，请尝试其他图片。",
     "invalid_image": "图片格式或内容暂不支持。",
+    "conflict": "内容已被其他操作更新，请刷新后重试。",
     "not_found": "没有找到该内容。"
   },
   "fileExport": {

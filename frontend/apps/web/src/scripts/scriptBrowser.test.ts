@@ -68,6 +68,16 @@ describe('脚本浏览数据', () => {
     expect(scriptCardText({ image_note: null, anchors: [] })).toEqual({ note: '', anchors: [] })
   })
 
+  it('旧版策划脚本模板在脚本浏览卡片中展示为新文案，用户自定义备注保持原样', () => {
+    const old = {
+      image_note: '动作与引导\n点击填写动作与引导\n拍摄方法\n点击填写拍摄方法',
+      image_note_html: '<h3>动作与引导</h3><ul><li>点击填写动作与引导</li></ul><h3>拍摄方法</h3><ul><li>点击填写拍摄方法</li></ul>',
+      image_note_source: '动作与引导\n点击填写动作与引导\n拍摄方法\n点击填写拍摄方法',
+    }
+    expect(scriptCardText(old).note).toBe('引导：\n\n拍摄方法：')
+    expect(scriptCardText({ ...old, image_note: '自定义' }).note).toBe('自定义')
+  })
+
   it('脚本浏览页面的中英文键集合一致', () => {
     const zh = JSON.parse(source('../i18n/scripts.zh-CN.json')) as Record<string, unknown>
     const en = JSON.parse(source('../i18n/scripts.en-US.json')) as Record<string, unknown>

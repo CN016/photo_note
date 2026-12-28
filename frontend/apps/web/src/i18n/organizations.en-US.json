@@ -10,5 +10,5 @@
   "initialAdmin": "Initial administrator UUID", "initialAdminHint": "Choose an existing account. Creating an organization does not move personal data.",
   "operationError": "The operation failed. Check the input, organization status and permissions. Keep at least one administrator.",
   "selectOrganization": "Select one organization or the personal scope", "personal": "Personal scope", "editImage": "Edit image", "deleteImage": "Delete image",
-  "deleteImageConfirm": "Delete this inspiration? Inspirations used by projects cannot be deleted."
+  "deleteImageConfirm": "Delete this inspiration? If it is used in shoot plans, it will also be removed from those project documents. This can't be undone."
 }

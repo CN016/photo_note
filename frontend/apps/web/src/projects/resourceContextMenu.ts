@@ -2,8 +2,7 @@ import { nextTick, onBeforeUnmount, onMounted } from 'vue'
 import type { NodeViewProps } from '@tiptap/vue-3'
 import { ElMessageBox } from 'element-plus'
 import { registerMenu, openMenu, type MenuEntry } from '../context-menu/menu'
-import { copyImage } from '../context-menu/clipboard'
-import { clipboardAdapter, platformAdapter } from '../../../../packages/platform-adapters'
+import { platformAdapter } from '../../../../packages/platform-adapters'
 import { i18n } from '../i18n'
 
 interface ResourceActions {
@@ -35,7 +34,6 @@ export function useResourceContextMenu(props: NodeViewProps, options: ResourceAc
       const t = (key: string) => i18n.global.t(`contextMenu.${key}`)
       const items: MenuEntry[] = [{ label: t(options.image() ? 'viewImage' : 'preview'), run: () => { if (valid()) options.view() } }]
       if (options.details) items.push({ label: t('details'), run: () => { if (valid()) options.details?.() } })
-      if (options.image()) items.push({ label: t('copyImage'), disabled: !clipboardAdapter.canWriteImage(), run: () => copyImage(options.load) })
       items.push({ label: t('download'), run: async () => {
         const blob = await options.load()
         if (valid()) await platformAdapter.exportFile(blob, options.filename(), { title: t('download'), save: t('download'), share: t('share'), cancel: t('cancel') })

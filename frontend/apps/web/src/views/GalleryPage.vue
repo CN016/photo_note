@@ -8,11 +8,10 @@ import { computed, nextTick, onActivated, onDeactivated, onBeforeUnmount, onMoun
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { registerMenu, openMenu, updateMenu, menuState } from '../context-menu/menu'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { clipboardAdapter } from '../../../../packages/platform-adapters'
-import { copyImage } from '../context-menu/clipboard'
 import { createGalleryImageMenu, type GalleryMenuProject } from '../context-menu/galleryImageMenu'
 import { createLongPress } from '../context-menu/longPress'
 import { gallerySnapshot, saveGallerySnapshot, clearGallerySnapshot } from '../context-menu/galleryNavigation'
+import { clearGalleryDetailSequence, galleryDetailSequenceForScope, saveGalleryDetailSequence } from '../galleryDetailSequence'
 import { appendInspirationToProject } from '../projects/attachInspiration'
 import { originalExportFormat } from '../images/exportImage'
 import { exportFile, FileExportError } from '../platform'
@@ -42,7 +41,12 @@ const active = ref(true)
 let savedScroll = 0
 let openedImageID = ''
 // 离开前记录真实位置；激活发生在浏览器绘制之前，缩略图和筛选均沿用原实例。
-onBeforeRouteLeave(to => { savedScroll = window.scrollY; openedImageID = to.name === 'edit-inspiration' ? String(to.params.id) : '' })
+onBeforeRouteLeave(to => {
+  savedScroll = window.scrollY
+  openedImageID = to.name === 'edit-inspiration' ? String(to.params.id) : ''
+  // 离开图库去非详情页面时清理详情滑动序列；进入详情时保留，供详情页与返回图库使用。
+  if (to.name !== 'edit-inspiration') clearGalleryDetailSequence()
+})
 onDeactivated(() => { active.value = false; openVersion += 1; menuVersion += 1; openingID.value = ''; gesture.cancel(); sortMenuOpen.value = false; if (!managementBusy.value) exitManagement() })
 onActivated(() => {
   active.value = true
@@ -51,6 +55,20 @@ onActivated(() => {
   if (applyRouteTagFilter()) { void loadPage(); return }
   // 批量上传完成返回图库时强制刷新，避免缓存列表看不到刚保存的图片。
   if (applyUploadedRefresh()) return
+  // 在详情中左右滑到下一页后，可能加载了新的分页记录；返回图库时先并入列表，再刷新实际停留的图片。
+  const detailSequence = galleryDetailSequenceForScope(scopeKey())
+  if (detailSequence) {
+    const known = new Set(items.value.map(item => item.business_id))
+    const appended = detailSequence.records.filter(record => !known.has(record.business_id))
+    if (appended.length) {
+      items.value = [...items.value, ...appended]
+      page.value = Math.max(page.value, detailSequence.page)
+      total.value = detailSequence.total
+    }
+    if (detailSequence.currentId) openedImageID = detailSequence.currentId
+  }
+  // 已删除的图片返回后再次激活时不再重复请求，避免二次扣减总数。
+  if (openedImageID && !items.value.some(item => item.business_id === openedImageID)) openedImageID = ''
   // 详情可能保存了图片或标签，只更新对应记录；不清空列表、不重置分页或重新下载未变化的缩略图。
   if (openedImageID) {
     const id = openedImageID, scope = scopeKey()
@@ -65,8 +83,9 @@ onActivated(() => {
       if (!alive || !active.value || scope !== scopeKey()) return
       // 详情页删除成功后返回时应立即移除失效卡片；瞬时网络失败仍保留原内容。
       if (cause instanceof ApiError && cause.status === 404) {
+        const existed = items.value.some(item => item.business_id === id)
         items.value = items.value.filter(item => item.business_id !== id)
-        total.value = Math.max(0, total.value - 1)
+        if (existed) total.value = Math.max(0, total.value - 1)
         libraryRevision.value += 1
       }
     })
@@ -101,6 +120,8 @@ let gridNavDragging = false
 const scopeKey = () => `${auth.sessionID}:${auth.orgid}:${auth.sessionVersion}:${auth.user?.business_id ?? ''}`
 let appliedRouteTagQuery = ''
 let appliedUploadedQuery = ''
+/** 最近一次成功应用于当前列表的请求参数；详情滑动取下一页必须沿用它，不能读取仍在防抖中的表单值。 */
+let appliedRequest: ReturnType<typeof inspirationRequestOptions> | null = null
 /** 上传页完成保存后带回一次性标记，刷新列表并清理地址，避免后续导航重复刷新。 */
 function applyUploadedRefresh(): boolean {
   const raw = typeof route.query.uploaded === 'string' ? route.query.uploaded : ''
@@ -214,7 +235,7 @@ function openRelated(projectID: string, x: number, y: number) {
 /**
  * 图片长按和右键共用同一菜单。
  *
- * 管理和复制立即出现；添加目标与已关联策划并行读取，迟到响应只有在菜单代次、
+ * 管理和添加立即出现；添加目标与已关联策划并行读取，迟到响应只有在菜单代次、
  * 会话范围和当前菜单 ID 都匹配时才能更新，避免把旧图片项目写到新菜单。
  */
 async function showImageMenu(item: InspirationRecord, card: HTMLElement, x: number, y: number, scroll = 0) {
@@ -223,13 +244,9 @@ async function showImageMenu(item: InspirationRecord, card: HTMLElement, x: numb
   activeImage = item.business_id
   const version = ++menuVersion
   const scope = scopeKey()
-  const copy = () => copyImage(() => api.download(item.image_key))
   const initial = createGalleryImageMenu({
     manageLabel: t('contextMenu.manageImage'),
     manage: () => beginManagement(item),
-    copyLabel: t('contextMenu.copyImage'),
-    canCopy: clipboardAdapter.canWriteImage(),
-    copy,
     addLabel: t('contextMenu.addToProject'),
     addProjects: [],
     addStatus: t('common.loading'),
@@ -253,9 +270,6 @@ async function showImageMenu(item: InspirationRecord, card: HTMLElement, x: numb
   const entries = createGalleryImageMenu({
     manageLabel: t('contextMenu.manageImage'),
     manage: () => beginManagement(item),
-    copyLabel: t('contextMenu.copyImage'),
-    canCopy: clipboardAdapter.canWriteImage(),
-    copy,
     addLabel: t('contextMenu.addToProject'),
     addProjects: available.map(menuProject),
     addStatus: projectsResult.status === 'rejected'
@@ -521,7 +535,18 @@ async function openDetail(event: MouseEvent, item: InspirationRecord) {
     prepareListImage(marker, prepared.image)
     capturePreparedOrigin(marker)
     prepareDetailRecord(prepared.record)
-    await router.push(`/inspirations/${item.business_id}`)
+    // 每次从图库打开详情都重新绑定来源序列；列表仍在加载/防抖中时宁可不启用滑动，避免使用过期顺序。
+    clearGalleryDetailSequence()
+    let detailToken = ''
+    if (!loading.value && !restoring && searchTimer === undefined && appliedRequest && items.value.length) {
+      detailToken = crypto.randomUUID()
+      saveGalleryDetailSequence({
+        token: detailToken, scope, ids: items.value.map(record => record.business_id), records: [...items.value],
+        currentId: item.business_id, total: total.value, page: page.value, pageSize,
+        request: JSON.parse(JSON.stringify(appliedRequest)) as ReturnType<typeof inspirationRequestOptions>,
+      })
+    }
+    await router.push(detailToken ? { path: `/inspirations/${item.business_id}`, state: { galleryDetailKey: detailToken } } : `/inspirations/${item.business_id}`)
   } catch (cause) {
     if (version === openVersion && active.value && scope === scopeKey()) error.value = errorText(cause)
   } finally {
@@ -592,11 +617,13 @@ async function loadPage(nextPage = 1) {
   loading.value = true
   error.value = ''
   try {
-    const result = await api.inspirations(nextPage, pageSize, inspirationRequestOptions(gallerySearch.value, sort.value, libraryFilters.value))
+    const requestOptions = inspirationRequestOptions(gallerySearch.value, sort.value, libraryFilters.value)
+    const result = await api.inspirations(nextPage, pageSize, requestOptions)
     if (version !== requestVersion) return
     items.value = nextPage === 1 ? result.items : [...items.value, ...result.items]
     page.value = result.page
     total.value = result.total
+    appliedRequest = JSON.parse(JSON.stringify(requestOptions)) as ReturnType<typeof inspirationRequestOptions>
   } catch (cause) { if (version === requestVersion) error.value = errorText(cause) }
   finally {
     if (version === requestVersion) {
@@ -786,7 +813,7 @@ function chooseSort(value: string): void {
 /** 重试只提交当前图片任务，等待后端确认后刷新列表，防止重复点击。 */
 
 watch(() => [auth.orgid, auth.user?.business_id, auth.sessionVersion], () => {
-  openVersion += 1; menuVersion += 1; openingID.value = ''; clearGallerySnapshot(); requestVersion += 1; items.value = []; total.value = 0; libraryFilters.value = {}; gallerySearch.value = createGallerySearchState(); searchPanelRef.value?.collapseSearch(); tags.value = []
+  openVersion += 1; menuVersion += 1; openingID.value = ''; clearGallerySnapshot(); clearGalleryDetailSequence(); appliedRequest = null; requestVersion += 1; items.value = []; total.value = 0; libraryFilters.value = {}; gallerySearch.value = createGallerySearchState(); searchPanelRef.value?.collapseSearch(); tags.value = []
   if (active.value && route.name === 'gallery') { void loadPage(); void loadTags() }
 })
 
@@ -835,6 +862,7 @@ onMounted(async () => {
     restoredFilters.date_to = undefined
   }
   libraryFilters.value = restoredFilters; items.value = saved.items; page.value = saved.page; total.value = saved.total
+  appliedRequest = JSON.parse(JSON.stringify(inspirationRequestOptions(gallerySearch.value, sort.value, libraryFilters.value))) as ReturnType<typeof inspirationRequestOptions>
   await libraryTools.value?.restore(saved.tools || { year: Number(calendarMonth.value.slice(0, 4)) })
   if (!alive) return
   await nextTick(); restoring = false
@@ -848,7 +876,7 @@ onMounted(async () => {
   const item = items.value.find(item => item.business_id === saved.imageID)
   if (item && card) showImageMenu(item, card, saved.x, saved.y, saved.menuScroll)
 })
-onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion += 1; menuVersion += 1; disposeMenu?.(); gesture.cancel(); manageMode.value = false; selectedImageIDs.value = []; window.removeEventListener('resize', resizeGrid); window.removeEventListener('scroll', gesture.cancel, true); window.removeEventListener('scroll', updateGridNavigation); window.clearTimeout(gridNavFrame); window.clearTimeout(gridFocusFrame); tagsVersion += 1; window.clearInterval(processingTimer); if (searchTimer !== undefined) window.clearTimeout(searchTimer); requestVersion += 1 })
+onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspirationDetails.clear(); openVersion += 1; menuVersion += 1; disposeMenu?.(); gesture.cancel(); manageMode.value = false; selectedImageIDs.value = []; window.removeEventListener('resize', resizeGrid); window.removeEventListener('scroll', gesture.cancel, true); window.removeEventListener('scroll', updateGridNavigation); window.clearTimeout(gridNavFrame); window.clearTimeout(gridFocusFrame); tagsVersion += 1; window.clearInterval(processingTimer); if (searchTimer !== undefined) window.clearTimeout(searchTimer); requestVersion += 1 })
 </script>
 
 <template>

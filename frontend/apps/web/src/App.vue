@@ -106,7 +106,7 @@ watch(() => route.fullPath, async () => {
             :is="pageRoute.name === 'gallery' ? GalleryRouteFrame : RoutePageFrame"
             :inert="navigationDrawer.progress > 0"
             v-if="pageRoute.meta.public || auth.user"
-            :key="`${galleryScope}:${pageRoute.path}`"
+            :key="`${galleryScope}:${pageRoute.name === 'edit-inspiration' ? 'edit-inspiration' : pageRoute.path}`"
           >
             <component :is="Component" />
           </component>

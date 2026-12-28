@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { imageNote } from './imageNote'
 import { parseEditorDocument } from '../../../../packages/editor-core/src'
+import { LEGACY_PROJECT_SCRIPT_TEMPLATE_HTML, LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN, PROJECT_SCRIPT_TEMPLATE_PLAIN } from '../projects/richText'
 
 describe('整图备注兼容性', () => {
   it('旧数据、空白与异常类型不生成列表备注', () => {
@@ -12,5 +13,11 @@ describe('整图备注兼容性', () => {
     expect(document.custom).toEqual({ keep: true })
     expect(document.anchors[0]?.note).toBe('主体')
     expect(JSON.parse(JSON.stringify(document)).image_note).toBe('  逆光 人像  ')
+  })
+  it('旧版策划脚本模板读取时展示新文案，用户改写后的备注保持原样', () => {
+    const old = { image_note: LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN, image_note_html: LEGACY_PROJECT_SCRIPT_TEMPLATE_HTML, image_note_source: LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN }
+    expect(imageNote(old)).toBe(PROJECT_SCRIPT_TEMPLATE_PLAIN)
+    expect(imageNote({ ...old, image_note: '自定义引导' })).toBe('自定义引导')
+    expect(imageNote({ ...old, image_note_html: '<h3><b>动作与引导</b></h3>' })).toBe(LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN)
   })
 })

@@ -380,7 +380,7 @@ export const api = {
   },
   /** 读取单张灵感图文档。 */
   inspiration(id: string) { return request<InspirationRecord>(`/inspirations/${encodeURIComponent(id)}`) },
-  /** 删除当前空间和创建者名下未被策划引用的灵感图。 */
+  /** 删除当前空间和创建者名下的灵感图；服务端会同步从当前用户的有效策划正文中移除引用。 */
   deleteInspiration(id: string) { return request<void>(`/inspirations/${encodeURIComponent(id)}`, { method: 'DELETE' }) },
   /** 上传原始图片字节；文件名和类型由浏览器 FormData 提交。 */
   async upload(file: Blob, filename: string): Promise<{ storekey: string }> {

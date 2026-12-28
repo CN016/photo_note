@@ -10,5 +10,5 @@
   "initialAdmin": "首位管理员业务 UUID", "initialAdminHint": "首位管理员必须为已注册账号；创建组织不会迁移个人数据。",
   "operationError": "操作失败，请检查填写内容、组织状态和管理权限；组织至少需要保留一位管理员。",
   "selectOrganization": "请选择一个组织或个人空间范围", "personal": "个人空间范围", "editImage": "编辑图片", "deleteImage": "删除图片",
-  "deleteImageConfirm": "确定删除此灵感图？被项目引用的灵感图不能删除。"
+  "deleteImageConfirm": "确定删除此灵感图？若正在策划中使用，会同时从相关策划中移除，删除后无法恢复。"
 }

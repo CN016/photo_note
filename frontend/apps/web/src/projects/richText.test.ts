@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  LEGACY_PROJECT_SCRIPT_TEMPLATE_HTML,
+  LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN,
   PROJECT_SCRIPT_TEMPLATE_HTML,
   PROJECT_SCRIPT_TEMPLATE_PLAIN,
   blockHasText,
   blockNoteRichHtml,
   editableBlockAnchors,
   ensureProjectScriptTemplate,
+  normalizeProjectScriptTemplateData,
   plainTextToRichHtml,
   richHtmlToPlainText,
   sanitizeRichHtml,
@@ -43,10 +46,35 @@ describe('策划图片块富文本与普通文本', () => {
     expect(blockHasText({ image_note_html: '<b>备注</b>', image_note_source: '', image_note: '' })).toBe(true)
   })
 
-  it('模板标题与无序列表保留在白名单内，并可提取为兼容旧备注的普通文本', () => {
-    expect(sanitizeRichHtml('<h3 onclick="x">动作与引导</h3><ul><li>点击填写动作与引导</li></ul><h3>拍摄方法</h3><ul><li>点击填写拍摄方法</li></ul>')).toBe(PROJECT_SCRIPT_TEMPLATE_HTML)
+  it('新模板为“引导：”与“拍摄方法：”两个标题加空白段落，并可提取为兼容旧备注的普通文本', () => {
+    expect(sanitizeRichHtml('<h3 onclick="x">引导：</h3><p><br></p><h3>拍摄方法：</h3><p><br></p>')).toBe(PROJECT_SCRIPT_TEMPLATE_HTML)
     expect(richHtmlToPlainText(PROJECT_SCRIPT_TEMPLATE_HTML)).toBe(PROJECT_SCRIPT_TEMPLATE_PLAIN)
+    expect(PROJECT_SCRIPT_TEMPLATE_PLAIN).toBe('引导：\n\n拍摄方法：')
+    expect(sanitizeRichHtml(LEGACY_PROJECT_SCRIPT_TEMPLATE_HTML)).toBe(LEGACY_PROJECT_SCRIPT_TEMPLATE_HTML)
+    expect(richHtmlToPlainText(LEGACY_PROJECT_SCRIPT_TEMPLATE_HTML)).toBe(LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN)
     expect(richHtmlToPlainText('<h2>标题</h2><p>段落</p><ol><li>一</li><li>二</li></ol>')).toBe('标题\n段落\n一\n二')
+  })
+
+  it('旧版自动模板读取时迁移为新版，用户已修改的备注和锚点保持原样', () => {
+    const old = { image_note: LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN, image_note_html: LEGACY_PROJECT_SCRIPT_TEMPLATE_HTML, image_note_source: LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN, anchors: [{ id: 'a', note: '保留' }] }
+    expect(normalizeProjectScriptTemplateData(old)).toEqual({
+      ...old,
+      image_note: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+      image_note_html: PROJECT_SCRIPT_TEMPLATE_HTML,
+      image_note_source: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+    })
+    expect(blockNoteRichHtml(old)).toBe(PROJECT_SCRIPT_TEMPLATE_HTML)
+    expect(normalizeProjectScriptTemplateData({ ...old, image_note: '已有备注' })).toBeNull()
+    expect(normalizeProjectScriptTemplateData({ ...old, image_note_html: '<h3><b>动作与引导</b></h3>' })).toBeNull()
+    expect(normalizeProjectScriptTemplateData({ ...old, image_note_source: '用户改写' })).toBeNull()
+    expect(normalizeProjectScriptTemplateData({ image_note: LEGACY_PROJECT_SCRIPT_TEMPLATE_PLAIN })).toEqual({
+      image_note: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+      image_note_html: PROJECT_SCRIPT_TEMPLATE_HTML,
+      image_note_source: PROJECT_SCRIPT_TEMPLATE_PLAIN,
+    })
+    expect(normalizeProjectScriptTemplateData({ image_note: '旧备注', image_note_html: '<b>旧备注</b>' })).toBeNull()
+    expect(normalizeProjectScriptTemplateData(undefined)).toBeNull()
+    expect(blockNoteRichHtml({ ...old, image_note: '用户改写后的备注' })).toBe('用户改写后的备注')
   })
 
   it('新增灵感图仅在缺少备注文字时写入固定模板，保留锚点与其他数据且不覆盖已有备注', () => {

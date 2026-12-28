@@ -103,7 +103,7 @@
     "alreadyAdded": "All selected images are already in “{project}”",
     "addFailed": "Batch add didn't finish. Try again.",
     "deleteConfirmTitle": "Delete selected images?",
-    "deleteConfirm": "Delete {count} selected images? Images referenced by projects will be kept.",
+    "deleteConfirm": "Delete {count} selected images? Any used in shoot plans will also be removed from those project documents. This can't be undone.",
     "deleted": "Deleted {count} images",
     "deletePartial": "Deleted {deleted}; {failed} couldn't be deleted",
     "deleteFailed": "The selected images couldn't be deleted. Try again."
