@@ -94,11 +94,16 @@ describe('选择器复用灵感库色系/标签/人数筛选', () => {
     expect(picker).toContain('const search = ref<GallerySearchState>(createGallerySearchState())')
     expect(picker).toContain("const query = computed({ get: () => search.value.query, set: value => { search.value = { ...search.value, query: value } } })")
     expect(searchPanel).toContain('hideSearch?: boolean')
-    expect(searchPanel).toContain('<template v-if="!hideSearch">')
+    // r42：文本搜索同时受工具栏展开状态控制；选择器传 hide-search 时既不渲染放大镜也不渲染搜索框。
+    expect(searchPanel).toContain('toolbar?: boolean')
+    expect(searchPanel).toContain('<template v-if="!hideSearch && searchExpanded">')
     expect(searchPanel).toContain('<div class="gallery-condition-body text-condition">')
-    // 灵感库首页不传 hide-search，仍显示完整搜索框与条件面板。
-    expect(galleryPage).toContain('<GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" />')
+    // 灵感库首页改为传 toolbar 使用紧凑工具栏；选择器仍只传 hide-search，不传 toolbar。
+    expect(pickerTemplate).toMatch(/<GallerySearchPanel[^>]*hide-search[^>]*\/>/)
+    expect(pickerTemplate).not.toMatch(/<GallerySearchPanel[^>]*\btoolbar\b[^>]*\/>/)
+    expect(galleryPage).toContain('<GallerySearchPanel ref="searchPanelRef" v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" toolbar />')
     expect(galleryPage).not.toContain('<GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" hide-search />')
+    expect(galleryPage).not.toMatch(/<GallerySearchPanel[^>]*hide-search[^>]*\/>/)
   })
 
   it('搜索与色系/标签/人数条件合并为同一请求，并加载标签供条件面板使用', () => {

@@ -30,11 +30,13 @@ describe('灵感库日历农历与传统节日显示', () => {
     expect(calendar).toContain('const sub = daySubTitle(day)')
     expect(calendar).toContain(':aria-label="dayLabel(day)"')
     expect(calendar).toContain(':aria-label="panelDayLabel(day)"')
-    // 6 周月份行高最小：桌面预览缩略图隐藏给农历让位；4/5 周仍保留。
+    // r42：每日预览已移除，6 周月份仍由 is-compact 标记并收紧字号；农历/节日标签继续保留。
     expect(calendar).toContain("'is-compact': calendarWeeks >= 6")
-    expect(calendar).toContain('.calendar-search.is-compact .calendar-search-previews { display: none; }')
+    expect(calendar).not.toContain('calendar-search-previews')
+    expect(calendar).not.toContain('InspirationThumbnail')
     expect(calendar).toContain('.calendar-search-lunar')
     expect(calendar).toContain('.calendar-search-lunar.is-festival { color: var(--ink); font-weight: 600; }')
+    expect(calendar).toContain('.calendar-search.is-compact .calendar-search-lunar { font-size: 7.5px;')
   })
 
   it('中英文节日名称、完整节日名与跳转面板文案键一致且齐全', () => {
@@ -63,7 +65,7 @@ describe('灵感库日历农历与传统节日显示', () => {
 })
 
 describe('点击年月跳转年/月/日面板', () => {
-  it('年月标题是打开对话框的按钮，保留 h2、月份箭头与全部日期', () => {
+  it('年月标题是打开对话框的按钮，保留 h2、月份箭头与跳转面板，不再提供“全部日期”', () => {
     const calendar = source('./components/InspirationCalendarSearch.vue')
     expect(calendar).toContain('ref="monthTrigger"')
     expect(calendar).toContain('class="calendar-search-month-trigger"')
@@ -74,7 +76,10 @@ describe('点击年月跳转年/月/日面板', () => {
     expect(calendar).toContain('<h2>')
     expect(calendar).toContain('t(\'gallery.library.previousMonth\')')
     expect(calendar).toContain('t(\'gallery.library.nextMonth\')')
-    expect(calendar).toContain('t(\'gallery.library.allDates\')')
+    // r42 移除“全部日期”按钮与 clearDate；日期清空改由筛选重置等入口承担。
+    expect(calendar).not.toContain('allDates')
+    expect(calendar).not.toContain('calendar-search-all-dates')
+    expect(calendar).not.toContain('function clearDate(')
     expect(calendar).toContain('<Teleport to="body">')
     expect(calendar).toContain('role="dialog"')
     expect(calendar).toContain('aria-modal="true"')

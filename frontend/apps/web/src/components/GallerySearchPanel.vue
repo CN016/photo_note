@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CollectionTag, Operation, User } from '@element-plus/icons-vue'
+import { CollectionTag, Operation, Search, User } from '@element-plus/icons-vue'
 import type { TagRecord } from '../api/types'
 import {
   applyGalleryPeoplePreset,
@@ -22,6 +22,8 @@ const props = defineProps<{
   tagsLoading?: boolean
   /** 选择器等外部容器自带搜索框时，只复用色系/标签/人数条件而不重复渲染文本搜索。 */
   hideSearch?: boolean
+  /** 灵感库首页的紧凑工具栏：搜索收敛为放大镜图标，颜色/标签/人数改为带文字的等宽筛选按钮。 */
+  toolbar?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: GallerySearchState] }>()
 const { t } = useI18n()
@@ -37,6 +39,8 @@ const rememberedSaturation = ref(1)
 const peopleAdvanced = ref(false)
 // 颜色条件被恢复（例如从灵感图详情返回选择器）时直接展开色环，避免选中色系却看不到已选颜色。
 const colorExpanded = ref(props.modelValue.kind === 'color')
+const searchOpen = ref(false)
+const searchInput = ref<{ focus: () => void } | null>(null)
 let wheelPointerID: number | null = null
 let brightnessPointerID: number | null = null
 
@@ -64,6 +68,8 @@ const visibleTags = computed(() => props.tags.filter(tag => {
   return tag.source === 'ai' || tag.source === 'mixed'
 }))
 const conditionHasValue = computed(() => galleryConditionHasValue(props.modelValue))
+/** 工具栏布局下搜索框只在用户展开或已有搜索词时出现；普通布局保持常驻。 */
+const searchExpanded = computed(() => !props.toolbar || searchOpen.value || Boolean(props.modelValue.query))
 const quickPeoplePreset = computed(() => galleryPeoplePreset(props.modelValue))
 const wheelDisplayColor = computed(() => wheelSelecting.value || brightnessSelecting.value ? wheelPreviewColor.value : props.modelValue.color)
 const wheelDisplayHsv = computed(() => galleryHexToHsv(wheelDisplayColor.value || '#ff3b30'))
@@ -87,6 +93,22 @@ function patch(value: Partial<GallerySearchState>) {
 function setQuery(value: string) {
   patch({ query: value })
 }
+
+/** 放大镜按钮：展开并聚焦搜索框；已有搜索词时保留搜索框供继续编辑，清空后再点可收起。 */
+function toggleSearch() {
+  if (!props.toolbar || props.hideSearch) return
+  if (!props.modelValue.query) searchOpen.value = !searchOpen.value
+  else searchOpen.value = true
+  if (searchOpen.value) void nextTick(() => searchInput.value?.focus())
+}
+
+/** 供首页“清除筛选”等重置入口收起搜索输入，避免清空条件后仍遗留一个空搜索框。 */
+function collapseSearch() {
+  searchOpen.value = false
+}
+defineExpose({ collapseSearch })
+
+watch(() => props.modelValue.query, query => { if (query) searchOpen.value = true })
 
 function setPeopleMin(value: number | undefined) {
   patch({ peopleMin: Number(value || 0) })
@@ -280,33 +302,49 @@ watch(() => props.modelValue.color, color => {
 </script>
 
 <template>
-  <section class="gallery-search-panel" :aria-label="t('gallery.searchConditions')">
-    <nav class="gallery-condition-tabs" role="tablist" :aria-label="t('gallery.searchConditions')">
+  <section class="gallery-search-panel" :class="{ 'is-toolbar': toolbar }" :aria-label="t('gallery.searchConditions')">
+    <div class="gallery-search-row" :class="{ 'is-toolbar': toolbar }">
+      <!-- 首页工具栏默认只保留放大镜图标；点击后展开搜索输入，避免常驻的大搜索框占据视觉。 -->
       <button
-        v-for="option in conditionOptions"
-        :key="option.kind"
+        v-if="toolbar && !hideSearch"
         type="button"
-        role="tab"
-        class="gallery-condition-tab"
-        :class="{ active: modelValue.kind === option.kind }"
-        :aria-selected="modelValue.kind === option.kind"
-        :aria-label="t(option.label)"
-        :title="t(option.label)"
-        @click="selectCondition(option.kind)"
+        class="gallery-search-toggle"
+        :class="{ active: searchExpanded }"
+        :aria-label="t('gallery.searchPlaceholder')"
+        :title="t('gallery.searchPlaceholder')"
+        :aria-expanded="searchExpanded"
+        @click="toggleSearch"
       >
-        <span v-if="option.kind === 'color'" class="condition-color-ring" aria-hidden="true" />
-        <el-icon v-else aria-hidden="true"><component :is="option.icon" /></el-icon>
-        <span v-if="modelValue.kind === option.kind && conditionHasValue" class="condition-active-dot" aria-hidden="true" />
+        <el-icon aria-hidden="true"><Search /></el-icon>
       </button>
-    </nav>
+      <nav class="gallery-condition-tabs" :class="{ 'is-toolbar': toolbar }" role="tablist" :aria-label="t('gallery.searchConditions')">
+        <button
+          v-for="option in conditionOptions"
+          :key="option.kind"
+          type="button"
+          role="tab"
+          class="gallery-condition-tab"
+          :class="{ active: modelValue.kind === option.kind }"
+          :aria-selected="modelValue.kind === option.kind"
+          :aria-label="t(option.label)"
+          :title="t(option.label)"
+          @click="selectCondition(option.kind)"
+        >
+          <span v-if="option.kind === 'color'" class="condition-color-ring" aria-hidden="true" />
+          <el-icon v-else aria-hidden="true"><component :is="option.icon" /></el-icon>
+          <span v-if="toolbar" class="condition-tab-label">{{ t(option.kind === 'color' ? 'gallery.conditionColorShort' : option.label) }}</span>
+          <span v-if="!toolbar && modelValue.kind === option.kind && conditionHasValue" class="condition-active-dot" aria-hidden="true" />
+        </button>
+      </nav>
+    </div>
 
-    <template v-if="!hideSearch">
+    <template v-if="!hideSearch && searchExpanded">
       <div class="gallery-condition-body text-condition">
         <el-input
+          ref="searchInput"
           :model-value="modelValue.query"
           class="gallery-text-search"
           :aria-label="t('gallery.searchPlaceholder')"
-          :placeholder="t('gallery.searchDescriptionPlaceholder')"
           clearable
           @update:model-value="setQuery"
         />
@@ -438,6 +476,7 @@ watch(() => props.modelValue.color, color => {
 
 <style scoped>
 .gallery-search-panel { display: grid; width: 100%; max-width: 720px; gap: 6px; margin-top: 8px; }
+.gallery-search-row { display: flex; min-width: 0; align-items: center; gap: 6px; }
 .color-filter-row { display: flex; align-items: center; gap: 10px; }
 .color-filter-toggle { display: flex; min-width: 0; flex: 1; min-height: 42px; align-items: center; gap: 9px; padding: 0 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-overlay); color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .color-filter-current { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }

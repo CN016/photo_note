@@ -1,0 +1,460 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { createGallerySearchState, inspirationRequestOptions } from './gallerySearch'
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+/** 递归展开语言 JSON 的叶子键，用于确认 r42 新增/删除文案后中英文仍完全同键。 */
+function leafKeys(value: Record<string, unknown>, prefix = ''): string[] {
+  return Object.entries(value).flatMap(([key, child]) => child && typeof child === 'object'
+    ? leafKeys(child as Record<string, unknown>, `${prefix}${key}.`)
+    : [`${prefix}${key}`])
+}
+
+/** 按花括号配平取出 `@media (...)` 块内容，避免断言依赖整段 CSS 的排版。 */
+function mediaBlock(text: string, query: string): string {
+  const marker = `@media (${query})`
+  const start = text.indexOf(marker)
+  expect(start, `缺少 ${marker}`).toBeGreaterThan(-1)
+  const open = text.indexOf('{', start)
+  let depth = 0
+  for (let index = open; index < text.length; index += 1) {
+    if (text[index] === '{') depth += 1
+    else if (text[index] === '}') {
+      depth -= 1
+      if (depth === 0) return text.slice(open + 1, index)
+    }
+  }
+  throw new Error(`${marker} 缺少闭合花括号`)
+}
+
+/** 按花括号配平取出某条 CSS 规则（首个匹配）的声明内容。 */
+function cssRule(text: string, selector: string): string {
+  const marker = `${selector} {`
+  const start = text.indexOf(marker)
+  expect(start, `缺少 ${selector} 规则`).toBeGreaterThan(-1)
+  const open = text.indexOf('{', start)
+  let depth = 0
+  for (let index = open; index < text.length; index += 1) {
+    if (text[index] === '{') depth += 1
+    else if (text[index] === '}') {
+      depth -= 1
+      if (depth === 0) return text.slice(open + 1, index)
+    }
+  }
+  throw new Error(`${selector} 缺少闭合花括号`)
+}
+
+/** 找到含指定 class 的 `<span>` 元素起止下标（按 span 嵌套深度配平），用于确认数量徽标在日期内容之外。 */
+function spanRange(text: string, className: string): { start: number; end: number } {
+  const classIndex = text.indexOf(`class="${className}"`)
+  expect(classIndex, `缺少 .${className}`).toBeGreaterThan(-1)
+  const start = text.lastIndexOf('<span', classIndex)
+  let depth = 0
+  const tags = /<\/?span\b[^>]*>/g
+  tags.lastIndex = start
+  for (let match = tags.exec(text); match; match = tags.exec(text)) {
+    depth += match[0].startsWith('</') ? -1 : 1
+    if (depth === 0) return { start, end: match.index + match[0].length }
+  }
+  throw new Error(`.${className} 缺少闭合标签`)
+}
+
+/** 从起始标记截取到下一个已知标记，避免依赖源码换行符（工作区可能是 CRLF）。 */
+function sliceBetween(text: string, from: string, to: string): string {
+  const start = text.indexOf(from)
+  expect(start, `缺少 ${from}`).toBeGreaterThan(-1)
+  const end = text.indexOf(to, start)
+  expect(end, `缺少 ${to}`).toBeGreaterThan(start)
+  return text.slice(start, end)
+}
+
+const calendar = source('./components/InspirationCalendarSearch.vue')
+const panel = source('./components/GallerySearchPanel.vue')
+const page = source('./views/GalleryPage.vue')
+const picker = source('./projects/views/ProjectInspirationPicker.vue')
+const refined = source('./refined-ui.css')
+const styles = source('./style.css')
+const zh = JSON.parse(source('./i18n/gallery.zh-CN.json')) as Record<string, unknown>
+const en = JSON.parse(source('./i18n/gallery.en-US.json')) as Record<string, unknown>
+
+describe('r42 日历：标题居中、每日数量独立成行与紧凑字号', () => {
+  it('年月标题居中，移除“全部日期”、clearDate 与旧的移动端 44px 左侧留白，跳转与前后月/今日仍保留', () => {
+    const styleStart = calendar.indexOf('<style scoped>')
+    const baseStyle = calendar.slice(styleStart, calendar.indexOf('@media', styleStart))
+    const headingRule = baseStyle.slice(baseStyle.indexOf('.calendar-search-heading {'), baseStyle.indexOf('.calendar-search-month {'))
+    expect(headingRule).toContain('justify-content: center;')
+    expect(headingRule).not.toContain('justify-content: space-between;')
+    expect(calendar).not.toContain('allDates')
+    expect(calendar).not.toContain('calendar-search-all-dates')
+    expect(calendar).not.toContain('function clearDate(')
+    // 跳转面板、前后月、今日与按天筛选等既有能力保持不变。
+    expect(calendar).toContain('ref="monthTrigger"')
+    expect(calendar).toContain('function chooseMonth(delta: number): void')
+    expect(calendar).toContain('function selectJumpDay(day: string): void')
+    expect(calendar).toContain('function jumpToday(): void')
+    expect(calendar).toContain("t('gallery.library.previousMonth')")
+    expect(calendar).toContain("t('gallery.library.nextMonth')")
+    expect(calendar).toContain("t('gallery.library.today')")
+    expect(calendar).toContain('function clearDateOutsideJumpMonth(monthKey: string): void')
+    // 移动端不再为悬浮菜单给日历标题预留 44px，标题改为整体居中。
+    expect(styles).not.toContain('#app:has(.mobile-list-menu-trigger) .calendar-search-heading')
+    expect(styles).not.toContain('padding-left: 44px;')
+    expect(calendar).toContain('.calendar-search-heading { display: flex; flex: 0 0 28px; align-items: center; justify-content: center;')
+  })
+
+  it('每日存图数量是日期内容之后独立的 <small>，不再放在日期数字行内', () => {
+    const dayStart = calendar.indexOf('class="calendar-search-day"')
+    expect(dayStart).toBeGreaterThan(-1)
+    const dayCell = calendar.slice(dayStart, calendar.indexOf('</button>', dayStart))
+    const content = spanRange(dayCell, 'calendar-search-day-content')
+    const dayContent = dayCell.slice(content.start, content.end)
+    const head = spanRange(dayCell, 'calendar-search-day-head')
+    const dayHead = dayCell.slice(head.start, head.end)
+    // 日期行只保留日期数字；数量徽标不再嵌在 day-head 内。
+    expect(dayHead).toContain('<strong>{{ Number(day.slice(-2)) }}</strong>')
+    expect(dayHead).not.toContain('<small')
+    expect(dayHead).not.toContain('dayCount')
+    // 日期内容仍包含农历/节日标签，但不包含数量徽标。
+    expect(dayContent).toContain('class="calendar-search-lunar"')
+    expect(dayContent).not.toContain('calendar-search-day-count')
+    // 数量徽标自身是独立元素，源码位置在日期内容闭合之后。
+    expect(dayCell).toContain('<small v-if="dayCount(day)" class="calendar-search-day-count">{{ number(dayCount(day)) }}</small>')
+    expect(dayCell.indexOf('class="calendar-search-day-count"')).toBeGreaterThan(content.end)
+  })
+
+  it('日期格为单列两行 Grid，数量徽标居中且贴底，使用 space-between 分配上下两行', () => {
+    const styleStart = calendar.indexOf('<style scoped>')
+    const baseStyle = calendar.slice(styleStart, calendar.indexOf('@media', styleStart))
+    const dayRule = baseStyle.slice(baseStyle.indexOf('.calendar-search-day {'), baseStyle.indexOf('.calendar-search-day:hover'))
+    expect(dayRule).toContain('display: grid;')
+    expect(dayRule).toContain('grid-template-columns: minmax(0, 1fr);')
+    expect(dayRule).toContain('grid-template-rows: auto auto;')
+    expect(dayRule).toContain('align-content: space-between;')
+    const countRule = baseStyle.slice(baseStyle.indexOf('.calendar-search-day-count {'), baseStyle.indexOf('.calendar-search-day.selected .calendar-search-day-count'))
+    expect(countRule).toContain('grid-column: 1;')
+    expect(countRule).toContain('grid-row: 2;')
+    expect(countRule).toContain('align-self: end;')
+    expect(countRule).toContain('justify-self: center;')
+    // 日期内容位于第一行。
+    const contentRule = baseStyle.slice(baseStyle.indexOf('.calendar-search-day-content {'), baseStyle.indexOf('.calendar-search-day-head {'))
+    expect(contentRule).toContain('grid-column: 1;')
+    expect(contentRule).toContain('grid-row: 1;')
+  })
+
+  it('移动端基础字号为 11/8/9px、6 周收紧为 10.5/7.5/8.5px；桌面为 12/9/10px 且同样有 is-compact 收紧', () => {
+    const styleStart = calendar.indexOf('<style scoped>')
+    const baseStyle = calendar.slice(styleStart, calendar.indexOf('@media', styleStart))
+    const mobile = mediaBlock(calendar, 'max-width: 700px')
+    const desktop = mediaBlock(calendar, 'min-width: 701px')
+    // 移动端基础（非 media）字号。
+    expect(baseStyle).toContain('.calendar-search-day-head strong { color: var(--ink); font-size: 11px;')
+    expect(baseStyle).toContain('.calendar-search-lunar { overflow: hidden; color: var(--muted); font-size: 8px;')
+    expect(baseStyle).toMatch(/\.calendar-search-day-count \{[^}]*font-size: 9px;/)
+    // 移动端 6 周（is-compact）收紧。
+    expect(mobile).toContain('.calendar-search.is-compact .calendar-search-day { padding: 0 5px; }')
+    expect(mobile).toContain('.calendar-search.is-compact .calendar-search-day-head strong { font-size: 10.5px;')
+    expect(mobile).toContain('.calendar-search.is-compact .calendar-search-lunar { font-size: 7.5px;')
+    expect(mobile).toContain('.calendar-search.is-compact .calendar-search-day-count { font-size: 8.5px;')
+    // 桌面端基础字号。
+    expect(desktop).toContain('.calendar-search-day-head strong { font-size: 12px; }')
+    expect(desktop).toContain('.calendar-search-lunar { font-size: 9px; line-height: 1.15; }')
+    expect(desktop).toContain('.calendar-search-day-count { padding: 0 4px; font-size: 10px; line-height: 1.5; }')
+    // 桌面端 6 周同样收紧。
+    expect(desktop).toContain('.calendar-search.is-compact .calendar-search-day { padding: 1px 6px; }')
+    expect(desktop).toContain('.calendar-search.is-compact .calendar-search-day-head strong { font-size: 11px;')
+    expect(desktop).toContain('.calendar-search.is-compact .calendar-search-lunar { font-size: 8px;')
+    expect(desktop).toContain('.calendar-search.is-compact .calendar-search-day-count { font-size: 9px;')
+  })
+
+  it('日历高度保持 272px（移动）/348px（桌面）；is-compact 仅由 6 周控制；无每日预览与紧凑视口引用', () => {
+    const styleStart = calendar.indexOf('<style scoped>')
+    const baseStyle = calendar.slice(styleStart, calendar.indexOf('@media', styleStart))
+    const desktop = mediaBlock(calendar, 'min-width: 701px')
+    expect(baseStyle).toContain('height: 272px;')
+    expect(baseStyle).toContain('min-height: 272px;')
+    expect(desktop).toContain('height: 348px;')
+    expect(desktop).toContain('min-height: 348px;')
+    // 6 周是 is-compact 的唯一来源；5 周与 6 周都不再因预览切换布局。
+    expect(calendar).toContain(":class=\"{ 'is-loading': loading, 'is-compact': calendarWeeks >= 6 }\"")
+    expect(calendar.match(/'is-compact':/g) ?? []).toHaveLength(1)
+    expect(calendar).toContain('const calendarWeeks = computed(() => galleryCalendarWeekCount(props.month))')
+    // 桌面每日预览已整体移除：不再有缩略图、紧凑视口 hook、compact 标志和预览容器样式。
+    expect(calendar).not.toContain('previews')
+    expect(calendar).not.toContain('InspirationThumbnail')
+    expect(calendar).not.toContain('useCompactViewport')
+    expect(calendar).not.toContain('const compact')
+    expect(calendar).not.toContain('!compact')
+  })
+
+  it('跳转面板农历字号为 8px', () => {
+    const jumpRule = calendar.slice(calendar.indexOf('.calendar-jump-lunar {'), calendar.indexOf('.calendar-jump-lunar.is-festival'))
+    expect(jumpRule).toContain('font-size: 8px;')
+    expect(jumpRule).not.toContain('8.5px')
+  })
+})
+
+describe('r42 首页搜索工具栏', () => {
+  it('GallerySearchPanel 新增 toolbar prop；首页传 toolbar 与 ref，选择器仍只传 hide-search', () => {
+    expect(panel).toContain('toolbar?: boolean')
+    expect(panel).toContain('hideSearch?: boolean')
+    expect(page).toMatch(/<GallerySearchPanel ref="searchPanelRef"[^>]*\btoolbar\b[^>]*\/>/)
+    expect(page).not.toMatch(/<GallerySearchPanel[^>]*hide-search[^>]*\/>/)
+    const pickerTag = picker.match(/<GallerySearchPanel[^>]*\/>/)?.[0] ?? ''
+    expect(pickerTag).toContain('<GallerySearchPanel')
+    expect(pickerTag).toContain('hide-search')
+    expect(pickerTag).not.toMatch(/\btoolbar\b/)
+  })
+
+  it('首页默认只渲染放大镜按钮，点击展开搜索框并自动聚焦；输入框无 placeholder，仅保留 aria-label', () => {
+    const toggleStart = panel.indexOf('class="gallery-search-toggle"')
+    expect(toggleStart).toBeGreaterThan(-1)
+    const toggle = panel.slice(panel.lastIndexOf('<button', toggleStart), panel.indexOf('</button>', toggleStart) + '</button>'.length)
+    expect(toggle).toContain('v-if="toolbar && !hideSearch"')
+    expect(toggle).toContain('type="button"')
+    expect(toggle).toContain(':class="{ active: searchExpanded }"')
+    expect(toggle).toContain(':aria-label="t(\'gallery.searchPlaceholder\')"')
+    expect(toggle).toContain(':title="t(\'gallery.searchPlaceholder\')"')
+    expect(toggle).toContain(':aria-expanded="searchExpanded"')
+    expect(toggle).toContain('@click="toggleSearch"')
+    expect(toggle).toContain('<el-icon aria-hidden="true"><Search /></el-icon>')
+
+    // 展开条件：非工具栏常驻；工具栏下由放大镜或已有查询词决定。
+    expect(panel).toContain('const searchOpen = ref(false)')
+    expect(panel).toContain('const searchExpanded = computed(() => !props.toolbar || searchOpen.value || Boolean(props.modelValue.query))')
+    // 已有关键词时放大镜只负责展开/聚焦，不收起；清空后再点可切换收起。
+    const toggleBody = sliceBetween(panel, 'function toggleSearch()', 'function collapseSearch()')
+    expect(toggleBody).toContain('if (!props.toolbar || props.hideSearch) return')
+    expect(toggleBody).toContain('if (!props.modelValue.query) searchOpen.value = !searchOpen.value')
+    expect(toggleBody).toContain('else searchOpen.value = true')
+    expect(toggleBody).toContain('if (searchOpen.value) void nextTick(() => searchInput.value?.focus())')
+    expect(toggleBody).not.toContain('searchOpen.value = false')
+    expect(panel).toContain('watch(() => props.modelValue.query, query => { if (query) searchOpen.value = true })')
+
+    // 搜索面板只在非 hide-search 且处于展开状态时渲染。
+    expect(panel).toContain('<template v-if="!hideSearch && searchExpanded">')
+    const inputStart = panel.indexOf('<el-input', panel.indexOf('class="gallery-condition-body text-condition"'))
+    expect(inputStart).toBeGreaterThan(-1)
+    const inputTag = panel.slice(inputStart, panel.indexOf('/>', inputStart) + 2)
+    expect(inputTag).toContain('ref="searchInput"')
+    expect(inputTag).toContain(':aria-label="t(\'gallery.searchPlaceholder\')"')
+    expect(inputTag).toContain('clearable')
+    expect(inputTag).not.toContain('placeholder=')
+    expect(panel).not.toContain('searchDescriptionPlaceholder')
+  })
+
+  it('清除筛选与认证重置通过 defineExpose 的 collapseSearch 收起搜索框，避免残留空搜索框', () => {
+    const collapseBody = sliceBetween(panel, 'function collapseSearch()', 'defineExpose')
+    expect(collapseBody).toContain('searchOpen.value = false')
+    expect(panel).toContain('defineExpose({ collapseSearch })')
+    // 首页给面板加 ref，重置入口才能调用暴露的收起方法。
+    expect(page).toContain('const searchPanelRef = ref<InstanceType<typeof GallerySearchPanel> | null>(null)')
+    expect(page).toMatch(/<GallerySearchPanel ref="searchPanelRef"[^>]*\btoolbar\b[^>]*\/>/)
+    const resetBody = sliceBetween(page, 'function resetFilters()', '/** 将双指距离吸附')
+    expect(resetBody).toContain('libraryFilters.value = {}')
+    expect(resetBody).toContain('gallerySearch.value = createGallerySearchState()')
+    expect(resetBody).toContain("sort.value = 'created_desc'")
+    expect(resetBody).toContain('searchPanelRef.value?.collapseSearch()')
+    // 账号/空间切换导致查询状态重置时同样收起，避免空搜索框残留。
+    const authBody = sliceBetween(page, 'watch(() => [auth.orgid', '/** 只在当前页有未完成任务')
+    expect(authBody).toContain('gallerySearch.value = createGallerySearchState()')
+    expect(authBody).toContain('searchPanelRef.value?.collapseSearch()')
+  })
+
+  it('颜色/标签/人数按钮带短文字标签且等宽：颜色用 conditionColorShort，完整 aria-label/title 保留', () => {
+    const tabsStart = panel.indexOf('class="gallery-condition-tabs"')
+    expect(tabsStart).toBeGreaterThan(-1)
+    const tabs = panel.slice(tabsStart, panel.indexOf('</nav>', tabsStart))
+    expect(tabs).toContain(':aria-label="t(option.label)"')
+    expect(tabs).toContain(':title="t(option.label)"')
+    expect(tabs).toContain('v-if="toolbar" class="condition-tab-label"')
+    expect(tabs).toContain("t(option.kind === 'color' ? 'gallery.conditionColorShort' : option.label)")
+    // 完整标签仍指向原有 i18n 键，短标签只影响 toolbar 下的可见文字。
+    expect(panel).toContain("{ kind: 'color' as const, label: 'gallery.conditionColor' }")
+    expect(panel).toContain("{ kind: 'tags' as const, icon: CollectionTag, label: 'gallery.conditionTags' }")
+    expect(panel).toContain("{ kind: 'people' as const, icon: User, label: 'gallery.conditionPeople' }")
+    // 非 toolbar 布局不渲染文字标签，保留原提示点逻辑。
+    expect(panel).toContain('v-if="!toolbar && modelValue.kind === option.kind && conditionHasValue"')
+  })
+
+  it('.is-toolbar 样式：40px 放大镜、三列等宽 40px 筛选、40px 搜索框，面板与行间距收紧', () => {
+    const panelRule = cssRule(refined, '.gallery-search-panel.is-toolbar')
+    expect(panelRule).toContain('max-width: 480px;')
+    expect(panelRule).toContain('margin-top: 2px;')
+    expect(panelRule).toContain('gap: 6px;')
+    expect(cssRule(refined, '.gallery-search-row.is-toolbar')).toContain('gap: 6px;')
+    // 搜索行本身是 flex 单行；旧布局的纵向大搜索框不再成立。
+    expect(cssRule(panel, '.gallery-search-row')).toContain('display: flex;')
+    expect(cssRule(panel, '.gallery-search-row')).toContain('align-items: center;')
+    const toggleRule = cssRule(refined, '.gallery-search-toggle')
+    expect(toggleRule).toContain('display: grid;')
+    expect(toggleRule).toContain('width: 40px;')
+    expect(toggleRule).toContain('height: 40px;')
+    expect(toggleRule).toContain('flex: 0 0 40px;')
+    expect(cssRule(refined, '.gallery-search-toggle .el-icon')).toContain('font-size: 18px;')
+    const tabsRule = cssRule(refined, '.gallery-condition-tabs.is-toolbar')
+    expect(tabsRule).toContain('display: grid;')
+    expect(tabsRule).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));')
+    const tabRule = cssRule(refined, '.gallery-condition-tabs.is-toolbar .gallery-condition-tab')
+    expect(tabRule).toContain('display: flex;')
+    expect(tabRule).toContain('height: 40px;')
+    expect(tabRule).toContain('justify-content: center;')
+    expect(cssRule(refined, '.gallery-condition-tab .condition-tab-label')).toContain('white-space: nowrap;')
+    // 工具栏下文本条件面板去掉多余边框与内边距，搜索框保持 40px 高。
+    const bodyRule = cssRule(refined, '.gallery-search-panel.is-toolbar .gallery-condition-body.text-condition')
+    expect(bodyRule).toContain('padding: 0;')
+    expect(bodyRule).toContain('border: 0;')
+    expect(cssRule(refined, '.gallery-search-panel.is-toolbar .gallery-text-search .el-input__wrapper')).toContain('min-height: 40px;')
+  })
+})
+
+describe('r42 排序：自绘浮层替代 ElDropdown', () => {
+  it('移除 el-dropdown 与 @command，排序浮层直接锚定按钮下方并覆盖图片网格', () => {
+    expect(page).not.toContain('<el-dropdown')
+    expect(page).not.toContain('el-dropdown__popper')
+    expect(page).not.toContain('@command')
+    expect(cssRule(page, '.gallery-sort')).toContain('position: relative;')
+    const backdrop = cssRule(page, '.gallery-sort-backdrop')
+    expect(backdrop).toContain('position: fixed;')
+    expect(backdrop).toContain('z-index: 55;')
+    expect(backdrop).toContain('inset: 0;')
+    expect(backdrop).toContain('background: transparent;')
+    const menu = cssRule(page, '.gallery-sort-menu')
+    expect(menu).toContain('position: absolute;')
+    expect(menu).toContain('z-index: 60;')
+    expect(menu).toContain('top: calc(100% + 2px);')
+    expect(menu).toContain('right: 0;')
+    expect(menu).toContain('min-width: 148px;')
+    // 菜单层级高于遮罩，确保覆盖在图片网格之上。
+    expect(Number(menu.match(/z-index: (\d+);/)?.[1])).toBeGreaterThan(Number(backdrop.match(/z-index: (\d+);/)?.[1]))
+    const option = cssRule(page, '.gallery-sort-option')
+    expect(option).toContain('display: flex;')
+    expect(option).toContain('min-height: 40px;')
+  })
+
+  it('菜单与按钮具备 ARIA 语义，遮罩阻断触摸/滚轮并支持点击、Esc 关闭', () => {
+    const sortStart = page.indexOf('class="gallery-sort"')
+    expect(sortStart).toBeGreaterThan(-1)
+    const sortTemplate = page.slice(sortStart, page.indexOf('<div v-if="error"', sortStart))
+    // 排序按钮：菜单语义、展开状态、关联菜单 id，键盘上下键直接打开。
+    expect(sortTemplate).toContain('ref="sortButtonRef"')
+    expect(sortTemplate).toContain(':aria-label="t(\'gallery.sort\')"')
+    expect(sortTemplate).toContain('aria-haspopup="menu"')
+    expect(sortTemplate).toContain(':aria-expanded="sortMenuOpen"')
+    expect(sortTemplate).toContain('aria-controls="gallery-sort-menu"')
+    expect(sortTemplate).toContain('@click="toggleSortMenu"')
+    expect(sortTemplate).toContain('@keydown.down.prevent="openSortMenu"')
+    expect(sortTemplate).toContain('@keydown.up.prevent="openSortMenu"')
+    // 菜单自身：role=menu、id 与按钮关联，支持 ↑↓/Home/End。
+    expect(sortTemplate).toContain('id="gallery-sort-menu"')
+    expect(sortTemplate).toContain('ref="sortMenuRef"')
+    expect(sortTemplate).toContain('role="menu"')
+    expect(sortTemplate).toContain('@keydown.down.prevent="focusSortOption(1)"')
+    expect(sortTemplate).toContain('@keydown.up.prevent="focusSortOption(-1)"')
+    expect(sortTemplate).toContain('@keydown.home.prevent="focusSortOption(0, \'first\')"')
+    expect(sortTemplate).toContain('@keydown.end.prevent="focusSortOption(0, \'last\')"')
+    // 选项：menuitemradio + aria-checked + 当前项 Check 图标；色系搜索时禁用。
+    expect(sortTemplate).toContain('v-for="option in sortOptions"')
+    expect(sortTemplate).toContain('role="menuitemradio"')
+    expect(sortTemplate).toContain(':aria-checked="sort === option.value"')
+    expect(sortTemplate).toContain(':disabled="colorSearchActive"')
+    expect(sortTemplate).toContain('@click="chooseSort(option.value)"')
+    expect(sortTemplate).toContain('<el-icon v-if="sort === option.value" aria-hidden="true"><Check /></el-icon>')
+    // Esc 在排序容器上关闭并还焦点；透明遮罩点击关闭，触摸/滚轮不穿透。
+    expect(sortTemplate).toContain('@keydown.esc.stop.prevent="closeSortMenu(true)"')
+    expect(sortTemplate).toContain('v-if="sortMenuOpen" class="gallery-sort-backdrop" aria-hidden="true" @click="closeSortMenu(true)" @touchmove.prevent @wheel.prevent')
+    // 菜单直接渲染在容器内，不经过 Teleport/Popper。
+    expect(sortTemplate).toContain('<div v-if="sortMenuOpen"')
+    expect(sortTemplate).not.toContain('Teleport')
+  })
+
+  it('选项仍为收藏时间倒序/正序与最近编辑；色系检索固定 color_match，文本/标签/日期条件保持 AND', () => {
+    const optionsStart = page.indexOf('const sortOptions = [')
+    expect(optionsStart).toBeGreaterThan(-1)
+    const options = page.slice(optionsStart, page.indexOf(']', optionsStart))
+    expect(options).toContain("{ value: 'created_desc' as const, label: 'gallery.sortNewest' }")
+    expect(options).toContain("{ value: 'created_asc' as const, label: 'gallery.sortOldest' }")
+    expect(options).toContain("{ value: 'updated_desc' as const, label: 'gallery.sortEdited' }")
+    expect(page).toContain("? t('gallery.sortColorMatch')")
+    expect(page).toContain("const colorSearchActive = computed(() => gallerySearch.value.kind === 'color' && /^#[0-9a-f]{6}$/i.test(gallerySearch.value.color))")
+    // 行为层：色系检索始终 color_match；文本、标签、项目与日期以 AND 方式同时提交。
+    const color = { ...createGallerySearchState('color'), color: '#3a7bd5', query: '海边' }
+    expect(inspirationRequestOptions(color, 'created_desc')).toMatchObject({ sort: 'color_match', color: '#3a7bd5', q: '海边' })
+    const tags = { ...createGallerySearchState('tags'), query: '  日落  ', tagIds: ['tag-a', 'tag-b'], tagMatch: 'all' as const, tagSource: 'ai' as const }
+    expect(inspirationRequestOptions(tags, 'updated_desc', { project: 'unassigned', date_from: '2026-12-20', date_to: '2026-12-20' })).toMatchObject({
+      q: '日落',
+      tagIds: ['tag-a', 'tag-b'],
+      tagMatch: 'all',
+      tag_source: 'ai',
+      project: 'unassigned',
+      date_from: '2026-12-20',
+      date_to: '2026-12-20',
+      sort: 'updated_desc',
+    })
+  })
+
+  it('键盘/选择/关闭函数：方向键循环、Home/End 定位、选择后关闭并还焦点，setSort 仅接受三种值', () => {
+    const optionButtons = sliceBetween(page, 'function sortOptionButtons()', '/** 排序菜单直接锚定')
+    expect(optionButtons).toContain("sortMenuRef.value?.querySelectorAll<HTMLElement>('button:not(:disabled)')")
+    const focusOption = sliceBetween(page, 'function focusSortOption', 'function openSortMenu')
+    expect(focusOption).toContain('if (edge)')
+    expect(focusOption).toContain("buttons[edge === 'first' ? 0 : buttons.length - 1]?.focus({ preventScroll: true })")
+    expect(focusOption).toContain('const current = buttons.indexOf(document.activeElement as HTMLElement)')
+    expect(focusOption).toContain('(current + delta + buttons.length) % buttons.length')
+    expect(focusOption).toContain('buttons[next]?.focus({ preventScroll: true })')
+    const openMenu = sliceBetween(page, 'function openSortMenu', 'function closeSortMenu')
+    expect(openMenu).toContain('if (colorSearchActive.value) return')
+    expect(openMenu).toContain('sortMenuOpen.value = true')
+    expect(openMenu).toContain("button.getAttribute('aria-checked') === 'true'")
+    expect(openMenu).toContain('?? buttons[0]')
+    expect(openMenu).toContain('active?.focus({ preventScroll: true })')
+    const closeMenu = sliceBetween(page, 'function closeSortMenu', 'function toggleSortMenu')
+    expect(closeMenu).toContain('if (!sortMenuOpen.value) return')
+    expect(closeMenu).toContain('sortMenuOpen.value = false')
+    expect(closeMenu).toContain('if (restoreFocus) void nextTick(() => sortButtonRef.value?.focus({ preventScroll: true }))')
+    const toggle = sliceBetween(page, 'function toggleSortMenu', 'function chooseSort')
+    expect(toggle).toContain('if (sortMenuOpen.value) closeSortMenu()')
+    expect(toggle).toContain('else openSortMenu()')
+    const choose = sliceBetween(page, 'function chooseSort', '/** 重试只提交')
+    expect(choose).toContain('sortMenuOpen.value = false')
+    expect(choose).toContain('setSort(value)')
+    expect(choose).toContain('void nextTick(() => sortButtonRef.value?.focus({ preventScroll: true }))')
+    const setSortBody = sliceBetween(page, 'function setSort', 'function sortOptionButtons')
+    expect(setSortBody).toContain("value === 'created_desc' || value === 'created_asc' || value === 'updated_desc'")
+    // 旧实现通过 @command 派发排序；新实现统一走 chooseSort -> setSort。
+    expect(page).not.toContain('@command="setSort"')
+  })
+
+  it('色系搜索激活、列表清空或页面失活时关闭排序菜单', () => {
+    expect(page).toContain('watch(colorSearchActive, active => { if (active) sortMenuOpen.value = false })')
+    expect(page).toContain('watch(() => items.value.length, length => { if (!length) sortMenuOpen.value = false })')
+    expect(page).toMatch(/onDeactivated\(\(\) => \{[^}]*sortMenuOpen\.value = false/)
+  })
+})
+
+describe('r42 中英文文案', () => {
+  const zhKeys = leafKeys(zh)
+  const enKeys = leafKeys(en)
+
+  it('中英文键集合一致；allDates 与 searchDescriptionPlaceholder 已移除；conditionColorShort 存在且中英值正确', () => {
+    expect(enKeys.sort()).toEqual(zhKeys.sort())
+    for (const keys of [zhKeys, enKeys]) {
+      expect(keys).not.toContain('library.allDates')
+      expect(keys).not.toContain('searchDescriptionPlaceholder')
+      expect(keys).toContain('conditionColorShort')
+    }
+    expect(zh.conditionColorShort).toBe('颜色')
+    expect(en.conditionColorShort).toBe('Color')
+    expect((zh.library as Record<string, unknown>).allDates).toBeUndefined()
+    expect((en.library as Record<string, unknown>).allDates).toBeUndefined()
+    expect(zh.searchDescriptionPlaceholder).toBeUndefined()
+    expect(en.searchDescriptionPlaceholder).toBeUndefined()
+  })
+
+  it('r42 用到的搜索/筛选/排序文案键在中英文中都存在', () => {
+    for (const key of ['searchPlaceholder', 'searchConditions', 'conditionColor', 'conditionColorShort', 'conditionTags', 'conditionPeople', 'sort', 'sortNewest', 'sortOldest', 'sortEdited', 'sortColorMatch', 'clearFilters']) {
+      expect(zhKeys, `zh ${key}`).toContain(key)
+      expect(enKeys, `en ${key}`).toContain(key)
+    }
+  })
+})

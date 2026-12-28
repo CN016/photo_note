@@ -19,12 +19,16 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(page).toContain('v-model:month="calendarMonth"')
   })
 
-  it('搜索面板移除文本搜索图标，文本输入常驻并与其他条件同时生效', () => {
+  it('搜索面板移除独立文本条件页签，文本搜索通过工具栏放大镜展开并与其他条件同时生效', () => {
     const panel = source('./components/GallerySearchPanel.vue')
     expect(panel).not.toContain('conditionText')
     expect(panel).not.toContain("kind: 'text'")
-    expect(panel).not.toMatch(/import \{[^}]*\bSearch\b[^}]*\} from '@element-plus\/icons-vue'/)
     expect(panel).not.toContain('modelValue.kind === \'text\'')
+    // r42：Search 图标改为首页工具栏的放大镜按钮图标，不再是常驻的文本条件页签图标。
+    expect(panel).toContain("import { CollectionTag, Operation, Search, User } from '@element-plus/icons-vue'")
+    expect(panel).toContain('class="gallery-search-toggle"')
+    expect(panel).toMatch(/<el-icon aria-hidden="true"><Search \/><\/el-icon>/)
+    expect(panel).toContain('<template v-if="!hideSearch && searchExpanded">')
     expect(panel).toMatch(/<div class="gallery-condition-body text-condition">\s*<el-input/)
     expect(panel).toContain('switchGallerySearchKind(props.modelValue, kind)')
     expect(panel).toContain('repeat(3, 40px)')
@@ -48,7 +52,10 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(calendar).toContain('selectedDate === day')
     expect(calendar).toContain('emit(\'update:filters\', { ...props.filters, date_from: value, date_to: value })')
     expect(calendar).toContain("emit('update:month', shiftGalleryMonth(props.month, delta))")
-    expect(calendar).toContain("t('gallery.library.allDates')")
+    // r42：移除“全部日期”按钮与 clearDate，日历下方不再有整行快捷清除入口。
+    expect(calendar).not.toContain('allDates')
+    expect(calendar).not.toContain('calendar-search-all-dates')
+    expect(calendar).not.toContain('function clearDate(')
     expect(calendar).toContain("t('gallery.library.previousMonth')")
     expect(calendar).toContain("t('gallery.library.nextMonth')")
     // 日历检索是顶部常驻区域，不由条件页签或展开状态控制显示。
@@ -60,20 +67,24 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     const page = source('./views/GalleryPage.vue')
     const search = source('./components/GallerySearchPanel.vue')
     const calendar = source('./components/InspirationCalendarSearch.vue')
-    // 顶部：移动端日历上移到悬浮菜单同一行，仅菜单让出左侧 44px，标题区域不再额外预留整行。
+    // 顶部：移动端日历上移到悬浮菜单同一行；r42 起年月标题居中，不再为悬浮菜单预留左侧 44px。
     expect(styles).toContain('#app:has(.gallery-workspace) .gallery-main')
     expect(styles).toContain('padding-top: calc(env(safe-area-inset-top) + 4px) !important;')
     expect(styles).toContain('#app:has(.gallery-workspace) .mobile-list-menu-trigger')
     expect(styles).toContain('top: calc(env(safe-area-inset-top) + 4px);')
-    expect(styles).toContain('#app:has(.mobile-list-menu-trigger) .calendar-search-heading')
-    expect(styles).toContain('padding-left: 44px;')
+    expect(styles).not.toContain('#app:has(.mobile-list-menu-trigger) .calendar-search-heading')
+    expect(styles).not.toContain('padding-left: 44px;')
+    expect(calendar).toContain('.calendar-search-heading { display: flex; flex: 0 0 28px; align-items: center; justify-content: center;')
     // 日历：5 周月份不再渲染第 6 行；4～6 行等分固定高度，卡片底边与搜索面板间距收紧。
     expect(calendar).toContain('flex: 1 1 0')
     expect(calendar).toContain('margin: 0 0 4px;')
     expect(search).toContain('margin-top: 4px;')
-    // 结果行：32px 可视高度与 2px/4px 外边距，替代原来的 44px 高度与 8px/10px 外边距。
-    expect(page).toContain('.gallery-meta { margin: 2px 0 4px; }')
-    expect(page).toContain('.gallery-sort-button { min-height: 32px; padding-inline: 4px; }')
+    // 结果行：r42 收紧为桌面 6px 上下外边距、移动端 28px 高与 2px/3px 外边距，排序按钮高度收至 28px。
+    expect(page).toContain('.gallery-meta { justify-content: space-between; margin: 6px 0 6px; }')
+    expect(page).toContain('.gallery-meta { margin: 2px 0 3px; min-height: 28px; }')
+    expect(page).toContain('.gallery-sort-button { min-height: 28px; padding-inline: 4px; }')
+    expect(page).not.toContain('.gallery-meta { margin: 2px 0 4px; }')
+    expect(page).not.toContain('.gallery-sort-button { min-height: 32px; padding-inline: 4px; }')
     // 结果行上移后，移动端图库滚动滑块下移到图片区域，避免覆盖排序箭头。
     expect(page).toContain('.gallery-side-nav { top: max(52%, 424px); right: 2px; }')
     expect(page).toContain('@media (max-width: 768px) and (max-height: 639px)')

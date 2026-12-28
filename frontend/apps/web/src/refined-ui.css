@@ -295,6 +295,131 @@ body .gallery-workspace .gallery-text-search .el-input__inner::placeholder {
   font-weight: 400;
 }
 
+/*
+ * 灵感库首页的紧凑筛选工具栏：搜索收敛为放大镜按钮，颜色/标签/人数为带文字的等宽胶囊，
+ * 面板只在点击后展开；条件面板与结果行之间不再常驻大搜索框和多余留白。
+ */
+body .gallery-workspace .gallery-search-panel.is-toolbar {
+  max-width: 480px;
+  margin-top: 2px;
+  gap: 6px;
+}
+
+body .gallery-workspace .gallery-search-row.is-toolbar {
+  gap: 6px;
+}
+
+body .gallery-workspace .gallery-search-toggle {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-overlay) 72%, transparent);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+
+body .gallery-workspace .gallery-search-toggle .el-icon {
+  font-size: 18px;
+}
+
+body .gallery-workspace .gallery-search-toggle:hover {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  color: var(--ink);
+}
+
+body .gallery-workspace .gallery-search-toggle.active {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+body .gallery-workspace .gallery-search-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+body .gallery-workspace .gallery-condition-tabs.is-toolbar {
+  display: grid;
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+body .gallery-workspace .gallery-condition-tabs.is-toolbar .gallery-condition-tab {
+  display: flex;
+  width: auto;
+  height: 40px;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-overlay) 72%, transparent);
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+
+body .gallery-workspace .gallery-condition-tabs.is-toolbar .gallery-condition-tab > .el-icon {
+  font-size: 16px;
+}
+
+body .gallery-workspace .gallery-condition-tabs.is-toolbar .condition-color-ring {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
+body .gallery-workspace .gallery-condition-tabs.is-toolbar .gallery-condition-tab:hover {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: color-mix(in srgb, var(--surface-overlay) 86%, transparent);
+  color: var(--ink);
+}
+
+body .gallery-workspace .gallery-condition-tabs.is-toolbar .gallery-condition-tab.active {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+
+body .gallery-workspace .gallery-condition-tab .condition-tab-label {
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+body .gallery-workspace .gallery-search-panel.is-toolbar .gallery-condition-body.text-condition {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+body .gallery-workspace .gallery-search-panel.is-toolbar .gallery-text-search .el-input__wrapper {
+  min-height: 40px;
+  padding-inline: 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-overlay) 78%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
 body .mobile-navigation-bar {
   border-color: var(--line);
   border-radius: 18px;

@@ -1324,9 +1324,6 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
   #app:has(.gallery-workspace) .mobile-list-menu-trigger {
     top: calc(env(safe-area-inset-top) + 4px);
   }
-  #app:has(.mobile-list-menu-trigger) .calendar-search-heading {
-    padding-left: 44px;
-  }
 }
 /* 装饰拼贴只承担摄影题材示意，不与表单、标题争夺强调色。 */
 .mood-decoration-icon, .mood-card-four i { display: none; }

@@ -5,8 +5,6 @@ import { ArrowDown, ArrowLeft, ArrowRight, Close } from '@element-plus/icons-vue
 import { api } from '../api/client'
 import type { InspirationFacet, InspirationLibraryFilters } from '../api/types'
 import { useAuthStore } from '../stores/auth'
-import { useCompactViewport } from '../useCompactViewport'
-import InspirationThumbnail from './InspirationThumbnail.vue'
 import {
   galleryCalendarDays,
   galleryCalendarWeekCount,
@@ -36,7 +34,6 @@ const emit = defineEmits<{
 }>()
 const { t, locale } = useI18n()
 const auth = useAuthStore()
-const compact = useCompactViewport(700)
 const today = ref(galleryChinaDay())
 const summary = ref<Record<string, InspirationFacet[]>>({})
 const loading = ref(false)
@@ -133,10 +130,6 @@ function selectDay(day: string): void {
   if (!day) return
   const value = selectedDate.value === day ? undefined : day
   emit('update:filters', { ...props.filters, date_from: value, date_to: value })
-}
-
-function clearDate(): void {
-  emit('update:filters', { ...props.filters, date_from: undefined, date_to: undefined })
 }
 
 /** 以 1900 为起点按 12 年分页，首尾页对齐农历数据范围（1900–2100）。 */
@@ -316,7 +309,6 @@ onBeforeUnmount(() => {
           <el-icon aria-hidden="true"><ArrowRight /></el-icon>
         </button>
       </div>
-      <button type="button" class="calendar-search-all-dates" @click="clearDate">{{ t('gallery.library.allDates') }}</button>
     </header>
 
     <div class="calendar-search-week" aria-hidden="true"><span v-for="day in weekdays" :key="day">{{ day }}</span></div>
@@ -334,15 +326,11 @@ onBeforeUnmount(() => {
           @click="selectDay(day)"
         >
           <span class="calendar-search-day-content">
-            <span class="calendar-search-day-head">
-              <strong>{{ Number(day.slice(-2)) }}</strong>
-              <small v-if="dayCount(day)">{{ number(dayCount(day)) }}</small>
-            </span>
+            <span class="calendar-search-day-head"><strong>{{ Number(day.slice(-2)) }}</strong></span>
             <span v-if="daySubLabel(day)" class="calendar-search-lunar" :class="{ 'is-festival': isFestivalDay(day) }">{{ daySubLabel(day) }}</span>
           </span>
-          <span v-if="!compact && dayFacets.get(day)?.previews?.length" class="calendar-search-previews" aria-hidden="true">
-            <InspirationThumbnail v-for="image in dayFacets.get(day)!.previews" :key="image.business_id" :record="image" />
-          </span>
+          <!-- 每日存图数量独立成行，居中于日期格底部；移动端与桌面端保持一致。 -->
+          <small v-if="dayCount(day)" class="calendar-search-day-count">{{ number(dayCount(day)) }}</small>
         </button>
         <span v-else class="calendar-search-empty" aria-hidden="true" />
       </template>
@@ -464,7 +452,7 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--surface-overlay) 78%, transparent);
   box-shadow: var(--soft-shadow);
 }
-.calendar-search-heading { display: flex; flex: 0 0 28px; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.calendar-search-heading { display: flex; flex: 0 0 28px; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
 .calendar-search-month { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .calendar-search-month h2 { display: flex; min-width: 0; margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.2; }
 /* 年月标题兼作跳转入口：保留 h2 语义，按钮内展示月份与向下箭头；点击后打开年/月/日面板。 */
@@ -476,29 +464,23 @@ onBeforeUnmount(() => {
 .calendar-search-nav { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; }
 .calendar-search-nav:hover { background: var(--surface-soft); color: var(--ink); }
 .calendar-search-nav .el-icon { font-size: 15px; }
-.calendar-search-all-dates { flex: 0 0 auto; min-height: 28px; padding: 0 6px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.calendar-search-all-dates:hover { background: var(--accent-soft); }
 .calendar-search-week { display: grid; flex: 0 0 18px; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--calendar-gap); align-items: center; color: var(--muted); font-size: 10px; line-height: 1; text-align: center; }
 .calendar-search-days { display: grid; flex: 1 1 0; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(var(--calendar-weeks, 6), minmax(0, 1fr)); gap: var(--calendar-gap); min-width: 0; min-height: 0; }
-.calendar-search-day { display: flex; min-width: 0; height: 100%; min-height: 0; flex-direction: column; align-items: stretch; justify-content: space-between; padding: 2px 5px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); cursor: pointer; text-align: left; }
+/* 日期与农历/节日在上，每日存图数量独立成行并居中于日期格底部；各端布局一致，不再放每日预览。 */
+.calendar-search-day { display: grid; min-width: 0; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: space-between; padding: 1px 5px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); cursor: pointer; text-align: left; }
 .calendar-search-day:hover { border-color: color-mix(in srgb, var(--accent) 34%, var(--line)); background: var(--surface-soft); }
 .calendar-search-day.today { border-color: var(--accent); }
 .calendar-search-day.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.calendar-search-day-content { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
-.calendar-search-day-head { display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0; }
-.calendar-search-day-head strong { color: var(--ink); font-size: 12px; font-weight: 550; line-height: 1.2; }
-.calendar-search-day-head small { padding: 0 4px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1.5; white-space: nowrap; }
-.calendar-search-day.selected .calendar-search-day-head small { background: color-mix(in srgb, var(--surface) 72%, transparent); }
+.calendar-search-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; gap: .5px; }
+.calendar-search-day-head { display: flex; min-width: 0; align-items: center; }
+.calendar-search-day-head strong { color: var(--ink); font-size: 11px; font-weight: 550; line-height: 1.1; }
+.calendar-search-day-count { display: inline-flex; grid-column: 1; grid-row: 2; align-self: end; justify-self: center; align-items: center; justify-content: center; padding: 0 3px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font-size: 9px; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+.calendar-search-day.selected .calendar-search-day-count { background: color-mix(in srgb, var(--surface) 72%, transparent); }
 /* 日期下方农历日/传统节日：节日加粗并使用正文色，普通农历日使用次要色；6 周月份也不溢出。 */
-.calendar-search-lunar { overflow: hidden; color: var(--muted); font-size: 9.5px; font-variant-numeric: tabular-nums; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-search-lunar { overflow: hidden; color: var(--muted); font-size: 8px; font-variant-numeric: tabular-nums; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-search-lunar.is-festival { color: var(--ink); font-weight: 600; }
 .calendar-search-day.selected .calendar-search-lunar { color: var(--ink-soft); }
 .calendar-search-day.selected .calendar-search-lunar.is-festival { color: var(--ink); }
-.calendar-search-previews { display: flex; gap: 2px; min-width: 0; height: 18px; margin-top: 1px; overflow: hidden; }
-.calendar-search-previews :deep(.thumbnail-frame) { width: 18px; height: 18px; flex: 0 0 18px; border: 0; border-radius: 4px; box-shadow: none; background: var(--surface-muted); }
-.calendar-search-previews :deep(.thumbnail-image) { width: 100%; height: 100%; object-fit: cover; }
-/* 6 周月份行高最小：桌面端隐藏每日预览，为农历/节日文字让出空间；4/5 周月份仍保留预览。 */
-.calendar-search.is-compact .calendar-search-previews { display: none; }
 .calendar-search-empty { height: 100%; min-height: 0; border-radius: 8px; }
 .calendar-search.is-loading .calendar-search-days,
 .calendar-search.is-loading .calendar-search-week { opacity: .55; }
@@ -506,8 +488,14 @@ onBeforeUnmount(() => {
 .calendar-search-status button { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
 .calendar-search-day:focus-visible,
 .calendar-search-nav:focus-visible,
-.calendar-search-all-dates:focus-visible,
 .calendar-search-status button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 6 周月份移动端行高最紧：进一步收紧字号与上下内边距，保证日期、农历/节日与存图数量都不溢出。 */
+@media (max-width: 700px) {
+  .calendar-search.is-compact .calendar-search-day { padding: 0 5px; }
+  .calendar-search.is-compact .calendar-search-day-head strong { font-size: 10.5px; line-height: 1.05; }
+  .calendar-search.is-compact .calendar-search-lunar { font-size: 7.5px; line-height: 1.05; }
+  .calendar-search.is-compact .calendar-search-day-count { font-size: 8.5px; line-height: 1.05; padding: 0 2px; }
+}
 @media (min-width: 701px) {
   .calendar-search { --calendar-gap: 4px; height: 348px; min-height: 348px; gap: 6px; padding: 12px 16px; }
   .calendar-search-heading { flex-basis: 32px; }
@@ -517,10 +505,15 @@ onBeforeUnmount(() => {
   .calendar-search-nav .el-icon { font-size: 17px; }
   .calendar-search-week { flex-basis: 20px; font-size: 11px; }
   .calendar-search-day { padding: 2px 6px; border-radius: 10px; }
+  .calendar-search-day-content { gap: 1px; }
   .calendar-search-day-head strong { font-size: 12px; }
-  .calendar-search-lunar { font-size: 10px; }
-  .calendar-search-previews { height: 16px; }
-  .calendar-search-previews :deep(.thumbnail-frame) { width: 16px; height: 16px; flex-basis: 16px; border-radius: 4px; }
+  .calendar-search-day-count { padding: 0 4px; font-size: 10px; line-height: 1.5; }
+  .calendar-search-lunar { font-size: 9px; line-height: 1.15; }
+  /* 桌面 6 周月份行高约 40px：收紧日期、农历与存图数量的字号和上下内边距，三行仍不溢出。 */
+  .calendar-search.is-compact .calendar-search-day { padding: 1px 6px; }
+  .calendar-search.is-compact .calendar-search-day-head strong { font-size: 11px; line-height: 1.05; }
+  .calendar-search.is-compact .calendar-search-lunar { font-size: 8px; line-height: 1.05; }
+  .calendar-search.is-compact .calendar-search-day-count { font-size: 9px; line-height: 1.05; }
 }
 /* 年月日跳转面板：Teleport 到 body，仍继承组件 scoped 样式与全站主题令牌。 */
 .calendar-jump-layer { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / 22%); -webkit-tap-highlight-color: transparent; }
@@ -544,7 +537,7 @@ onBeforeUnmount(() => {
 .calendar-jump-day.today { border-color: var(--accent); }
 .calendar-jump-day.selected { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .calendar-jump-day.selected strong { color: var(--on-accent); }
-.calendar-jump-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 8.5px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-jump-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 8px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-jump-lunar.is-festival { color: var(--ink); font-weight: 600; }
 .calendar-jump-day.selected .calendar-jump-lunar { color: color-mix(in srgb, var(--on-accent) 86%, transparent); }
 .calendar-jump-day.selected .calendar-jump-lunar.is-festival { color: var(--on-accent); }
@@ -565,6 +558,6 @@ onBeforeUnmount(() => {
 .calendar-jump-cell:focus-visible,
 .calendar-jump-today:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
-  .calendar-search-day, .calendar-search-nav, .calendar-search-all-dates { transition: none; }
+  .calendar-search-day, .calendar-search-nav { transition: none; }
 }
 </style>

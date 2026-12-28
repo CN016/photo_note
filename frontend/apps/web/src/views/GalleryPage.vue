@@ -43,7 +43,7 @@ let savedScroll = 0
 let openedImageID = ''
 // 离开前记录真实位置；激活发生在浏览器绘制之前，缩略图和筛选均沿用原实例。
 onBeforeRouteLeave(to => { savedScroll = window.scrollY; openedImageID = to.name === 'edit-inspiration' ? String(to.params.id) : '' })
-onDeactivated(() => { active.value = false; openVersion += 1; menuVersion += 1; openingID.value = ''; gesture.cancel(); if (!managementBusy.value) exitManagement() })
+onDeactivated(() => { active.value = false; openVersion += 1; menuVersion += 1; openingID.value = ''; gesture.cancel(); sortMenuOpen.value = false; if (!managementBusy.value) exitManagement() })
 onActivated(() => {
   active.value = true
   window.scrollTo({ top: savedScroll, behavior: 'instant' as ScrollBehavior })
@@ -80,6 +80,7 @@ onActivated(() => {
   })
 })
 const galleryRoot = ref<HTMLElement>()
+const searchPanelRef = ref<InstanceType<typeof GallerySearchPanel> | null>(null)
 useGallerySectionSwipe(galleryRoot, 'list')
 const libraryTools = ref<InstanceType<typeof InspirationLibraryTools>>()
 const contentZoom = ref<InstanceType<typeof ContentZoom>>()
@@ -561,6 +562,14 @@ const colorSearchActive = computed(() => gallerySearch.value.kind === 'color' &&
 const sortLabel = computed(() => colorSearchActive.value
   ? t('gallery.sortColorMatch')
   : t(sort.value === 'created_desc' ? 'gallery.sortNewest' : sort.value === 'created_asc' ? 'gallery.sortOldest' : 'gallery.sortEdited'))
+const sortMenuOpen = ref(false)
+const sortMenuRef = ref<HTMLElement | null>(null)
+const sortButtonRef = ref<HTMLButtonElement | null>(null)
+const sortOptions = [
+  { value: 'created_desc' as const, label: 'gallery.sortNewest' },
+  { value: 'created_asc' as const, label: 'gallery.sortOldest' },
+  { value: 'updated_desc' as const, label: 'gallery.sortEdited' },
+]
 let requestVersion = 0
 let searchTimer: number | undefined
 let colorSearchQueued = false
@@ -645,11 +654,16 @@ watch([gallerySearch, sort, libraryFilters], () => {
   }, 220)
 }, { deep: true })
 
+/** 色系搜索固定按距离排序，或列表清空时关闭自绘排序菜单，避免禁用/悬空。 */
+watch(colorSearchActive, active => { if (active) sortMenuOpen.value = false })
+watch(() => items.value.length, length => { if (!length) sortMenuOpen.value = false })
+
 /** 清空检索条件后恢复默认的收藏时间倒序。 */
 function resetFilters() {
   libraryFilters.value = {}
   gallerySearch.value = createGallerySearchState()
   sort.value = 'created_desc'
+  searchPanelRef.value?.collapseSearch()
 }
 
 /** 将双指距离吸附到有限列数档位，并短暂显示位置滑块反馈缩放手势。 */
@@ -725,10 +739,54 @@ function setSort(value: string) {
   if (value === 'created_desc' || value === 'created_asc' || value === 'updated_desc') sort.value = value
 }
 
+function sortOptionButtons(): HTMLElement[] {
+  return Array.from(sortMenuRef.value?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])
+}
+
+/** 排序菜单直接锚定在排序按钮下方、覆盖在图片网格之上；打开后聚焦当前排序项，支持上下方向键。 */
+function focusSortOption(delta = 0, edge?: 'first' | 'last'): void {
+  const buttons = sortOptionButtons()
+  if (!buttons.length) return
+  if (edge) {
+    buttons[edge === 'first' ? 0 : buttons.length - 1]?.focus({ preventScroll: true })
+    return
+  }
+  const current = buttons.indexOf(document.activeElement as HTMLElement)
+  const next = current < 0 ? (delta > 0 ? 0 : buttons.length - 1) : (current + delta + buttons.length) % buttons.length
+  buttons[next]?.focus({ preventScroll: true })
+}
+
+function openSortMenu(): void {
+  if (colorSearchActive.value) return
+  sortMenuOpen.value = true
+  void nextTick(() => {
+    const buttons = sortOptionButtons()
+    const active = buttons.find(button => button.getAttribute('aria-checked') === 'true') ?? buttons[0]
+    active?.focus({ preventScroll: true })
+  })
+}
+
+function closeSortMenu(restoreFocus = false): void {
+  if (!sortMenuOpen.value) return
+  sortMenuOpen.value = false
+  if (restoreFocus) void nextTick(() => sortButtonRef.value?.focus({ preventScroll: true }))
+}
+
+function toggleSortMenu(): void {
+  if (sortMenuOpen.value) closeSortMenu()
+  else openSortMenu()
+}
+
+function chooseSort(value: string): void {
+  sortMenuOpen.value = false
+  setSort(value)
+  void nextTick(() => sortButtonRef.value?.focus({ preventScroll: true }))
+}
+
 /** 重试只提交当前图片任务，等待后端确认后刷新列表，防止重复点击。 */
 
 watch(() => [auth.orgid, auth.user?.business_id, auth.sessionVersion], () => {
-  openVersion += 1; menuVersion += 1; openingID.value = ''; clearGallerySnapshot(); requestVersion += 1; items.value = []; total.value = 0; libraryFilters.value = {}; gallerySearch.value = createGallerySearchState(); tags.value = []
+  openVersion += 1; menuVersion += 1; openingID.value = ''; clearGallerySnapshot(); requestVersion += 1; items.value = []; total.value = 0; libraryFilters.value = {}; gallerySearch.value = createGallerySearchState(); searchPanelRef.value?.collapseSearch(); tags.value = []
   if (active.value && route.name === 'gallery') { void loadPage(); void loadTags() }
 })
 
@@ -792,24 +850,58 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
 
       <InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />
 
-      <GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" />
+      <GallerySearchPanel ref="searchPanelRef" v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" toolbar />
 
       <div v-if="items.length" class="gallery-meta">
         <div class="gallery-result-summary"><span>{{ filtersActive ? t('gallery.foundCount', { count: total }) : t('gallery.count', { count: total }) }}</span><button v-if="hasAnyFilters" type="button" @click="resetFilters">{{ t('gallery.clearFilters') }}</button></div>
-        <el-dropdown trigger="click" :disabled="colorSearchActive" @command="setSort">
-          <button type="button" class="gallery-sort-button" :disabled="colorSearchActive" :aria-label="t('gallery.sort')">
+        <!-- 自绘排序浮层直接锚定在排序按钮下方并覆盖在图片之上，不再经过 ElDropdown/Popper 的缩放过渡与重新定位。 -->
+        <div class="gallery-sort" :class="{ 'is-open': sortMenuOpen }" @keydown.esc.stop.prevent="closeSortMenu(true)">
+          <div v-if="sortMenuOpen" class="gallery-sort-backdrop" aria-hidden="true" @click="closeSortMenu(true)" @touchmove.prevent @wheel.prevent></div>
+          <button
+            ref="sortButtonRef"
+            type="button"
+            class="gallery-sort-button"
+            :disabled="colorSearchActive"
+            :aria-label="t('gallery.sort')"
+            aria-haspopup="menu"
+            :aria-expanded="sortMenuOpen"
+            aria-controls="gallery-sort-menu"
+            @click="toggleSortMenu"
+            @keydown.down.prevent="openSortMenu"
+            @keydown.up.prevent="openSortMenu"
+          >
             <el-icon aria-hidden="true"><Sort /></el-icon>
             <span>{{ sortLabel }}</span>
             <el-icon class="sort-chevron" aria-hidden="true"><ArrowDown /></el-icon>
           </button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="created_desc">{{ t('gallery.sortNewest') }}</el-dropdown-item>
-              <el-dropdown-item command="created_asc">{{ t('gallery.sortOldest') }}</el-dropdown-item>
-              <el-dropdown-item command="updated_desc">{{ t('gallery.sortEdited') }}</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+          <div
+            v-if="sortMenuOpen"
+            id="gallery-sort-menu"
+            ref="sortMenuRef"
+            class="gallery-sort-menu"
+            role="menu"
+            :aria-label="t('gallery.sort')"
+            @keydown.down.prevent="focusSortOption(1)"
+            @keydown.up.prevent="focusSortOption(-1)"
+            @keydown.home.prevent="focusSortOption(0, 'first')"
+            @keydown.end.prevent="focusSortOption(0, 'last')"
+          >
+            <button
+              v-for="option in sortOptions"
+              :key="option.value"
+              type="button"
+              class="gallery-sort-option"
+              :class="{ active: sort === option.value }"
+              role="menuitemradio"
+              :aria-checked="sort === option.value"
+              :disabled="colorSearchActive"
+              @click="chooseSort(option.value)"
+            >
+              <span>{{ t(option.label) }}</span>
+              <el-icon v-if="sort === option.value" aria-hidden="true"><Check /></el-icon>
+            </button>
+          </div>
+        </div>
       </div>
 
       <div v-if="error" class="inline-error" role="alert"><span>{{ error }}</span><el-button text :disabled="loading" @click="loadPage(page)">{{ t('gallery.retry') }}</el-button></div>
@@ -880,9 +972,18 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
 .gallery-main :deep(.library-board) { margin-top: 12px; margin-bottom: 10px; }
 .gallery-workspace > .workspace-footer { padding-top: 10px; padding-bottom: 12px; }
 .gallery-create-fab :deep(.create-fab) { bottom: calc(86px + env(safe-area-inset-bottom)); }
-.gallery-meta { justify-content: space-between; margin: 8px 0 8px; }
+.gallery-meta { justify-content: space-between; margin: 6px 0 6px; }
 .gallery-result-summary { display: flex; align-items: center; gap: 10px; }
 .gallery-result-summary button { padding: 4px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.gallery-sort { position: relative; display: flex; align-items: center; }
+.gallery-sort-backdrop { position: fixed; z-index: 55; inset: 0; background: transparent; }
+/* 自绘排序浮层：锚定在排序按钮正下方并直接盖在图片网格之上，不参与文档流，也不从页面底部过渡。 */
+.gallery-sort-menu { position: absolute; z-index: 60; top: calc(100% + 2px); right: 0; display: grid; min-width: 148px; gap: 2px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--surface-overlay) 96%, transparent); box-shadow: var(--shadow); }
+.gallery-sort-option { display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: 10px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-soft); font: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
+.gallery-sort-option:hover, .gallery-sort-option:focus-visible { background: var(--surface-soft); color: var(--ink); outline: none; }
+.gallery-sort-option.active { color: var(--accent); font-weight: 600; }
+.gallery-sort-option:disabled { cursor: default; opacity: .5; }
+.gallery-sort-option .el-icon { flex: 0 0 auto; font-size: 14px; }
 .gallery-sort-button { display: inline-flex; min-height: 38px; align-items: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
 .gallery-sort-button:hover:not(:disabled), .gallery-sort-button:focus-visible { background: var(--surface-soft); color: var(--ink); outline: none; }
 .gallery-sort-button:disabled { cursor: default; opacity: .72; }
@@ -932,11 +1033,11 @@ onBeforeUnmount(() => { alive = false; inspirationDetails.clear(); openVersion +
   .gallery-main { padding-bottom: 16px !important; }
   .gallery-create-fab :deep(.create-fab) { bottom: calc(78px + env(safe-area-inset-bottom)); }
   /* 结果统计与排序行收紧为 32px 可视高度，减少搜索框与图片网格之间的空白。 */
-  .gallery-meta { margin: 2px 0 4px; }
+  .gallery-meta { margin: 2px 0 3px; min-height: 28px; }
   .gallery-main :deep(.load-more-wrap) { margin: 10px 0 4px; }
   .gallery-main :deep(.library-board) { margin-top: 8px; margin-bottom: 6px; }
   .gallery-workspace > .workspace-footer { padding-top: 8px; padding-bottom: 8px; }
-  .gallery-sort-button { min-height: 32px; padding-inline: 4px; }
+  .gallery-sort-button { min-height: 28px; padding-inline: 4px; }
   .gallery-manage-bar { right: 10px; bottom: calc(82px + env(safe-area-inset-bottom)); left: 10px; width: auto; flex-wrap: wrap; transform: none; padding: 8px 10px; }
   .gallery-manage-summary { width: 100%; justify-content: space-between; }
   .gallery-manage-actions { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
