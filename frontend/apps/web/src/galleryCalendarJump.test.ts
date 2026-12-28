@@ -36,7 +36,7 @@ describe('灵感库日历农历与传统节日显示', () => {
     expect(calendar).not.toContain('InspirationThumbnail')
     expect(calendar).toContain('.calendar-search-lunar')
     expect(calendar).toContain('.calendar-search-lunar.is-festival { color: var(--ink); font-weight: 600; }')
-    expect(calendar).toContain('.calendar-search.is-compact .calendar-search-lunar { font-size: 7.5px;')
+    expect(calendar).toContain('.calendar-search.is-compact .calendar-search-lunar { font-size: 9px;')
   })
 
   it('中英文节日名称、完整节日名与跳转面板文案键一致且齐全', () => {

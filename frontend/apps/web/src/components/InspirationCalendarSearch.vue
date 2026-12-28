@@ -24,7 +24,7 @@ import { galleryDaySubLabel, galleryLunarDayLabel } from '../galleryLunar'
 
 /**
  * 灵感库顶部常驻日历检索：整体固定高度，按当月实际周数（4～6 行）铺满，不保留整行空白；
- * 月份切换、今天/选中态与每日图片数量保留。
+ * 月份切换（箭头或日期网格左右滑）、今天/选中态与每日图片数量保留。
  * 点击某天写入 date_from/date_to，与文本搜索、色系/标签/人数及项目条件同时生效（AND）。
  */
 const props = defineProps<{
@@ -203,6 +203,84 @@ function selectDay(day: string): void {
   if (!galleryDayAllowed(day, today.value)) return
   const value = selectedDate.value === day ? undefined : day
   emit('update:filters', { ...props.filters, date_from: value, date_to: value })
+}
+
+/** 日历网格单指横滑翻月的方向锁定状态：纵向滚动、多指与 touchcancel 都立即中止。 */
+interface CalendarSwipeGesture { identifier: number; startX: number; startY: number; axis: 'x' | 'y' | null }
+/** 横滑翻月的最小横向距离；与左右箭头共用 chooseMonth 的边界与未来月份保护。 */
+const CALENDAR_SWIPE_DISTANCE = 44
+let calendarSwipeGesture: CalendarSwipeGesture | null = null
+let calendarSwipeSuppressClick = false
+let calendarSwipeClickTimer: number | undefined
+
+/** 只有落在日期网格、空占位或星期行上的单指触摸才启动翻月；月份标题、箭头与错误重试保持原有点击语义。 */
+function beginCalendarSwipe(event: TouchEvent): void {
+  calendarSwipeGesture = null
+  if (jumpOpen.value || event.touches.length !== 1) return
+  const target = event.target
+  if (target instanceof Element && target.closest('.calendar-search-heading, .calendar-search-status')) return
+  const touch = event.touches[0]
+  if (!touch) return
+  calendarSwipeGesture = { identifier: touch.identifier, startX: touch.clientX, startY: touch.clientY, axis: null }
+}
+
+/** 单指先锁方向：纵向优先交给页面滚动；横向锁定后阻止浏览器接管并抑制尾随 click。 */
+function moveCalendarSwipe(event: TouchEvent): void {
+  const gesture = calendarSwipeGesture
+  if (!gesture) return
+  if (event.touches.length !== 1) { calendarSwipeGesture = null; return }
+  const touch = Array.from(event.touches).find(item => item.identifier === gesture.identifier)
+  if (!touch) return
+  const dx = touch.clientX - gesture.startX
+  const dy = touch.clientY - gesture.startY
+  if (gesture.axis === null) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { gesture.axis = 'y'; return }
+    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.25) gesture.axis = 'x'
+    else return
+  }
+  if (gesture.axis !== 'x') return
+  if (event.cancelable) event.preventDefault()
+  if (Math.abs(dx) > 10) suppressCalendarClick()
+}
+
+/** 抬手时横向位移达到阈值才翻月：左滑看下个月、右滑看上个月；首尾与未来月份由 chooseMonth 再兜底。 */
+function endCalendarSwipe(event: TouchEvent): void {
+  const gesture = calendarSwipeGesture
+  calendarSwipeGesture = null
+  if (!gesture || gesture.axis !== 'x') return
+  const touch = Array.from(event.changedTouches).find(item => item.identifier === gesture.identifier) ?? event.changedTouches[0]
+  if (!touch) return
+  const dx = touch.clientX - gesture.startX
+  const dy = touch.clientY - gesture.startY
+  if (Math.abs(dx) < CALENDAR_SWIPE_DISTANCE || Math.abs(dx) <= Math.abs(dy) * 1.4) return
+  suppressCalendarClick()
+  chooseMonth(dx < 0 ? 1 : -1)
+}
+
+function cancelCalendarSwipe(): void {
+  calendarSwipeGesture = null
+}
+
+/** 横滑后的合成 click 约 350ms 内只吞掉一次；避免滑动翻月时误选当天或取消日期筛选。 */
+function suppressCalendarClick(): void {
+  calendarSwipeSuppressClick = true
+  if (calendarSwipeClickTimer !== undefined) window.clearTimeout(calendarSwipeClickTimer)
+  calendarSwipeClickTimer = window.setTimeout(() => {
+    calendarSwipeClickTimer = undefined
+    calendarSwipeSuppressClick = false
+  }, 350)
+}
+
+/** 捕获阶段拦截横滑后尾随的 click；非抑制窗口内的正常点选仍冒泡到日期格按钮自身。 */
+function onCalendarClickCapture(event: MouseEvent): void {
+  if (!calendarSwipeSuppressClick) return
+  calendarSwipeSuppressClick = false
+  if (calendarSwipeClickTimer !== undefined) {
+    window.clearTimeout(calendarSwipeClickTimer)
+    calendarSwipeClickTimer = undefined
+  }
+  event.preventDefault()
+  event.stopPropagation()
 }
 
 /** 以 1900 为起点按 12 年分页，尾页对齐农历数据起点与今天所在年，未来年份不展示。 */
@@ -410,6 +488,7 @@ onBeforeUnmount(() => {
   requestVersion += 1
   jumpRequestVersion += 1
   if (timer !== undefined) window.clearInterval(timer)
+  if (calendarSwipeClickTimer !== undefined) window.clearTimeout(calendarSwipeClickTimer)
   window.removeEventListener('focus', refreshToday)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('keydown', onJumpKeydown)
@@ -424,6 +503,11 @@ onBeforeUnmount(() => {
     :aria-label="t('gallery.library.calendarSearch')"
     :aria-busy="loading"
     data-content-zoom-ignore
+    @click.capture="onCalendarClickCapture"
+    @touchstart="beginCalendarSwipe"
+    @touchmove="moveCalendarSwipe"
+    @touchend="endCalendarSwipe"
+    @touchcancel="cancelCalendarSwipe"
   >
     <header class="calendar-search-heading">
       <div class="calendar-search-month">
@@ -610,6 +694,8 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-overlay) 78%, transparent);
   box-shadow: var(--soft-shadow);
+  /* r47：横向滑动由日历自己翻月，纵向仍交给页面滚动；避免浏览器把横滑当作页面横移或返回手势。 */
+  touch-action: pan-y;
 }
 .calendar-search-heading { display: flex; flex: 0 0 28px; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
 .calendar-search-month { display: flex; align-items: center; gap: 2px; min-width: 0; }
@@ -626,20 +712,20 @@ onBeforeUnmount(() => {
 .calendar-search-nav .el-icon { font-size: 15px; }
 .calendar-search-week { display: grid; flex: 0 0 18px; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--calendar-gap); align-items: center; color: var(--muted); font-size: 10px; line-height: 1; text-align: center; }
 .calendar-search-days { display: grid; flex: 1 1 0; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(var(--calendar-weeks, 6), minmax(0, 1fr)); gap: var(--calendar-gap); min-width: 0; min-height: 0; }
-/* 左列上下两行日期与农历/节日，右列图片数量垂直居中；各端同款，不再放每日预览。 */
-.calendar-search-day { display: grid; min-width: 0; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); column-gap: 2px; align-items: center; padding: 1px 5px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); cursor: pointer; text-align: left; }
+/* 左列上下两行日期与农历/节日、整体在列内居中，右列图片数量垂直居中；更靠近的数量与放大后的字号让日期格更饱满。 */
+.calendar-search-day { display: grid; min-width: 0; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); column-gap: 2px; align-items: center; padding: 1px 3px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); cursor: pointer; text-align: left; }
 .calendar-search-day:hover { border-color: color-mix(in srgb, var(--accent) 34%, var(--line)); background: var(--surface-soft); }
 .calendar-search-day.today { border-color: var(--accent); }
 .calendar-search-day.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.calendar-search-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; justify-content: center; gap: .5px; }
+.calendar-search-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 .calendar-search-day-head { display: flex; min-width: 0; align-items: center; }
-.calendar-search-day-head strong { color: var(--ink); font-size: 11px; font-weight: 550; line-height: 1.1; }
-.calendar-search-day-count { display: inline-flex; grid-column: 2; grid-row: 1; align-self: center; justify-self: end; align-items: center; justify-content: center; padding: 0 3px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font-size: 9px; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
-/* 千位以上放宽徽标字号/内边距，避免 4 位数挤掉同格农历；正常 1～3 位数量保持原样。 */
-.calendar-search-day-count.is-wide { padding: 0 2px; font-size: 8.5px; line-height: 1.15; }
+.calendar-search-day-head strong { color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.1; }
+.calendar-search-day-count { display: inline-flex; grid-column: 2; grid-row: 1; align-self: center; justify-self: end; align-items: center; justify-content: center; padding: 0 3px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
+/* 千位以上放宽徽标字号/内边距，避免 4 位数挤掉同格农历；正常 1～3 位数量使用放大后的字号。 */
+.calendar-search-day-count.is-wide { padding: 0 2px; font-size: 8px; line-height: 1.15; }
 .calendar-search-day.selected .calendar-search-day-count { background: color-mix(in srgb, var(--surface) 72%, transparent); }
-/* 日期下方农历日/传统节日：节日加粗并使用正文色，普通农历日使用次要色；6 周月份也不溢出。 */
-.calendar-search-lunar { overflow: hidden; color: var(--muted); font-size: 8px; font-variant-numeric: tabular-nums; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+/* 日期下方农历日/传统节日：节日加粗并使用正文色，普通农历日使用次要色；居中后超宽时仍需省略而不挤占数量。 */
+.calendar-search-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 9.5px; font-variant-numeric: tabular-nums; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-search-lunar.is-festival { color: var(--ink); font-weight: 600; }
 .calendar-search-day.selected .calendar-search-lunar { color: var(--ink-soft); }
 .calendar-search-day.selected .calendar-search-lunar.is-festival { color: var(--ink); }
@@ -651,12 +737,14 @@ onBeforeUnmount(() => {
 .calendar-search-day:focus-visible,
 .calendar-search-nav:focus-visible,
 .calendar-search-status button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 6 周月份移动端行高最紧：进一步收紧字号与上下内边距，保证日期、农历/节日与存图数量都不溢出。 */
+/* r47：移动端日历卡片左右各留 6px 外边距（加页面 6px 侧距与 10px 内边距，视觉留白更宽）；
+ * 6 周月份只收紧字号与上下内边距，不取消留白；≤360 另有更窄边距档，保证小屏与 4 位徽标不溢出。 */
 @media (max-width: 700px) {
-  .calendar-search.is-compact .calendar-search-day { padding: 0 5px; }
-  .calendar-search.is-compact .calendar-search-day-head strong { font-size: 10.5px; line-height: 1.05; }
-  .calendar-search.is-compact .calendar-search-lunar { font-size: 7.5px; line-height: 1.05; }
-  .calendar-search.is-compact .calendar-search-day-count { font-size: 8.5px; line-height: 1.05; padding: 0 2px; }
+  .calendar-search { width: calc(100% - 12px); margin: 0 6px 4px; }
+  .calendar-search.is-compact .calendar-search-day { padding: 0 3px; }
+  .calendar-search.is-compact .calendar-search-day-head strong { font-size: 12.5px; line-height: 1.05; }
+  .calendar-search.is-compact .calendar-search-lunar { font-size: 9px; line-height: 1.05; }
+  .calendar-search.is-compact .calendar-search-day-count { font-size: 10px; line-height: 1.05; padding: 0 2px; }
 }
 @media (min-width: 701px) {
   .calendar-search { --calendar-gap: 4px; height: 348px; min-height: 348px; gap: 6px; padding: 12px 16px; }
@@ -666,30 +754,44 @@ onBeforeUnmount(() => {
   .calendar-search-nav { width: 32px; height: 32px; }
   .calendar-search-nav .el-icon { font-size: 17px; }
   .calendar-search-week { flex-basis: 20px; font-size: 11px; }
-  .calendar-search-day { padding: 2px 6px; border-radius: 10px; }
+  /* 桌面日期格较宽：日期/农历与数量作为一个整体居中，徽标紧跟文字，避免两侧相距过远。 */
+  .calendar-search-day { grid-template-columns: auto auto; justify-content: center; padding: 2px 6px; border-radius: 10px; }
   .calendar-search-day-content { gap: 1px; }
-  .calendar-search-day-head strong { font-size: 12px; }
-  .calendar-search-day-count { padding: 0 4px; font-size: 10px; line-height: 1.5; }
-  .calendar-search-lunar { font-size: 9px; line-height: 1.15; }
+  .calendar-search-day-head strong { font-size: 14px; }
+  .calendar-search-day-count { padding: 0 4px; margin-left: 4px; font-size: 11.5px; line-height: 1.4; }
+  .calendar-search-lunar { font-size: 10px; line-height: 1.15; }
   /* 桌面 6 周月份行高约 40px：收紧日期、农历与存图数量的字号和内边距，左列两行、右列数量仍不溢出。 */
   .calendar-search.is-compact .calendar-search-day { padding: 1px 6px; }
-  .calendar-search.is-compact .calendar-search-day-head strong { font-size: 11px; line-height: 1.05; }
-  .calendar-search.is-compact .calendar-search-lunar { font-size: 8px; line-height: 1.05; }
-  .calendar-search.is-compact .calendar-search-day-count { font-size: 9px; line-height: 1.05; }
+  .calendar-search.is-compact .calendar-search-day-head strong { font-size: 13px; line-height: 1.05; }
+  .calendar-search.is-compact .calendar-search-lunar { font-size: 9.5px; line-height: 1.05; }
+  .calendar-search.is-compact .calendar-search-day-count { font-size: 10.5px; line-height: 1.05; }
 }
-/* 320～420 窄屏：日历向两侧各借 6px，并压缩日期/农历/数量字号与内边距；左侧两行、右侧数量仍不重叠。 */
+/* 361～420 窄屏：取消 r45 向两侧借 6px 的负外边距，保留卡片左右留白；同时收紧日期/农历/数量的间距与字号。 */
 @media (max-width: 420px) {
-  .calendar-search { width: calc(100% + 12px); margin: 0 -6px 4px; padding: 8px 6px; }
   .calendar-search-day,
   .calendar-search.is-compact .calendar-search-day { column-gap: 1px; padding: 1px 2px; }
   .calendar-search-day-head strong,
-  .calendar-search.is-compact .calendar-search-day-head strong { font-size: 10px; line-height: 1.05; }
+  .calendar-search.is-compact .calendar-search-day-head strong { font-size: 12px; line-height: 1.05; }
   .calendar-search-lunar,
-  .calendar-search.is-compact .calendar-search-lunar { font-size: 7px; line-height: 1.05; }
+  .calendar-search.is-compact .calendar-search-lunar { font-size: 8.5px; line-height: 1.05; }
   .calendar-search-day-count,
-  .calendar-search.is-compact .calendar-search-day-count { padding: 0 1px; font-size: 8px; line-height: 1.1; }
+  .calendar-search.is-compact .calendar-search-day-count { padding: 0 2px; font-size: 9.5px; line-height: 1.1; }
   .calendar-search-day-count.is-wide,
   .calendar-search.is-compact .calendar-search-day-count.is-wide { padding: 0 1px; font-size: 7.5px; line-height: 1.1; }
+}
+/* ≤360 小屏：日历改回占满图库内容宽度并缩小内边距，给日期/农历/数量留出足够列宽；字号仅小幅下调。 */
+@media (max-width: 360px) {
+  .calendar-search { width: 100%; margin: 0 0 4px; padding: 8px 6px; }
+  .calendar-search-day,
+  .calendar-search.is-compact .calendar-search-day { padding: 1px 1px; }
+  .calendar-search-day-head strong,
+  .calendar-search.is-compact .calendar-search-day-head strong { font-size: 11.5px; }
+  .calendar-search-lunar,
+  .calendar-search.is-compact .calendar-search-lunar { font-size: 8px; }
+  .calendar-search-day-count,
+  .calendar-search.is-compact .calendar-search-day-count { padding: 0 1px; font-size: 9px; }
+  .calendar-search-day-count.is-wide,
+  .calendar-search.is-compact .calendar-search-day-count.is-wide { font-size: 7px; }
 }
 /* 年月日跳转面板：Teleport 到 body，仍继承组件 scoped 样式与全站主题令牌。 */
 .calendar-jump-layer { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / 22%); -webkit-tap-highlight-color: transparent; }
@@ -708,19 +810,20 @@ onBeforeUnmount(() => {
 .calendar-jump-day-view { display: flex; flex-direction: column; gap: 4px; }
 .calendar-jump-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; color: var(--muted); font-size: 10px; line-height: 1.2; text-align: center; }
 .calendar-jump-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 42px; gap: 2px; }
-.calendar-jump-day { display: grid; min-width: 0; height: 42px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); column-gap: 1px; align-items: center; padding: 2px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ink-soft); cursor: pointer; text-align: left; }
-.calendar-jump-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; }
-.calendar-jump-day strong { color: var(--ink); font-size: 13px; font-weight: 550; line-height: 1.1; }
+/* r47：面板日期格与主日历同款放大字号、日期/农历列内居中，数量更靠近日期，仍保持右列同一水平带。 */
+.calendar-jump-day { display: grid; min-width: 0; height: 42px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); column-gap: 2px; align-items: center; padding: 2px 2px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ink-soft); cursor: pointer; text-align: left; }
+.calendar-jump-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.calendar-jump-day strong { color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.1; }
 .calendar-jump-day:hover { background: var(--surface-soft); }
 .calendar-jump-day.today { border-color: var(--accent); }
 .calendar-jump-day.selected { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .calendar-jump-day.selected strong { color: var(--on-accent); }
-.calendar-jump-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 8px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-jump-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 9.5px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-jump-lunar.is-festival { color: var(--ink); font-weight: 600; }
 .calendar-jump-day.selected .calendar-jump-lunar { color: color-mix(in srgb, var(--on-accent) 86%, transparent); }
 .calendar-jump-day.selected .calendar-jump-lunar.is-festival { color: var(--on-accent); }
-.calendar-jump-day-count { display: inline-flex; grid-column: 2; grid-row: 1; align-self: center; justify-self: end; align-items: center; justify-content: center; padding: 0 2px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 8px; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
-.calendar-jump-day-count.is-wide { padding: 0 1px; font-size: 7px; }
+.calendar-jump-day-count { display: inline-flex; grid-column: 2; grid-row: 1; align-self: center; justify-self: end; align-items: center; justify-content: center; padding: 0 3px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
+.calendar-jump-day-count.is-wide { padding: 0 1px; font-size: 8px; }
 .calendar-jump-day.selected .calendar-jump-day-count { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: var(--on-accent); }
 .calendar-jump-empty { height: 42px; }
 .calendar-jump-status { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 12px; }
@@ -745,9 +848,10 @@ onBeforeUnmount(() => {
 @media (max-width: 380px) {
   .calendar-jump-panel { padding: 10px 8px; }
   .calendar-jump-day { column-gap: 1px; padding: 2px 1px; }
-  .calendar-jump-day strong { font-size: 12px; }
-  .calendar-jump-lunar { font-size: 7px; }
-  .calendar-jump-day-count { padding: 0 1px; border-radius: 4px; font-size: 7px; line-height: 1.15; }
+  .calendar-jump-day strong { font-size: 13px; }
+  .calendar-jump-lunar { font-size: 8px; }
+  .calendar-jump-day-count { padding: 0 1px; border-radius: 4px; font-size: 9px; line-height: 1.15; }
+  .calendar-jump-day-count.is-wide { font-size: 6.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .calendar-search-day, .calendar-search-nav { transition: none; }
