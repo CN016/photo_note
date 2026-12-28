@@ -40,7 +40,7 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
 
   it('顶部日历固定整体高度并按实际周数铺满，保留月份切换、每日数量和点击筛选', () => {
     const calendar = source('./components/InspirationCalendarSearch.vue')
-    expect(calendar).toContain('galleryCalendarDays')
+    expect(calendar).toContain('galleryCalendarDaysUntil')
     expect(calendar).toContain('galleryCalendarWeekCount')
     expect(calendar).toContain('visibleCalendar')
     expect(calendar).toContain('api.inspirationBrowseSummary')
@@ -51,7 +51,8 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(calendar).toContain('dayCount(day)')
     expect(calendar).toContain('selectedDate === day')
     expect(calendar).toContain('emit(\'update:filters\', { ...props.filters, date_from: value, date_to: value })')
-    expect(calendar).toContain("emit('update:month', shiftGalleryMonth(props.month, delta))")
+    expect(calendar).toContain('const target = galleryClampMonth(shiftGalleryMonth(effectiveMonth.value, delta), today.value)')
+    expect(calendar).toContain("if (target !== effectiveMonth.value) emit('update:month', target)")
     // r42：移除“全部日期”按钮与 clearDate，日历下方不再有整行快捷清除入口。
     expect(calendar).not.toContain('allDates')
     expect(calendar).not.toContain('calendar-search-all-dates')
@@ -105,6 +106,19 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(tools).toContain("emit('update:month'")
   })
 
+  it('热力图与顶部日历共用今天上限：年份不能超过今年，未来日期保留空位且不能筛选', () => {
+    const tools = source('./components/InspirationLibraryTools.vue')
+    expect(tools).toContain("import { galleryChinaDay, galleryDayAllowed, galleryMonthRangeUntil } from '../galleryCalendar'")
+    expect(tools).toContain('const today = ref(galleryChinaDay())')
+    expect(tools).toContain('const currentYear = computed(() => Number(today.value.slice(0, 4)))')
+    expect(tools).toContain(':max="currentYear"')
+    expect(tools).toContain('.map(day => (galleryDayAllowed(day, today.value) ? day : \'\'))')
+    expect(tools).toContain('const monthRange = computed(() => galleryMonthRangeUntil(props.month, today.value))')
+    expect(tools).toContain('if (!galleryDayAllowed(day, today.value)) return')
+    expect(tools).toContain('Math.min(restoredYear, currentYear.value)')
+    expect(tools).toContain('watch(currentYear, latest => { if (year.value > latest) year.value = latest })')
+  })
+
   it('移动端底栏按 r44 图二参考改为悬浮胶囊（距底 10px + 安全区），不保留旧的 2px/18px 定位', () => {
     const theme = source('./swiftui-theme.css')
     expect(theme).toContain('bottom: calc(10px + env(safe-area-inset-bottom)) !important;')
@@ -119,7 +133,9 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(navigation).toContain('tools: { year: number }')
     const page = source('./views/GalleryPage.vue')
     expect(page).toContain('calendarMonth: calendarMonth.value')
-    expect(page).toContain('calendarMonth.value = saved.calendarMonth || galleryMonthOf(galleryChinaDay())')
+    expect(page).toContain('calendarMonth.value = galleryClampMonth(galleryMonthOf(saved.calendarMonth || today), today)')
+    expect(page).toContain('galleryDayAllowed(restoredFilters.date_from, today)')
+    expect(page).toContain('galleryDayAllowed(restoredFilters.date_to, today)')
     expect(page).toContain('<InspirationLibraryTools ref="libraryTools" v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />')
   })
 

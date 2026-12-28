@@ -29,7 +29,7 @@ import type { InspirationLibraryFilters, InspirationProjectSummary, ProjectSumma
 import { api } from '../api/client'
 import { ApiError, type InspirationRecord, type TagRecord } from '../api/types'
 import { createGallerySearchState, gallerySearchHasValue, gallerySearchKind, galleryTagIDsFromQuery, inspirationRequestOptions, type GallerySort, type GallerySearchState } from '../gallerySearch'
-import { galleryChinaDay, galleryMonthOf } from '../galleryCalendar'
+import { galleryChinaDay, galleryClampMonth, galleryDayAllowed, galleryMonthOf } from '../galleryCalendar'
 import {
   DEFAULT_GALLERY_COLUMNS, GALLERY_GRID_GAP, GALLERY_MOBILE_GRID_GAP, GALLERY_THUMBNAIL_RADIUS,
   nearestGalleryColumnCount,
@@ -825,8 +825,16 @@ onMounted(async () => {
   const { color: _legacyColor, people: _legacyPeople, people_mode: _legacyPeopleMode, people_min: _legacyPeopleMin, people_max: _legacyPeopleMax, ...persistentFilters } = saved.filters
   void _legacyColor; void _legacyPeople; void _legacyPeopleMode; void _legacyPeopleMin; void _legacyPeopleMax
   sort.value = saved.sort === 'color_match' ? 'created_desc' : saved.sort
-  calendarMonth.value = saved.calendarMonth || galleryMonthOf(galleryChinaDay())
-  libraryFilters.value = persistentFilters; items.value = saved.items; page.value = saved.page; total.value = saved.total
+  // 旧快照可能保存了未来月份或未来日期；恢复时统一收口到北京时间今天，避免刷新后重新露出未来日历。
+  const today = galleryChinaDay()
+  calendarMonth.value = galleryClampMonth(galleryMonthOf(saved.calendarMonth || today), today)
+  const restoredFilters = { ...persistentFilters }
+  if ((restoredFilters.date_from && !galleryDayAllowed(restoredFilters.date_from, today))
+    || (restoredFilters.date_to && !galleryDayAllowed(restoredFilters.date_to, today))) {
+    restoredFilters.date_from = undefined
+    restoredFilters.date_to = undefined
+  }
+  libraryFilters.value = restoredFilters; items.value = saved.items; page.value = saved.page; total.value = saved.total
   await libraryTools.value?.restore(saved.tools || { year: Number(calendarMonth.value.slice(0, 4)) })
   if (!alive) return
   await nextTick(); restoring = false

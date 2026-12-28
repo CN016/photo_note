@@ -92,7 +92,7 @@ const styles = source('./style.css')
 const zh = JSON.parse(source('./i18n/gallery.zh-CN.json')) as Record<string, unknown>
 const en = JSON.parse(source('./i18n/gallery.en-US.json')) as Record<string, unknown>
 
-describe('r42 日历：标题居中、每日数量独立成行与紧凑字号', () => {
+describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
   it('年月标题居中，移除“全部日期”、clearDate 与旧的移动端 44px 左侧留白，跳转与前后月/今日仍保留', () => {
     const styleStart = calendar.indexOf('<style scoped>')
     const baseStyle = calendar.slice(styleStart, calendar.indexOf('@media', styleStart))
@@ -117,7 +117,7 @@ describe('r42 日历：标题居中、每日数量独立成行与紧凑字号', 
     expect(calendar).toContain('.calendar-search-heading { display: flex; flex: 0 0 28px; align-items: center; justify-content: center;')
   })
 
-  it('每日存图数量是日期内容之后独立的 <small>，不再放在日期数字行内', () => {
+  it('每日存图数量是日期内容之后独立的 <small>，不占用左侧日期与农历行', () => {
     const dayStart = calendar.indexOf('class="calendar-search-day"')
     expect(dayStart).toBeGreaterThan(-1)
     const dayCell = calendar.slice(dayStart, calendar.indexOf('</button>', dayStart))
@@ -133,27 +133,29 @@ describe('r42 日历：标题居中、每日数量独立成行与紧凑字号', 
     expect(dayContent).toContain('class="calendar-search-lunar"')
     expect(dayContent).not.toContain('calendar-search-day-count')
     // 数量徽标自身是独立元素，源码位置在日期内容闭合之后。
-    expect(dayCell).toContain('<small v-if="dayCount(day)" class="calendar-search-day-count">{{ number(dayCount(day)) }}</small>')
+    expect(dayCell).toContain('<small v-if="dayCount(day)" class="calendar-search-day-count" :class="{ \'is-wide\': dayCount(day) >= 1000 }">{{ badgeNumber(dayCount(day)) }}</small>')
     expect(dayCell.indexOf('class="calendar-search-day-count"')).toBeGreaterThan(content.end)
   })
 
-  it('日期格为单列两行 Grid，数量徽标居中且贴底，使用 space-between 分配上下两行', () => {
+  it('日期格为两列单行 Grid：左列日期与农历上下排列，右列数量徽标垂直居中', () => {
     const styleStart = calendar.indexOf('<style scoped>')
     const baseStyle = calendar.slice(styleStart, calendar.indexOf('@media', styleStart))
     const dayRule = baseStyle.slice(baseStyle.indexOf('.calendar-search-day {'), baseStyle.indexOf('.calendar-search-day:hover'))
     expect(dayRule).toContain('display: grid;')
-    expect(dayRule).toContain('grid-template-columns: minmax(0, 1fr);')
-    expect(dayRule).toContain('grid-template-rows: auto auto;')
-    expect(dayRule).toContain('align-content: space-between;')
+    expect(dayRule).toContain('grid-template-columns: minmax(0, 1fr) auto;')
+    expect(dayRule).toContain('grid-template-rows: minmax(0, 1fr);')
+    expect(dayRule).toContain('column-gap: 2px;')
+    expect(dayRule).toContain('align-items: center;')
     const countRule = baseStyle.slice(baseStyle.indexOf('.calendar-search-day-count {'), baseStyle.indexOf('.calendar-search-day.selected .calendar-search-day-count'))
-    expect(countRule).toContain('grid-column: 1;')
-    expect(countRule).toContain('grid-row: 2;')
-    expect(countRule).toContain('align-self: end;')
-    expect(countRule).toContain('justify-self: center;')
-    // 日期内容位于第一行。
+    expect(countRule).toContain('grid-column: 2;')
+    expect(countRule).toContain('grid-row: 1;')
+    expect(countRule).toContain('align-self: center;')
+    expect(countRule).toContain('justify-self: end;')
+    // 日期与农历/节日位于左列，与右侧数量处于同一行带。
     const contentRule = baseStyle.slice(baseStyle.indexOf('.calendar-search-day-content {'), baseStyle.indexOf('.calendar-search-day-head {'))
     expect(contentRule).toContain('grid-column: 1;')
     expect(contentRule).toContain('grid-row: 1;')
+    expect(contentRule).toContain('justify-content: center;')
   })
 
   it('移动端基础字号为 11/8/9px、6 周收紧为 10.5/7.5/8.5px；桌面为 12/9/10px 且同样有 is-compact 收紧', () => {
@@ -192,13 +194,78 @@ describe('r42 日历：标题居中、每日数量独立成行与紧凑字号', 
     // 6 周是 is-compact 的唯一来源；5 周与 6 周都不再因预览切换布局。
     expect(calendar).toContain(":class=\"{ 'is-loading': loading, 'is-compact': calendarWeeks >= 6 }\"")
     expect(calendar.match(/'is-compact':/g) ?? []).toHaveLength(1)
-    expect(calendar).toContain('const calendarWeeks = computed(() => galleryCalendarWeekCount(props.month))')
+    expect(calendar).toContain('const calendarWeeks = computed(() => galleryCalendarWeekCount(effectiveMonth.value))')
     // 桌面每日预览已整体移除：不再有缩略图、紧凑视口 hook、compact 标志和预览容器样式。
     expect(calendar).not.toContain('previews')
     expect(calendar).not.toContain('InspirationThumbnail')
     expect(calendar).not.toContain('useCompactViewport')
     expect(calendar).not.toContain('const compact')
     expect(calendar).not.toContain('!compact')
+  })
+
+  it('以北京时间今天为最晚边界：当前月禁用下月箭头，未来日、未来月、未来年均不渲染', () => {
+    expect(calendar).toContain('galleryCalendarDaysUntil,')
+    expect(calendar).toContain('const calendar = computed(() => galleryCalendarDaysUntil(effectiveMonth.value, today.value))')
+    // 可见徽标不加千分位，4 位数也可在窄格中与右侧数量并存；读屏标签仍保留完整本地化数字。
+    expect(calendar).toContain("const badgeNumber = (value: number) => new Intl.NumberFormat(locale.value, { useGrouping: false }).format(value)")
+    expect(calendar).toContain('const canNextMonth = computed(() => effectiveMonth.value < currentMonth.value)')
+    // 下月箭头在当前月禁用；chooseMonth 本身再次拦截未来方向，避免键盘或迟到事件绕过。
+    expect(calendar).toContain(':disabled="!canNextMonth"')
+    expect(calendar).toContain('if (delta > 0 && !canNextMonth.value) return')
+    expect(calendar).toContain('.calendar-search-nav:disabled { cursor: default; opacity: .35; }')
+    // 主网格与跳转面板日期网格共用截止到今天的工具；未来月份不会渲染未来日期。
+    expect(calendar).toContain('const jumpCalendar = computed(() => galleryCalendarDaysUntil(jumpMonthKey.value, today.value))')
+    // 年月视图同样有未来上限：月份只到当前月、年份只到今年，年份翻页尾页对齐今年。
+    expect(calendar).toContain('const jumpMonths = computed')
+    expect(calendar).toContain('jumpYear.value < currentYear.value || month <= currentMonthNumber.value')
+    expect(calendar).toContain('v-for="month in jumpMonths"')
+    expect(calendar).toContain('galleryYearAllowed(year, today.value)')
+    expect(calendar).toContain('const lastYearPage = computed(() => yearPageFor(currentYear.value))')
+    expect(calendar).toContain('if (next < 1900 || next > lastYearPage.value) return')
+    expect(calendar).not.toContain('LAST_YEAR_PAGE')
+    // 日期选择入口也拒绝未来日/未来月，不能靠残留 DOM 或键盘事件绕过。
+    expect(calendar).toContain('if (!galleryDayAllowed(day, today.value)) return')
+    expect(calendar).toContain('if (!galleryMonthAllowed(day.slice(0, 7), today.value)) return')
+    expect(calendar).toContain('if (jumpYear.value === currentYear.value && month > currentMonthNumber.value) return')
+  })
+
+  it('跳转面板日期格与主日历同款：左列日期/农历，右列图片数量并保持选中态与窄屏可读', () => {
+    const jumpStyle = calendar.slice(calendar.indexOf('.calendar-jump-day-view'))
+    const jumpDayRule = jumpStyle.slice(jumpStyle.indexOf('.calendar-jump-day {'), jumpStyle.indexOf('.calendar-jump-day:hover'))
+    expect(jumpDayRule).toContain('display: grid;')
+    expect(jumpDayRule).toContain('grid-template-columns: minmax(0, 1fr) auto;')
+    expect(jumpDayRule).toContain('grid-template-rows: minmax(0, 1fr);')
+    expect(jumpDayRule).toContain('column-gap: 1px;')
+    expect(jumpDayRule).toContain('align-items: center;')
+    expect(jumpDayRule).toContain('text-align: left;')
+    const jumpContentRule = jumpStyle.slice(jumpStyle.indexOf('.calendar-jump-day-content {'), jumpStyle.indexOf('.calendar-jump-day strong'))
+    expect(jumpContentRule).toContain('grid-column: 1;')
+    expect(jumpContentRule).toContain('grid-row: 1;')
+    expect(jumpContentRule).toContain('align-items: flex-start;')
+    const jumpCountRule = jumpStyle.slice(jumpStyle.indexOf('.calendar-jump-day-count {'), jumpStyle.indexOf('.calendar-jump-day.selected .calendar-jump-day-count'))
+    expect(jumpCountRule).toContain('grid-column: 2;')
+    expect(jumpCountRule).toContain('grid-row: 1;')
+    expect(jumpCountRule).toContain('align-self: center;')
+    expect(jumpCountRule).toContain('justify-self: end;')
+    // 选中日的数量胶囊用反色半透明底，保持与白色日期/农历同一层级。
+    expect(jumpStyle).toContain('.calendar-jump-day.selected .calendar-jump-day-count { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: var(--on-accent); }')
+  })
+
+  it('窄屏保留左右布局：320～420 收紧主日历，320～380 收紧面板，今天带 aria-current 而非仅靠颜色', () => {
+    const mainNarrow = mediaBlock(calendar, 'max-width: 420px')
+    expect(mainNarrow).toContain('.calendar-search { width: calc(100% + 12px); margin: 0 -6px 4px; padding: 8px 6px; }')
+    expect(mainNarrow).toContain('.calendar-search.is-compact .calendar-search-day { column-gap: 1px; padding: 1px 2px; }')
+    expect(mainNarrow).toContain('.calendar-search.is-compact .calendar-search-day-count { padding: 0 1px; font-size: 8px; line-height: 1.1; }')
+    expect(mainNarrow).toContain('.calendar-search.is-compact .calendar-search-day-count.is-wide { padding: 0 1px; font-size: 7.5px; line-height: 1.1; }')
+    // 千位以上徽标在 430 基准宽度也收紧，4 位数不挤掉农历。
+    expect(calendar).toContain('.calendar-search-day-count.is-wide { padding: 0 2px; font-size: 8.5px; line-height: 1.15; }')
+    expect(calendar).toContain('.calendar-jump-day-count.is-wide { padding: 0 1px; font-size: 7px; }')
+    const jumpNarrow = mediaBlock(calendar, 'max-width: 380px')
+    expect(jumpNarrow).toContain('.calendar-jump-panel { padding: 10px 8px; }')
+    expect(jumpNarrow).toContain('.calendar-jump-day { column-gap: 1px; padding: 2px 1px; }')
+    expect(jumpNarrow).toContain('.calendar-jump-day-count { padding: 0 1px; border-radius: 4px; font-size: 7px; line-height: 1.15; }')
+    // 主日历与面板的今天都通过 aria-current="date" 表达，读屏不再只能依赖边框颜色。
+    expect(calendar.match(/:aria-current="day === today \? 'date' : undefined"/g) ?? []).toHaveLength(2)
   })
 
   it('跳转面板农历字号为 8px', () => {

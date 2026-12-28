@@ -6,14 +6,18 @@ import { api } from '../api/client'
 import type { InspirationFacet, InspirationLibraryFilters } from '../api/types'
 import { useAuthStore } from '../stores/auth'
 import {
-  galleryCalendarDays,
+  galleryCalendarDaysUntil,
   galleryCalendarWeekCount,
   galleryChinaDay,
+  galleryClampMonth,
+  galleryDayAllowed,
+  galleryMonthAllowed,
   galleryMonthLabel,
   galleryMonthName,
-  galleryMonthRange,
+  galleryMonthRangeUntil,
   gallerySelectedDay,
   galleryWeekdayLabels,
+  galleryYearAllowed,
   shiftGalleryMonth,
 } from '../galleryCalendar'
 import { galleryDaySubLabel, galleryLunarDayLabel } from '../galleryLunar'
@@ -36,8 +40,14 @@ const { t, locale } = useI18n()
 const auth = useAuthStore()
 const today = ref(galleryChinaDay())
 const summary = ref<Record<string, InspirationFacet[]>>({})
+/** 跳转面板所选月份的每日图片数量；与主日历分开缓存，避免跨月或迟到响应串数据。 */
+const jumpSummary = ref<Record<string, InspirationFacet[]>>({})
+/** 当前跳转面板数量对应的月份；同月刷新保留旧徽标，切月才清空，避免每 30 秒闪烁。 */
+const jumpSummaryMonth = ref('')
 const loading = ref(false)
 const error = ref('')
+const jumpCountsLoading = ref(false)
+const jumpCountsError = ref('')
 /** 年月日跳转面板：day 为日期网格，month 为 12 个月，year 为 12 年分页；jumpYear/jumpMonth 为面板当前选择。 */
 type JumpMode = 'day' | 'month' | 'year'
 const jumpOpen = ref(false)
@@ -49,30 +59,50 @@ const jumpPosition = ref({ top: 0, left: 12, width: 340 })
 const monthTrigger = ref<HTMLButtonElement | null>(null)
 const jumpPanel = ref<HTMLElement | null>(null)
 let requestVersion = 0
+let jumpRequestVersion = 0
 let timer: number | undefined
 
-const monthRange = computed(() => galleryMonthRange(props.month))
-const calendar = computed(() => galleryCalendarDays(props.month))
+const currentMonth = computed(() => today.value.slice(0, 7))
+const currentYear = computed(() => Number(today.value.slice(0, 4)))
+const currentMonthNumber = computed(() => Number(today.value.slice(5, 7)))
+/** 当前允许浏览的最晚月份；传入未来月份时立即收口，随后由 watch 回写父页面。 */
+const effectiveMonth = computed(() => galleryClampMonth(props.month, today.value))
+const monthRange = computed(() => galleryMonthRangeUntil(effectiveMonth.value, today.value))
+/** 日期网格与主日历一致，把今天之后的日期置空；农历、图片数量和筛选都只针对已发生的日期。 */
+const calendar = computed(() => galleryCalendarDaysUntil(effectiveMonth.value, today.value))
 /** 当月实际周数；日期网格只渲染这些周，并让各行等分固定高度，5 周月份不再留出第 6 行空白。 */
-const calendarWeeks = computed(() => galleryCalendarWeekCount(props.month))
+const calendarWeeks = computed(() => galleryCalendarWeekCount(effectiveMonth.value))
 const visibleCalendar = computed(() => calendar.value.slice(0, calendarWeeks.value * 7))
 const weekdays = computed(() => galleryWeekdayLabels(locale.value))
-const monthLabel = computed(() => galleryMonthLabel(props.month, locale.value))
+const monthLabel = computed(() => galleryMonthLabel(effectiveMonth.value, locale.value))
+/** 当前月份已是可浏览的最后一个月；下月箭头禁用，避免进入尚未发生的月份。 */
+const canNextMonth = computed(() => effectiveMonth.value < currentMonth.value)
 const dayFacets = computed(() => new Map((summary.value.days || []).map(day => [day.key, day])))
+const jumpDayFacets = computed(() => new Map((jumpSummary.value.days || []).map(day => [day.key, day])))
 const selectedDate = computed(() => gallerySelectedDay(props.filters))
 const number = (value: number) => new Intl.NumberFormat(locale.value).format(value)
+/** 日历徽标不插入千分位：4 位数在窄格里省出一位宽度，避免挤压农历；读屏/悬浮提示仍用完整格式化数字。 */
+const badgeNumber = (value: number) => new Intl.NumberFormat(locale.value, { useGrouping: false }).format(value)
 const jumpMonthKey = computed(() => `${jumpYear.value}-${String(jumpMonth.value).padStart(2, '0')}`)
-/** 跳转面板的日期网格：只显示当月实际周数，5 周月份不在面板底部留整行空白。 */
-const jumpCalendar = computed(() => galleryCalendarDays(jumpMonthKey.value))
+/** 跳转面板的日期网格：隐藏未来日期和未来月份，并按实际周数收起面板底部空白。 */
+const jumpCalendar = computed(() => galleryCalendarDaysUntil(jumpMonthKey.value, today.value))
 const jumpWeeks = computed(() => galleryCalendarWeekCount(jumpMonthKey.value))
 const jumpVisibleCalendar = computed(() => jumpCalendar.value.slice(0, jumpWeeks.value * 7))
-const jumpYears = computed(() => Array.from({ length: 12 }, (_, index) => yearPage.value + index).filter(year => year >= 1900 && year <= 2100))
-const jumpYearRange = computed(() => ({ from: yearPage.value, to: Math.min(yearPage.value + 11, 2100) }))
+const jumpYears = computed(() => Array.from({ length: 12 }, (_, index) => yearPage.value + index).filter(year => galleryYearAllowed(year, today.value)))
+const jumpYearRange = computed(() => ({ from: yearPage.value, to: Math.min(yearPage.value + 11, currentYear.value) }))
 const canPreviousYears = computed(() => yearPage.value > 1900)
-const canNextYears = computed(() => yearPage.value + 12 <= 2100)
+const canNextYears = computed(() => yearPage.value + 12 <= currentYear.value)
+/** 当前面板年份可选的月份：往年可选全部 12 个月，今年只到当前月，未来月份不渲染。 */
+const jumpMonths = computed(() => Array.from({ length: 12 }, (_, index) => index + 1)
+  .filter(month => jumpYear.value < currentYear.value || month <= currentMonthNumber.value))
 
 function dayCount(day: string): number {
   return dayFacets.value.get(day)?.count || 0
+}
+
+/** 跳转面板独立计数：只取面板所选月份的汇总，不能用主日历当前月份的 data 代替。 */
+function jumpDayCount(day: string): number {
+  return jumpDayFacets.value.get(day)?.count || 0
 }
 
 /** 日期下方展示内容：传统节日优先且只显示节日；普通日期显示农历日，例如“二十”。 */
@@ -100,13 +130,13 @@ function dayLabel(day: string): string {
   return `${day}${sub ? ` ${sub}` : ''} ${t('gallery.library.images', { count: number(dayCount(day)) })}`
 }
 
-/** 跳转面板日期格不使用主日历的图片数量（可能尚属其它月份），只读日期、农历与节日。 */
+/** 跳转面板日期格读取面板所选月份的汇总，读屏与悬浮提示同样包含该日图片数量。 */
 function panelDayLabel(day: string): string {
   const sub = daySubTitle(day)
-  return `${day}${sub ? ` ${sub}` : ''}`
+  return `${day}${sub ? ` ${sub}` : ''} ${t('gallery.library.images', { count: number(jumpDayCount(day)) })}`
 }
 
-/** 只刷新当前月份每天的图片数量与预览；代次淘汰迟到响应，避免快速翻月串数据。 */
+/** 只刷新当前月份每天的图片数量；代次淘汰迟到响应，避免快速翻月串数据。 */
 async function load(): Promise<void> {
   const version = ++requestVersion
   loading.value = true
@@ -122,27 +152,81 @@ async function load(): Promise<void> {
   }
 }
 
+/**
+ * 按跳转面板所选月份读取每日图片数量，只允许今天及更早的月份。
+ * 切月时先清空旧月数量，再用独立请求代次淘汰迟到响应；失败保留重试入口，不阻塞选日。
+ */
+async function loadJumpSummary(): Promise<void> {
+  const version = ++jumpRequestVersion
+  const month = jumpMonthKey.value
+  jumpCountsError.value = ''
+  if (!jumpOpen.value || !galleryMonthAllowed(month, today.value)) {
+    jumpSummary.value = {}
+    jumpSummaryMonth.value = ''
+    jumpCountsLoading.value = false
+    return
+  }
+  // 切月时先清空旧月数量；同月刷新（定时器、revision、重试）保留当前徽标直到新结果返回。
+  if (jumpSummaryMonth.value !== month) {
+    jumpSummary.value = {}
+    jumpSummaryMonth.value = month
+  }
+  jumpCountsLoading.value = true
+  try {
+    const range = galleryMonthRangeUntil(month, today.value)
+    const result = await api.inspirationBrowseSummary(range.from, range.to)
+    if (version !== jumpRequestVersion) return
+    jumpSummary.value = result
+  } catch {
+    if (version === jumpRequestVersion) jumpCountsError.value = t('gallery.library.loadError')
+  } finally {
+    if (version === jumpRequestVersion) jumpCountsLoading.value = false
+  }
+}
+
+/** 重试数量请求；若重试按钮在成功后消失导致焦点落回 body，则把焦点移回面板内首个可用按钮。 */
+async function retryJumpSummary(): Promise<void> {
+  await loadJumpSummary()
+  if (!jumpOpen.value) return
+  await nextTick()
+  if (!jumpPanel.value?.contains(document.activeElement)) focusJumpView()
+}
+
 function chooseMonth(delta: number): void {
-  emit('update:month', shiftGalleryMonth(props.month, delta))
+  // 当前月已经是最后可浏览月份；即使收到迟到的点击或键盘触发，也不能再向前进入未来月份。
+  if (delta > 0 && !canNextMonth.value) return
+  const target = galleryClampMonth(shiftGalleryMonth(effectiveMonth.value, delta), today.value)
+  if (target !== effectiveMonth.value) emit('update:month', target)
 }
 
 function selectDay(day: string): void {
-  if (!day) return
+  if (!galleryDayAllowed(day, today.value)) return
   const value = selectedDate.value === day ? undefined : day
   emit('update:filters', { ...props.filters, date_from: value, date_to: value })
 }
 
-/** 以 1900 为起点按 12 年分页，首尾页对齐农历数据范围（1900–2100）。 */
+/** 以 1900 为起点按 12 年分页，尾页对齐农历数据起点与今天所在年，未来年份不展示。 */
 function yearPageFor(year: number): number {
   return 1900 + Math.floor((year - 1900) / 12) * 12
 }
-const LAST_YEAR_PAGE = yearPageFor(2100)
+const lastYearPage = computed(() => yearPageFor(currentYear.value))
 
-/** 打开跳转面板：初始定位在当前月份，默认显示日期网格。 */
+/** 切换跳转视图后焦点移到新视图首个可用按钮，避免被点击按钮卸载后焦点落回 body。 */
+function focusJumpView(): void {
+  if (!jumpOpen.value || !jumpPanel.value) return
+  const target = jumpPanel.value.querySelector<HTMLElement>('.calendar-jump-grid button:not([disabled]), .calendar-jump-day:not([disabled])')
+  ;(target ?? jumpPanel.value).focus()
+}
+
+/** 打开跳转面板：初始定位在当前查看月份（已限制不晚于今天），默认显示日期网格。 */
 function openJump(): void {
-  const [year, month] = props.month.split('-').map(Number)
-  jumpYear.value = year || 2026
-  jumpMonth.value = month || 1
+  // 后台停留跨日后，打开面板前先刷新“今天”，避免仍按旧日上限生成日期。
+  refreshToday()
+  const [year, month] = effectiveMonth.value.split('-').map(Number)
+  jumpYear.value = Math.min(year || currentYear.value, currentYear.value)
+  jumpMonth.value = year === currentYear.value
+    ? Math.min(month || 1, currentMonthNumber.value)
+    : (month || 1)
   yearPage.value = yearPageFor(jumpYear.value)
   jumpMode.value = 'day'
   jumpOpen.value = true
@@ -175,6 +259,12 @@ function onJumpKeydown(event: KeyboardEvent): void {
     const first = focusables[0]!
     const last = focusables[focusables.length - 1]!
     const active = document.activeElement
+    // 视图切换或重试按钮消失后焦点可能落到 body；下一次 Tab 直接拉回面板，不能逃出模态框。
+    if (!jumpPanel.value.contains(active)) {
+      event.preventDefault()
+      first.focus()
+      return
+    }
     if (event.shiftKey && (active === first || active === jumpPanel.value)) {
       event.preventDefault()
       last.focus()
@@ -207,15 +297,17 @@ function positionJump(): void {
 function showYearMode(): void {
   yearPage.value = yearPageFor(jumpYear.value)
   jumpMode.value = 'year'
+  void nextTick(focusJumpView)
 }
 
 function showMonthMode(): void {
   jumpMode.value = 'month'
+  void nextTick(focusJumpView)
 }
 
 function shiftYearPage(delta: number): void {
   const next = yearPage.value + delta
-  if (next < 1900 || next > LAST_YEAR_PAGE) return
+  if (next < 1900 || next > lastYearPage.value) return
   yearPage.value = next
 }
 
@@ -228,24 +320,34 @@ function clearDateOutsideJumpMonth(monthKey: string): void {
 
 /** 选中年份即跳转到该年的当前面板月份，并进入月份选择；关闭面板也可保留这次年份跳转。 */
 function chooseJumpYear(year: number): void {
+  if (!galleryYearAllowed(year, today.value)) return
   jumpYear.value = year
+  // 从往年切回今年时，若原面板月份尚未到来，则收口到当前月，月份视图也不显示未来月份。
+  if (year === currentYear.value && jumpMonth.value > currentMonthNumber.value) {
+    jumpMonth.value = currentMonthNumber.value
+  }
   const targetMonth = `${year}-${String(jumpMonth.value).padStart(2, '0')}`
   emit('update:month', targetMonth)
   clearDateOutsideJumpMonth(targetMonth)
   jumpMode.value = 'month'
+  void nextTick(focusJumpView)
 }
 
 /** 选中月份即跳转到该月并进入日期选择；关闭面板也可保留这次月份跳转。 */
 function chooseJumpMonth(month: number): void {
+  if (month < 1 || month > 12) return
+  if (jumpYear.value === currentYear.value && month > currentMonthNumber.value) return
   jumpMonth.value = month
   emit('update:month', jumpMonthKey.value)
   clearDateOutsideJumpMonth(jumpMonthKey.value)
   jumpMode.value = 'day'
+  void nextTick(focusJumpView)
 }
 
 /** 选中某天：同步顶部月份与日期筛选，然后关闭面板。 */
 function selectJumpDay(day: string): void {
-  if (!day) return
+  if (!galleryDayAllowed(day, today.value)) return
+  if (!galleryMonthAllowed(day.slice(0, 7), today.value)) return
   const [year, month] = day.split('-').map(Number)
   jumpYear.value = year
   jumpMonth.value = month
@@ -255,23 +357,61 @@ function selectJumpDay(day: string): void {
 }
 
 function jumpToday(): void {
+  today.value = galleryChinaDay()
   selectJumpDay(today.value)
 }
 
+/** 跨日/回到前台时立即刷新北京时间今天；日期变化才重新请求，日期未变不增加网络负担。 */
+function refreshToday(): void {
+  const next = galleryChinaDay()
+  if (next === today.value) return
+  today.value = next
+  void load()
+  if (jumpOpen.value) void loadJumpSummary()
+}
+
+function onVisibilityChange(): void {
+  if (document.visibilityState === 'visible') refreshToday()
+}
+
+/** 父页面若恢复出未来月份或非法月份，立即回写为不晚于今天的月份，避免标题、网格与数量请求露出未来内容。 */
+watch([() => props.month, currentMonth], ([month]) => {
+  const target = galleryClampMonth(month, today.value)
+  if (month !== target) emit('update:month', target)
+}, { immediate: true })
 watch([() => props.month, () => props.revision], () => { void load() }, { immediate: true })
+/** 面板打开、切月或页面数据刷新时同步该月图片数量；关闭后取消旧请求并清空数据，避免再次打开闪现旧月份数量。 */
+watch([jumpOpen, jumpMonthKey, () => props.revision], ([open]) => {
+  if (open) {
+    void loadJumpSummary()
+    return
+  }
+  jumpRequestVersion += 1
+  jumpSummary.value = {}
+  jumpSummaryMonth.value = ''
+  jumpCountsLoading.value = false
+  jumpCountsError.value = ''
+}, { immediate: true })
 watch(() => [auth.orgid, auth.user?.business_id, auth.sessionVersion], () => {
   today.value = galleryChinaDay()
   void load()
+  if (jumpOpen.value) void loadJumpSummary()
 })
 /** 跨日或后台新增图片后自动刷新“今天”与每日数量；页面不可见时跳过请求。 */
 timer = window.setInterval(() => {
   if (document.visibilityState !== 'visible') return
   today.value = galleryChinaDay()
   void load()
+  if (jumpOpen.value) void loadJumpSummary()
 }, 30_000)
+window.addEventListener('focus', refreshToday)
+document.addEventListener('visibilitychange', onVisibilityChange)
 onBeforeUnmount(() => {
   requestVersion += 1
+  jumpRequestVersion += 1
   if (timer !== undefined) window.clearInterval(timer)
+  window.removeEventListener('focus', refreshToday)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('keydown', onJumpKeydown)
   window.removeEventListener('resize', positionJump)
 })
@@ -305,7 +445,7 @@ onBeforeUnmount(() => {
             <el-icon aria-hidden="true"><ArrowDown /></el-icon>
           </button>
         </h2>
-        <button type="button" class="calendar-search-nav" :aria-label="t('gallery.library.nextMonth')" :title="t('gallery.library.nextMonth')" @click="chooseMonth(1)">
+        <button type="button" class="calendar-search-nav" :disabled="!canNextMonth" :aria-label="t('gallery.library.nextMonth')" :title="t('gallery.library.nextMonth')" @click="chooseMonth(1)">
           <el-icon aria-hidden="true"><ArrowRight /></el-icon>
         </button>
       </div>
@@ -322,6 +462,7 @@ onBeforeUnmount(() => {
           :class="{ today: day === today, selected: selectedDate === day }"
           :aria-label="dayLabel(day)"
           :aria-pressed="selectedDate === day"
+          :aria-current="day === today ? 'date' : undefined"
           :title="dayLabel(day)"
           @click="selectDay(day)"
         >
@@ -329,8 +470,8 @@ onBeforeUnmount(() => {
             <span class="calendar-search-day-head"><strong>{{ Number(day.slice(-2)) }}</strong></span>
             <span v-if="daySubLabel(day)" class="calendar-search-lunar" :class="{ 'is-festival': isFestivalDay(day) }">{{ daySubLabel(day) }}</span>
           </span>
-          <!-- 每日存图数量独立成行，居中于日期格底部；移动端与桌面端保持一致。 -->
-          <small v-if="dayCount(day)" class="calendar-search-day-count">{{ number(dayCount(day)) }}</small>
+          <!-- 左侧上方公历日、下方农历/节日；图片数量胶囊固定在右侧同一水平带，窄屏也不挤占农历行。 -->
+          <small v-if="dayCount(day)" class="calendar-search-day-count" :class="{ 'is-wide': dayCount(day) >= 1000 }">{{ badgeNumber(dayCount(day)) }}</small>
         </button>
         <span v-else class="calendar-search-empty" aria-hidden="true" />
       </template>
@@ -389,7 +530,7 @@ onBeforeUnmount(() => {
 
         <div v-if="jumpMode === 'day'" class="calendar-jump-day-view">
           <div class="calendar-jump-week" aria-hidden="true"><span v-for="weekday in weekdays" :key="weekday">{{ weekday }}</span></div>
-          <div class="calendar-jump-days" role="group" :aria-label="t('gallery.library.chooseDay')">
+          <div class="calendar-jump-days" role="group" :aria-label="t('gallery.library.chooseDay')" :aria-busy="jumpCountsLoading">
             <template v-for="(day, index) in jumpVisibleCalendar" :key="day || `jump-empty-${index}`">
               <button
                 v-if="day"
@@ -398,20 +539,29 @@ onBeforeUnmount(() => {
                 :class="{ today: day === today, selected: selectedDate === day }"
                 :aria-label="panelDayLabel(day)"
                 :aria-pressed="selectedDate === day"
+                :aria-current="day === today ? 'date' : undefined"
                 :title="panelDayLabel(day)"
                 @click="selectJumpDay(day)"
               >
-                <strong>{{ Number(day.slice(-2)) }}</strong>
-                <small v-if="daySubLabel(day)" class="calendar-jump-lunar" :class="{ 'is-festival': isFestivalDay(day) }">{{ daySubLabel(day) }}</small>
+                <span class="calendar-jump-day-content">
+                  <strong>{{ Number(day.slice(-2)) }}</strong>
+                  <small v-if="daySubLabel(day)" class="calendar-jump-lunar" :class="{ 'is-festival': isFestivalDay(day) }">{{ daySubLabel(day) }}</small>
+                </span>
+                <!-- 面板与主日历同款：左侧日期与农历/节日，右侧该月图片数量。 -->
+                <small v-if="jumpDayCount(day)" class="calendar-jump-day-count" :class="{ 'is-wide': jumpDayCount(day) >= 1000 }">{{ badgeNumber(jumpDayCount(day)) }}</small>
               </button>
               <span v-else class="calendar-jump-empty" aria-hidden="true" />
             </template>
+          </div>
+          <div v-if="jumpCountsError" class="calendar-jump-status" role="alert">
+            <span>{{ jumpCountsError }}</span>
+            <button type="button" @click="retryJumpSummary">{{ t('gallery.library.retry') }}</button>
           </div>
         </div>
 
         <div v-else-if="jumpMode === 'month'" class="calendar-jump-grid is-months" role="group" :aria-label="t('gallery.library.chooseMonth')">
           <button
-            v-for="month in 12"
+            v-for="month in jumpMonths"
             :key="month"
             type="button"
             class="calendar-jump-cell"
@@ -471,19 +621,22 @@ onBeforeUnmount(() => {
 .calendar-search-month-trigger:hover { background: var(--surface-soft); color: var(--ink); }
 .calendar-search-month-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .calendar-search-nav { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; }
-.calendar-search-nav:hover { background: var(--surface-soft); color: var(--ink); }
+.calendar-search-nav:hover:not(:disabled) { background: var(--surface-soft); color: var(--ink); }
+.calendar-search-nav:disabled { cursor: default; opacity: .35; }
 .calendar-search-nav .el-icon { font-size: 15px; }
 .calendar-search-week { display: grid; flex: 0 0 18px; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--calendar-gap); align-items: center; color: var(--muted); font-size: 10px; line-height: 1; text-align: center; }
 .calendar-search-days { display: grid; flex: 1 1 0; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(var(--calendar-weeks, 6), minmax(0, 1fr)); gap: var(--calendar-gap); min-width: 0; min-height: 0; }
-/* 日期与农历/节日在上，每日存图数量独立成行并居中于日期格底部；各端布局一致，不再放每日预览。 */
-.calendar-search-day { display: grid; min-width: 0; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: space-between; padding: 1px 5px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); cursor: pointer; text-align: left; }
+/* 左列上下两行日期与农历/节日，右列图片数量垂直居中；各端同款，不再放每日预览。 */
+.calendar-search-day { display: grid; min-width: 0; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); column-gap: 2px; align-items: center; padding: 1px 5px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); cursor: pointer; text-align: left; }
 .calendar-search-day:hover { border-color: color-mix(in srgb, var(--accent) 34%, var(--line)); background: var(--surface-soft); }
 .calendar-search-day.today { border-color: var(--accent); }
 .calendar-search-day.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.calendar-search-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; gap: .5px; }
+.calendar-search-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; justify-content: center; gap: .5px; }
 .calendar-search-day-head { display: flex; min-width: 0; align-items: center; }
 .calendar-search-day-head strong { color: var(--ink); font-size: 11px; font-weight: 550; line-height: 1.1; }
-.calendar-search-day-count { display: inline-flex; grid-column: 1; grid-row: 2; align-self: end; justify-self: center; align-items: center; justify-content: center; padding: 0 3px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font-size: 9px; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+.calendar-search-day-count { display: inline-flex; grid-column: 2; grid-row: 1; align-self: center; justify-self: end; align-items: center; justify-content: center; padding: 0 3px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font-size: 9px; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+/* 千位以上放宽徽标字号/内边距，避免 4 位数挤掉同格农历；正常 1～3 位数量保持原样。 */
+.calendar-search-day-count.is-wide { padding: 0 2px; font-size: 8.5px; line-height: 1.15; }
 .calendar-search-day.selected .calendar-search-day-count { background: color-mix(in srgb, var(--surface) 72%, transparent); }
 /* 日期下方农历日/传统节日：节日加粗并使用正文色，普通农历日使用次要色；6 周月份也不溢出。 */
 .calendar-search-lunar { overflow: hidden; color: var(--muted); font-size: 8px; font-variant-numeric: tabular-nums; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
@@ -518,11 +671,25 @@ onBeforeUnmount(() => {
   .calendar-search-day-head strong { font-size: 12px; }
   .calendar-search-day-count { padding: 0 4px; font-size: 10px; line-height: 1.5; }
   .calendar-search-lunar { font-size: 9px; line-height: 1.15; }
-  /* 桌面 6 周月份行高约 40px：收紧日期、农历与存图数量的字号和上下内边距，三行仍不溢出。 */
+  /* 桌面 6 周月份行高约 40px：收紧日期、农历与存图数量的字号和内边距，左列两行、右列数量仍不溢出。 */
   .calendar-search.is-compact .calendar-search-day { padding: 1px 6px; }
   .calendar-search.is-compact .calendar-search-day-head strong { font-size: 11px; line-height: 1.05; }
   .calendar-search.is-compact .calendar-search-lunar { font-size: 8px; line-height: 1.05; }
   .calendar-search.is-compact .calendar-search-day-count { font-size: 9px; line-height: 1.05; }
+}
+/* 320～420 窄屏：日历向两侧各借 6px，并压缩日期/农历/数量字号与内边距；左侧两行、右侧数量仍不重叠。 */
+@media (max-width: 420px) {
+  .calendar-search { width: calc(100% + 12px); margin: 0 -6px 4px; padding: 8px 6px; }
+  .calendar-search-day,
+  .calendar-search.is-compact .calendar-search-day { column-gap: 1px; padding: 1px 2px; }
+  .calendar-search-day-head strong,
+  .calendar-search.is-compact .calendar-search-day-head strong { font-size: 10px; line-height: 1.05; }
+  .calendar-search-lunar,
+  .calendar-search.is-compact .calendar-search-lunar { font-size: 7px; line-height: 1.05; }
+  .calendar-search-day-count,
+  .calendar-search.is-compact .calendar-search-day-count { padding: 0 1px; font-size: 8px; line-height: 1.1; }
+  .calendar-search-day-count.is-wide,
+  .calendar-search.is-compact .calendar-search-day-count.is-wide { padding: 0 1px; font-size: 7.5px; line-height: 1.1; }
 }
 /* 年月日跳转面板：Teleport 到 body，仍继承组件 scoped 样式与全站主题令牌。 */
 .calendar-jump-layer { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / 22%); -webkit-tap-highlight-color: transparent; }
@@ -541,7 +708,8 @@ onBeforeUnmount(() => {
 .calendar-jump-day-view { display: flex; flex-direction: column; gap: 4px; }
 .calendar-jump-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; color: var(--muted); font-size: 10px; line-height: 1.2; text-align: center; }
 .calendar-jump-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 42px; gap: 2px; }
-.calendar-jump-day { display: flex; min-width: 0; height: 42px; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ink-soft); cursor: pointer; }
+.calendar-jump-day { display: grid; min-width: 0; height: 42px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); column-gap: 1px; align-items: center; padding: 2px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ink-soft); cursor: pointer; text-align: left; }
+.calendar-jump-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; }
 .calendar-jump-day strong { color: var(--ink); font-size: 13px; font-weight: 550; line-height: 1.1; }
 .calendar-jump-day:hover { background: var(--surface-soft); }
 .calendar-jump-day.today { border-color: var(--accent); }
@@ -551,7 +719,12 @@ onBeforeUnmount(() => {
 .calendar-jump-lunar.is-festival { color: var(--ink); font-weight: 600; }
 .calendar-jump-day.selected .calendar-jump-lunar { color: color-mix(in srgb, var(--on-accent) 86%, transparent); }
 .calendar-jump-day.selected .calendar-jump-lunar.is-festival { color: var(--on-accent); }
+.calendar-jump-day-count { display: inline-flex; grid-column: 2; grid-row: 1; align-self: center; justify-self: end; align-items: center; justify-content: center; padding: 0 2px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 8px; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
+.calendar-jump-day-count.is-wide { padding: 0 1px; font-size: 7px; }
+.calendar-jump-day.selected .calendar-jump-day-count { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: var(--on-accent); }
 .calendar-jump-empty { height: 42px; }
+.calendar-jump-status { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.calendar-jump-status button { min-height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
 .calendar-jump-grid { display: grid; gap: 6px; }
 .calendar-jump-grid.is-months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .calendar-jump-grid.is-years { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -566,7 +739,16 @@ onBeforeUnmount(() => {
 .calendar-jump-close:focus-visible,
 .calendar-jump-day:focus-visible,
 .calendar-jump-cell:focus-visible,
-.calendar-jump-today:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.calendar-jump-today:focus-visible,
+.calendar-jump-status button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 320～380 窄屏面板：收紧日期格内边距与数量字号，保证 3～4 位数徽标仍位于右列且农历不被截断。 */
+@media (max-width: 380px) {
+  .calendar-jump-panel { padding: 10px 8px; }
+  .calendar-jump-day { column-gap: 1px; padding: 2px 1px; }
+  .calendar-jump-day strong { font-size: 12px; }
+  .calendar-jump-lunar { font-size: 7px; }
+  .calendar-jump-day-count { padding: 0 1px; border-radius: 4px; font-size: 7px; line-height: 1.15; }
+}
 @media (prefers-reduced-motion: reduce) {
   .calendar-search-day, .calendar-search-nav { transition: none; }
 }

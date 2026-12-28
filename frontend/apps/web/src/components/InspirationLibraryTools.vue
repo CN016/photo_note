@@ -6,7 +6,7 @@ import { api } from '../api/client'
 import type { InspirationDay, InspirationFacet, InspirationGoalStatus, InspirationLibraryFilters } from '../api/types'
 import { useAuthStore } from '../stores/auth'
 import { useCompactViewport } from '../useCompactViewport'
-import { galleryChinaDay, galleryMonthRange } from '../galleryCalendar'
+import { galleryChinaDay, galleryDayAllowed, galleryMonthRangeUntil } from '../galleryCalendar'
 
 /** 存图目标、年度热力图与项目筛选；日历检索已移至图库顶部常驻区域。 */
 const props = defineProps<{ filters: InspirationLibraryFilters; month: string; revision?: number }>()
@@ -18,7 +18,9 @@ const { t, locale } = useI18n()
 const auth = useAuthStore()
 const compact = useCompactViewport(700)
 const expanded = ref(false)
-const year = ref(Number(galleryChinaDay().slice(0, 4)))
+const today = ref(galleryChinaDay())
+const currentYear = computed(() => Number(today.value.slice(0, 4)))
+const year = ref(currentYear.value)
 const activity = ref<InspirationGoalStatus | null>(null)
 const summary = ref<Record<string, InspirationFacet[]>>({})
 const error = ref('')
@@ -37,9 +39,11 @@ const dates = computed(() => {
   const first = new Date(Date.UTC(year.value, 0, 1))
   const offset = (first.getUTCDay() + 6) % 7
   const length = (Date.UTC(year.value + 1, 0, 1) - first.getTime()) / 86400000
+  // 热力图与顶部日历使用同一北京时间上限：未来日期保留空位但不渲染按钮，不能再借热力图筛选未来。
   return Array.from({ length: offset + length }, (_, index) => index < offset ? '' : new Date(first.getTime() + (index - offset) * 86400000).toISOString().slice(0, 10))
+    .map(day => (galleryDayAllowed(day, today.value) ? day : ''))
 })
-const monthRange = computed(() => galleryMonthRange(props.month))
+const monthRange = computed(() => galleryMonthRangeUntil(props.month, today.value))
 const selectedDate = computed(() => props.filters.date_from && props.filters.date_from === props.filters.date_to ? props.filters.date_from : '')
 const hasSelection = computed(() => Boolean(props.filters.date_from || props.filters.date_to || props.filters.project))
 const selectionCount = computed(() => [props.filters.date_from || props.filters.date_to, props.filters.project].filter(Boolean).length)
@@ -50,7 +54,7 @@ function filter(key: keyof InspirationLibraryFilters, value: string) {
 }
 /** 热力图格子与顶部日历共用同一日期筛选；跨月份选择时同步顶部日历浏览月份。 */
 function selectDay(day: string) {
-  if (!day) return
+  if (!galleryDayAllowed(day, today.value)) return
   const value = selectedDate.value === day ? undefined : day
   emit('update:filters', { ...props.filters, date_from: value, date_to: value })
   if (value) emit('update:month', value.slice(0, 7))
@@ -95,6 +99,8 @@ async function saveGoal() {
   finally { saving.value = false }
 }
 watch([year, () => props.month, () => props.revision], () => { void load() })
+/** 跨年后把仍停留在旧“未来年份”的选择收口到新年份上限；正常使用中年份输入框已禁止超过今年。 */
+watch(currentYear, latest => { if (year.value > latest) year.value = latest })
 watch(() => [auth.orgid, auth.user?.business_id, auth.sessionVersion], () => {
   requestVersion += 1
   settings.value = false
@@ -107,6 +113,7 @@ watch(() => [auth.orgid, auth.user?.business_id, auth.sessionVersion], () => {
 /** 页面可见时刷新处理状态及跨日进度，不让每张图片分别轮询。 */
 timer = window.setInterval(() => {
   if (document.visibilityState !== 'visible') return
+  today.value = galleryChinaDay()
   void load()
 }, 30_000)
 onBeforeUnmount(() => { requestVersion += 1; window.clearInterval(timer) })
@@ -115,7 +122,7 @@ defineExpose({
   snapshot: () => ({ year: year.value }),
   restore: async (state?: { year?: number }) => {
     const restoredYear = Number(state?.year)
-    if (Number.isFinite(restoredYear) && restoredYear >= 1970) year.value = restoredYear
+    if (Number.isFinite(restoredYear) && restoredYear >= 1970) year.value = Math.min(restoredYear, currentYear.value)
     await nextTick()
     await load()
   },
@@ -138,7 +145,7 @@ defineExpose({
       <el-progress v-if="activity?.goal.enabled" class="goal-progress" :percentage="progress" :show-text="false" :aria-label="t('gallery.library.progress', { count: number(currentCount), target: number(activity.goal.target) })" />
       </div>
       <div v-if="error" class="library-error" role="alert">{{ error }}<el-button text @click="load">{{ t('gallery.library.retry') }}</el-button></div>
-      <div class="activity-heading"><h3>{{ t('gallery.library.heatmap') }}</h3><el-input-number v-model="year" :min="1970" :max="9999" :aria-label="t('gallery.library.year')" controls-position="right" size="small" /></div>
+      <div class="activity-heading"><h3>{{ t('gallery.library.heatmap') }}</h3><el-input-number v-model="year" :min="1970" :max="currentYear" :aria-label="t('gallery.library.year')" controls-position="right" size="small" /></div>
       <div class="activity-scroll"><div class="activity-grid">
       <template v-for="(day, index) in dates" :key="day || `pad-${index}`"><button v-if="day" type="button" class="activity-cell" :class="[`heat-${level(day)}`, { selected: selectedDate === day, achieved: !!activityByDay.get(day)?.target && (activityByDay.get(day)?.saved_count || 0) >= (activityByDay.get(day)?.target || Infinity) }]" :title="dayTitle(day)" :aria-label="dayTitle(day)" :aria-pressed="selectedDate === day" @click="selectDay(day)" /><span v-else /></template>
       </div></div>
