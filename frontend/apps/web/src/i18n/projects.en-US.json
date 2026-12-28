@@ -161,6 +161,11 @@
   "shotCompletionAction": "Mark all script photos complete or clear manual completion",
   "shotConflict": "Progress changed elsewhere. Refresh and try again.",
   "shotProgress": "Script photo completion",
+  "card": {
+    "contentPending": "Content not set",
+    "timePending": "Time not set",
+    "locationPending": "Location not set"
+  },
   "status": {
     "unfinished": "Unfinished",
     "executed": "Executed",

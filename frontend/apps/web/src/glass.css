@@ -364,8 +364,7 @@ body .portfolio-photo {
 }
 
 body .plan-tabs,
-body .schedule-view-switch,
-body .project-status-filters button[aria-pressed='true'] {
+body .schedule-view-switch {
   border-color: var(--glass-border) !important;
   background: var(--glass-control) !important;
   box-shadow: inset 0 1px 0 var(--glass-edge) !important;
