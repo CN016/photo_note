@@ -3,8 +3,9 @@ import { LIGHT_PALETTES, normalizeLightPalette } from './theme'
 
 const irisTokens = {
   page: '#f3f2f8',
-  accent: '#007AFF',
-  accentHover: '#0068D9',
+  accent: '#5565DF',
+  accentHover: '#4858CC',
+  accentPressed: '#3D4BB8',
   ink: '#1c1c1e',
   inkSoft: '#3a3a3c',
   muted: '#6e6e73',
@@ -26,14 +27,14 @@ function contrastRatio(foreground: string, background: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
-describe('淡紫背景与 iOS 蓝强调浅色主题', () => {
+describe('淡紫背景与参考图二靛蓝强调浅色主题', () => {
   it('旧绿/青/金/蓝/天空蓝色盘统一收束为 iris', () => {
     expect(LIGHT_PALETTES).toEqual(['iris'])
     expect(normalizeLightPalette('iris')).toBe('iris')
     for (const stale of [null, 'sky', 'orange', 'green', 'aqua', 'blue', 'gold']) expect(normalizeLightPalette(stale)).toBe('iris')
   })
 
-  it('正文、次级文字与状态文字满足普通文本对比度；iOS 蓝图标在页面与白底上均不低于 3:1', () => {
+  it('正文、次级文字与状态文字满足普通文本对比度；参考图靛蓝图标在页面与白底上均不低于 3:1', () => {
     for (const foreground of [irisTokens.ink, irisTokens.inkSoft, irisTokens.muted, irisTokens.success, irisTokens.warning, irisTokens.danger]) {
       expect(contrastRatio(foreground, irisTokens.page), foreground).toBeGreaterThanOrEqual(4.5)
     }
@@ -41,9 +42,10 @@ describe('淡紫背景与 iOS 蓝强调浅色主题', () => {
     expect(contrastRatio(irisTokens.accent, '#ffffff'), 'icon blue on white').toBeGreaterThanOrEqual(3)
   })
 
-  it('图标蓝固定为用户指定的 #007AFF；主按钮白字保持约 4:1 的可读性', () => {
-    expect(irisTokens.accent).toBe('#007AFF')
-    expect(contrastRatio(irisTokens.onAccent, irisTokens.accent), 'primary button').toBeGreaterThanOrEqual(4)
+  it('图标蓝固定为图二图标取色 #5565DF；主按钮白字保持至少 4.5:1 的可读性', () => {
+    expect(irisTokens.accent).toBe('#5565DF')
+    expect(contrastRatio(irisTokens.onAccent, irisTokens.accent), 'primary button').toBeGreaterThanOrEqual(4.5)
     expect(contrastRatio(irisTokens.accentHover, irisTokens.accent), 'hover contrast').toBeGreaterThanOrEqual(1.1)
+    expect(contrastRatio(irisTokens.accentPressed, irisTokens.accentHover), 'pressed contrast').toBeGreaterThanOrEqual(1.1)
   })
 })

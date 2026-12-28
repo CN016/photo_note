@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8')
 
-describe('全站 SwiftUI / iOS 蓝主题层', () => {
+describe('全站 SwiftUI / 参考图二靛蓝主题层', () => {
   it('在玻璃、详情和 refined-ui 之后加载', () => {
     const main = source('src/main.ts')
     const glass = main.indexOf("import './glass.css'")
@@ -17,7 +17,7 @@ describe('全站 SwiftUI / iOS 蓝主题层', () => {
     expect(swiftui).toBeGreaterThan(refined)
   })
 
-  it('覆盖全部浅色色盘、暗色主题、系统字体、淡紫背景与 iOS 蓝强调令牌', () => {
+  it('覆盖全部浅色色盘、暗色主题、系统字体、淡紫背景与参考图二靛蓝强调令牌', () => {
     const theme = source('src/swiftui-theme.css')
     for (const token of [
       "data-theme='light'",
@@ -27,15 +27,27 @@ describe('全站 SwiftUI / iOS 蓝主题层', () => {
       '--font-editorial:',
       '--iris: #8e9bee',
       '--page: #f3f2f8',
-      '--accent: #007AFF',
-      '--accent-hover: #0068D9',
-      '--button-bg: #007AFF',
-      '--focus: #007AFF',
+      '--accent: #5565DF',
+      '--accent-hover: #4858CC',
+      '--accent-pressed: #3D4BB8',
+      '--accent-soft: #E9EBFD',
+      '--button-bg: #5565DF',
+      '--focus: #5565DF',
       '--on-accent: #ffffff',
       '--radius-card: 22px',
-      '--chart-1: #007AFF',
+      '--chart-1: #5565DF',
+      '--accent: #8A96F2',
+      '--accent-hover: #A1ACF7',
+      '--accent-soft: rgb(85 101 223 / 24%)',
+      '--button-bg-hover: #6472E6',
+      '--focus: #8A96F2',
+      '--chart-1: #8A96F2',
       '--glass-bg: linear-gradient(180deg, rgb(255 255 255 / 97%)',
     ]) expect(theme).toContain(token)
+    expect(theme).not.toContain('--accent: #007AFF')
+    expect(theme).not.toContain('--button-bg: #007AFF')
+    expect(theme).not.toContain('--focus: #007AFF')
+    expect(theme).not.toContain('--chart-1: #007AFF')
     expect(theme).not.toContain('--accent: #5060d4')
     expect(theme).not.toContain('--accent: #b1b9ff')
     expect(theme).not.toContain('--button-bg: #5060d4')
@@ -47,6 +59,8 @@ describe('全站 SwiftUI / iOS 蓝主题层', () => {
     const theme = source('src/swiftui-theme.css')
     expect(theme).toContain('body .primary-button')
     expect(theme).toContain('body .mobile-navigation-bar')
+    expect(theme).toContain('border-radius: 32px !important;')
+    expect(theme).toContain('bottom: calc(10px + env(safe-area-inset-bottom)) !important;')
     expect(theme).toContain('body .app-navigation .nav-item.active')
     expect(theme).toContain('.el-input__wrapper')
     expect(theme).toContain('body .auth-art')

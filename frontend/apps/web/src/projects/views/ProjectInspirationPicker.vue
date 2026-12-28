@@ -368,8 +368,8 @@ onBeforeUnmount(() => {
 .inspiration-picker-add::after { position: absolute; inset: -6px; border-radius: 50%; content: ''; }
 .inspiration-picker-add:hover { background: rgb(255 255 255 / 20%); border-color: rgb(255 255 255 / 46%); }
 .inspiration-picker-add:active { transform: translateX(-50%) scale(.94); }
-/* 已加入策划的勾选使用产品强调蓝 #007AFF；圆底保持低透明度，仍能看见背后的图片。 */
-.inspiration-picker-add.is-added { border-color: rgb(255 255 255 / 46%); background: rgb(255 255 255 / 24%); color: #007AFF; cursor: default; }
+  /* 已加入策划的勾选使用参考图二图标蓝 #5565DF；圆底保持低透明度，仍能看见背后的图片。 */
+  .inspiration-picker-add.is-added { border-color: rgb(255 255 255 / 46%); background: rgb(255 255 255 / 24%); color: #5565DF; cursor: default; }
 .inspiration-picker-add.is-added:hover { background: rgb(255 255 255 / 30%); }
 .inspiration-picker-add.is-adding { cursor: wait; }
 .inspiration-picker-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

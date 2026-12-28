@@ -35,12 +35,17 @@ describe('极简工作台首页', () => {
     expect(header).toContain('common.mobileInspirations')
   })
 
-  it('使用参考图淡紫蓝与 SwiftUI 系统字体、语义色令牌', () => {
+  it('使用参考图淡紫蓝、参考图二靛蓝强调与 SwiftUI 系统字体、语义色令牌', () => {
     const styles = source('./style.css')
     expect(styles).toContain('--wb-iris: #b6bdf8')
     expect(styles).toContain('--wb-font: -apple-system, BlinkMacSystemFont')
-    expect(styles).toContain('--wb-accent: #007AFF')
-    expect(styles).toContain('--wb-button: #007AFF')
+    expect(styles).toContain('--wb-accent: #5565DF')
+    expect(styles).toContain('--wb-accent: #8A96F2')
+    expect(styles.match(/--wb-button: #5565DF/g)).toHaveLength(2)
+    expect(styles.match(/--wb-button-hover: #4858CC/g)).toHaveLength(1)
+    expect(styles.match(/--wb-button-hover: #6472E6/g)).toHaveLength(1)
+    expect(styles).not.toContain('--wb-accent: #007AFF')
+    expect(styles).not.toContain('--wb-button: #007AFF')
   })
 
   it('移动端工作台按视口宽度和高度缩放内容，并保持顶部栏与底部导航', () => {

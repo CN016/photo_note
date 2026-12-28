@@ -159,9 +159,9 @@ describe('每图悬浮加号：加入策划、飞入右下角并留在选择器'
     expect(pickerTemplate).toContain('<el-icon v-else aria-hidden="true"><Plus /></el-icon>')
   })
 
-  it('已导入策划的勾选使用 #007AFF 蓝色，圆底仍为低透明度', () => {
+  it('已导入策划的勾选使用参考图二图标蓝 #5565DF，圆底仍为低透明度', () => {
     // 勾选状态只改变图标颜色与圆底透明度；加号仍为白色，避免两种状态混淆。
-    expect(picker).toContain('.inspiration-picker-add.is-added { border-color: rgb(255 255 255 / 46%); background: rgb(255 255 255 / 24%); color: #007AFF; cursor: default; }')
+    expect(picker).toContain('.inspiration-picker-add.is-added { border-color: rgb(255 255 255 / 46%); background: rgb(255 255 255 / 24%); color: #5565DF; cursor: default; }')
     expect(picker).toContain('.inspiration-picker-add.is-added:hover { background: rgb(255 255 255 / 30%); }')
     expect(picker).toContain('.inspiration-picker-add { width: 28px; height: 28px; bottom: 7px; font-size: 14px; }')
   })

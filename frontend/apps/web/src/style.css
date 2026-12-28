@@ -1472,9 +1472,9 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
   --wb-muted: #6e6e73;
   --wb-faint: #8a8a92;
   --wb-line: rgb(60 60 67 / 12%);
-  --wb-accent: #007AFF;
-  --wb-button: #007AFF;
-  --wb-button-hover: #0068D9;
+  --wb-accent: #5565DF;
+  --wb-button: #5565DF;
+  --wb-button-hover: #4858CC;
   --wb-red: #ff3b30;
   --wb-surface: rgb(255 255 255 / 96%);
   --wb-surface-strong: #ffffff;
@@ -1519,9 +1519,9 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
   --wb-muted: #a1a1aa;
   --wb-faint: #8e8e93;
   --wb-line: rgb(255 255 255 / 12%);
-  --wb-accent: #007AFF;
-  --wb-button: #007AFF;
-  --wb-button-hover: #1A8CFF;
+  --wb-accent: #8A96F2;
+  --wb-button: #5565DF;
+  --wb-button-hover: #6472E6;
   --wb-red: #ff453a;
   --wb-surface: rgb(26 26 34 / 88%);
   --wb-surface-strong: #20202a;

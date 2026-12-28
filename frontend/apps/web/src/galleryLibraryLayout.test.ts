@@ -105,15 +105,12 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(tools).toContain("emit('update:month'")
   })
 
-  it('移动端底栏贴近底边（2px + 安全区），不保留旧的 18px 离地距离', () => {
+  it('移动端底栏按 r44 图二参考改为悬浮胶囊（距底 10px + 安全区），不保留旧的 2px/18px 定位', () => {
     const theme = source('./swiftui-theme.css')
-    const glass = source('./glass.css')
-    const header = source('./components/AppHeader.vue')
-    expect(theme).toContain('bottom: calc(2px + env(safe-area-inset-bottom)) !important;')
+    expect(theme).toContain('bottom: calc(10px + env(safe-area-inset-bottom)) !important;')
+    expect(theme).not.toContain('bottom: calc(2px + env(safe-area-inset-bottom)) !important;')
     expect(theme).not.toContain('bottom: calc(18px + env(safe-area-inset-bottom)) !important;')
-    expect(glass).toContain('bottom: calc(2px + env(safe-area-inset-bottom));')
-    expect(header).toContain('bottom: calc(2px + env(safe-area-inset-bottom));')
-    expect(header).not.toContain('bottom: calc(18px + env(safe-area-inset-bottom))')
+    expect(theme).toContain('border-radius: 32px !important;')
   })
 
   it('图库快照与日历月份一起恢复，项目筛选跟随顶部月份', () => {
