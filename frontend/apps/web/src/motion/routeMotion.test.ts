@@ -86,4 +86,33 @@ describe('route motion planning', () => {
       null,
     )).toEqual({ kind: 'shared-forward', origin })
   })
+
+  it('uses direction-aware slide motion for adjacent primary sections', () => {
+    const next = planRouteMotion(
+      { name: 'projects', path: '/projects' },
+      { name: 'gallery', path: '/inspirations' },
+      null,
+      null,
+      1,
+    )
+    const previous = planRouteMotion(
+      { name: 'gallery', path: '/inspirations' },
+      { name: 'projects', path: '/projects' },
+      null,
+      null,
+      -1,
+    )
+    expect(next).toEqual({ kind: 'slide-next' })
+    expect(previous).toEqual({ kind: 'slide-prev' })
+  })
+
+  it('keeps shared detail motion ahead of a queued section swipe', () => {
+    expect(planRouteMotion(
+      { name: 'edit-inspiration', path: '/inspirations/abc' },
+      { name: 'gallery', path: '/inspirations' },
+      origin,
+      null,
+      1,
+    )).toEqual({ kind: 'shared-forward', origin })
+  })
 })

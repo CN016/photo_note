@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useGallerySectionSwipe } from '../useGallerySectionSwipe'
 import { capturePreparedOrigin } from '../motion/navigationMotion'
 import { prepareListImage } from '../motion/imageMotion'
 import { inspirationDetails, inspirationDetailKey, preloadInspirationDetail, prepareDetailRecord } from '../images/detailImages'
@@ -101,7 +100,6 @@ onActivated(() => {
   })
 })
 const galleryRoot = ref<HTMLElement>()
-useGallerySectionSwipe(galleryRoot, 'list')
 const contentZoom = ref<InstanceType<typeof ContentZoom>>()
 const loadMoreSentinel = ref<HTMLElement | null>(null)
 const gridColumns = ref(DEFAULT_GALLERY_COLUMNS)

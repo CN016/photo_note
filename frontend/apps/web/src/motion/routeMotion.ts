@@ -22,6 +22,8 @@ export interface SharedOrigin {
 export type RouteMotion =
   | { kind: 'shared-forward'; origin: SharedOrigin }
   | { kind: 'shared-back'; origin: SharedOrigin }
+  | { kind: 'slide-next' }
+  | { kind: 'slide-prev' }
   | { kind: 'page' }
   | { kind: 'none' }
 
@@ -56,11 +58,15 @@ export function planRouteMotion(
   from: MotionRoute,
   capturedOrigin: SharedOrigin | null,
   rememberedOrigin: SharedOrigin | null,
+  swipeDirection: -1 | 0 | 1 = 0,
 ): RouteMotion {
   if (detailParentPaths(to).includes(from.path) && capturedOrigin) return { kind: 'shared-forward', origin: capturedOrigin }
 
   if (detailParentPaths(from).includes(to.path) && rememberedOrigin) return { kind: 'shared-back', origin: rememberedOrigin }
 
   if (to.path === from.path) return { kind: 'none' }
+  // 一级栏目左右滑动时让新页面按手势方向进入；普通点击导航仍使用既有的页面动效。
+  if (swipeDirection === 1) return { kind: 'slide-next' }
+  if (swipeDirection === -1) return { kind: 'slide-prev' }
   return { kind: 'page' }
 }

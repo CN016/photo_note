@@ -1,8 +1,8 @@
 import { onBeforeUnmount, onMounted, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-/** 列表与统计共用单指横滑导航；表单、图表、横向容器及双指缩放保留原手势。 */
-export function useGallerySectionSwipe(root: Ref<HTMLElement | undefined>, section: 'list' | 'statistics') {
+/** 拍摄统计页保留右滑返回灵感库；一级栏目之间的切换改由全局单指横滑负责。 */
+export function useGallerySectionSwipe(root: Ref<HTMLElement | undefined>, section: 'statistics') {
   const router = useRouter()
   let start: { x: number; y: number } | null = null
   const cancel = () => { start = null }
@@ -26,7 +26,6 @@ export function useGallerySectionSwipe(root: Ref<HTMLElement | undefined>, secti
     const dx = event.changedTouches[0]!.clientX - point.x
     const dy = event.changedTouches[0]!.clientY - point.y
     if (Math.abs(dx) < 70 || Math.abs(dy) > 35 || Math.abs(dx) < Math.abs(dy) * 2) return
-    if (section === 'list' && dx < 0) void router.push('/inspirations/statistics')
     if (section === 'statistics' && dx > 0) void router.push('/inspirations')
   }
   onMounted(() => {

@@ -93,6 +93,8 @@
 
 * { box-sizing: border-box; }
 html, body, #app { min-height: 100%; margin: 0; }
+/* 一级栏目横滑由触摸手势接管，关闭浏览器横向回弹，避免到首尾后触发系统前进/后退。 */
+html, body { overscroll-behavior-x: none; }
 body { background: var(--page-gradient); color: var(--ink); font-family: var(--font-ui); font-size: 15px; line-height: 1.5; transition: color var(--duration-fast) var(--ease-spring); }
 html { scroll-padding-top: 16px; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 body.route-motion-active { overflow: hidden; overscroll-behavior: none; }

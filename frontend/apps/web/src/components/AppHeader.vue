@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElNotification } from 'element-plus'
-import { Calendar, ChatDotRound, Clock, Files, FolderOpened, List, Notebook, Picture, PictureFilled, Setting, User, UserFilled, Expand, Close, Grid } from '@element-plus/icons-vue'
+import { Calendar, ChatDotRound, Clock, Files, FolderOpened, List, Notebook, Picture, PictureFilled, Setting, User, UserFilled, Expand, Close, Grid, TrendCharts } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { useAppShellStore } from '../stores/appShell'
 import LanguageSwitcher from './LanguageSwitcher.vue'
@@ -25,6 +25,8 @@ const unreadCount = computed(() => appShell.unreadCount)
 const drawerPanel = ref<HTMLElement>()
 const isDrawer = computed(() => navigationDrawer.progress > 0)
 const drawerWidth = () => Math.min(320, window.innerWidth * 0.86)
+/** 关闭状态只在左边缘接管右滑，把其余区域的右滑留给一级栏目切换。 */
+const DRAWER_EDGE = 28
 let gesture: { x: number; y: number; base: number; claimed: boolean } | null = null
 let suppressClick = false
 let restoreFocus: HTMLElement | null = null
@@ -42,6 +44,7 @@ function startDrawer(event: TouchEvent) {
     if (node.scrollWidth > node.clientWidth + 2 && ['auto', 'scroll'].includes(style.overflowX)) return
   }
   const point = event.touches[0]!
+  if (!isDrawer.value && point.clientX > DRAWER_EDGE) return
   gesture = { x: point.clientX, y: point.clientY, base: navigationDrawer.progress, claimed: false }
 }
 function moveDrawer(event: TouchEvent) {
@@ -205,6 +208,7 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
       <RouterLink class="nav-item" :class="{ active: active('/delivery') }" :aria-current="ariaCurrent('/delivery')" to="/delivery"><el-icon aria-hidden="true"><Files /></el-icon>{{ t('common.delivery') }}</RouterLink>
       <RouterLink class="nav-item" :class="{ active: active('/collage') }" :aria-current="ariaCurrent('/collage')" to="/collage"><el-icon aria-hidden="true"><Grid /></el-icon>{{ t('common.collage') }}</RouterLink>
       <RouterLink class="nav-item" :class="{ active: active('/inspirations') }" :aria-current="ariaCurrent('/inspirations')" to="/inspirations"><el-icon aria-hidden="true"><Picture /></el-icon>{{ t('common.inspirations') }}</RouterLink>
+      <RouterLink class="nav-item" :class="{ active: active('/inspirations/statistics') }" :aria-current="ariaCurrent('/inspirations/statistics')" to="/inspirations/statistics"><el-icon aria-hidden="true"><TrendCharts /></el-icon>{{ t('statistics.title') }}</RouterLink>
       <RouterLink class="nav-item" :class="{ active: active('/portfolios') }" :aria-current="ariaCurrent('/portfolios')" to="/portfolios"><el-icon aria-hidden="true"><PictureFilled /></el-icon>{{ t('common.portfolios') }}</RouterLink>
       <RouterLink class="nav-item" :class="{ active: active('/projects') }" :aria-current="ariaCurrent('/projects')" to="/projects"><el-icon aria-hidden="true"><Files /></el-icon>{{ t('common.projects') }}</RouterLink>
       <RouterLink class="nav-item" :class="{ active: active('/project-reviews') }" to="/project-reviews"><el-icon aria-hidden="true"><Files /></el-icon>{{ t('reviews.title') }}</RouterLink>

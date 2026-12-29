@@ -15,6 +15,7 @@ import { useAuthStore } from './stores/auth'
 import { configureSpaceCoordination, preparingSpaceSwitch } from './spaces/coordination'
 import { router, defaultAuthenticatedRoute } from './router'
 import { beforeRouteEnter, enterRoute, leaveRoute, cancelRouteEnter, cancelRouteLeave, resetNavigationMotion } from './motion/navigationMotion'
+import { usePrimarySectionSwipe } from './usePrimarySectionSwipe'
 
 import { isAndroid } from '../../../packages/platform-adapters'
 
@@ -71,6 +72,12 @@ const elementLocale = computed(() => locale.value === 'en-US' ? en : zhCn)
 // 图片详情使用自己的属性入口，避免全局右上角消息按钮覆盖三个点。
 const imageDetailRoute = computed(() => ['edit-inspiration', 'organization-edit-inspiration', 'platform-edit-inspiration'].includes(String(route.name)))
 const projectEditorRoute = computed(() => route.name === 'project-editor')
+/**
+ * 一级栏目整屏左右滑动：登录后的底栏页面可用；公开分享、独立工作台与图片详情不接管，
+ * 避免与详情翻页、画布拖动及分享页自身交互冲突。
+ */
+const primarySwipeEnabled = computed(() => Boolean(auth.user) && !route.meta.public && !route.meta.standalone && !imageDetailRoute.value)
+usePrimarySectionSwipe(primarySwipeEnabled)
 watch(imageDetailRoute, active => document.body.classList.toggle('image-detail-route', active), { immediate: true })
 watch(projectEditorRoute, active => document.body.classList.toggle('project-editor-route', active), { immediate: true })
 
