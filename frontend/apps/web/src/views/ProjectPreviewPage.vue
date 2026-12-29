@@ -16,6 +16,7 @@ import { loadProjectScriptImages, type ProjectScriptImage } from '../scripts/pro
 import { shootingTimeLabel } from '../projects/workflowPresentation'
 import { createProjectInspiration } from '../projects/createProjectInspiration'
 import { backendSupportsProjectCardDetails, projectShootingSavePayload } from '../projects/projectBackendCompatibility'
+import { swapProjectImageNodes } from '../projects/projectScriptReorder'
 import { fallbackProjectUploadLimit, projectUploadLimit } from '../projects/projectUploadLimit'
 import { ensureProjectScriptTemplate, richHtmlToPlainText } from '../projects/richText'
 
@@ -46,6 +47,7 @@ const pickerOpen = ref(false)
 const pickerRestore = ref<InspirationPickerRestore | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const addingPhotos = ref(false)
+const reorderingImages = ref(false)
 const maxUploadBytes = ref(fallbackProjectUploadLimit)
 const pager = ref<InstanceType<typeof ProjectScriptPager> | null>(null)
 /** 当前策划正文已引用的灵感图 id；选择器打开时据此显示已添加，避免重复插入同一张图。 */
@@ -380,6 +382,50 @@ async function appendInspirationImages(ids: string[]): Promise<void> {
   }
 }
 
+/**
+ * 长按拖动照片后交换正文中的两个图片节点并保存，保留周围段落与附件结构。
+ * 角色互换只影响正文顺序，不修改灵感图共享备注；保存成功后按目标位置刷新页码。
+ */
+async function handleReorderImages(from: number, to: number): Promise<void> {
+  if (!editMode.value || reorderingImages.value || addingPhotos.value) return
+  if (!await flushAllSaves()) return
+  const current = project.value
+  const fromItem = items.value[from]
+  const toItem = items.value[to]
+  if (!current || !fromItem || !toItem || from === to) return
+  const document = swapProjectImageNodes(current.document, fromItem.nodePath, toItem.nodePath)
+  if (!document) return
+  reorderingImages.value = true
+  try {
+    const supportsCardDetails = backendSupportsProjectCardDetails(backendHealthState.version)
+    const input: ProjectSaveInput = {
+      title: current.title,
+      cover_emoji: current.cover_emoji,
+      cover_image_key: current.cover_image_key,
+      cover_file_name: current.cover_file_name,
+      manual_summary: current.manual_summary,
+      ai_analysis: current.ai_analysis,
+      shooting: projectShootingSavePayload(current.shooting, supportsCardDetails),
+      default_read_only: current.default_read_only,
+      document_schema_version: 1,
+      document,
+      revision: current.revision,
+    }
+    const updated = await api.saveProject(projectID.value, input)
+    if (projectID.value && project.value?.business_id === current.business_id) {
+      project.value = updated
+      const pictures = await loadProjectScriptImages(updated.document, t('scripts.image'))
+      items.value = pictures
+      await nextTick()
+      pager.value?.goToItem(to)
+    }
+  } catch {
+    ElMessage.error(t('projectPreview.reorderError'))
+  } finally {
+    reorderingImages.value = false
+  }
+}
+
 function extOf(name: string): string {
   return name.toLowerCase().split('.').pop() ?? ''
 }
@@ -545,11 +591,13 @@ onBeforeUnmount(() => {
           :edit-mode="editMode"
           :override-completed="Boolean(project.shot_override)"
           :completion-busy-index="completionBusyIndex"
+          :reorder-busy="reorderingImages"
           @open-image="handleOpenImage"
           @toggle-completion="toggleCompletion"
           @update-note="handleNoteUpdate"
           @update-anchor="handleAnchorUpdate"
           @commit-text="handleCommitText"
+          @reorder="handleReorderImages"
           @page-change="handlePageChange"
         />
         <section v-else class="project-preview-empty">

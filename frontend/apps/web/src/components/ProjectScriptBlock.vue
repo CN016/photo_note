@@ -201,7 +201,8 @@ const imageActionLabel = computed(() => props.editMode && record.value
 .project-script-anchor-copy span { color: var(--ink-soft); overflow-wrap: anywhere; white-space: pre-line; }
 .project-script-block-empty { margin: 0; color: var(--muted); font-size: clamp(10px, 2.2cqw, 14px); line-height: 1.55; }
 .project-script-image { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: clamp(8px, 2cqw, 16px); background: var(--surface-muted); }
-.project-script-image-button { display: block; width: 100%; height: 100%; padding: 0; border: 0; overflow: hidden; background: transparent; cursor: pointer; }
+/* 图片区域完全交给应用的指针手势处理，避免浏览器 pan-y 在竖向捏合/拖拽时提前取消指针事件。 */
+.project-script-image-button { display: block; width: 100%; height: 100%; padding: 0; border: 0; overflow: hidden; background: transparent; cursor: pointer; touch-action: none; }
 .project-script-image-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: inherit; }
 .project-script-image-button :deep(.thumbnail-frame) { width: 100%; height: 100%; aspect-ratio: auto; border-radius: inherit; }
 .project-script-image-button :deep(.thumbnail-image) { object-fit: contain; }
@@ -233,15 +234,15 @@ const imageActionLabel = computed(() => props.editMode && record.value
 
 /* 窄卡片（手机 2x2/3x3 与桌面 3x3）改为图片在上、文本在下，仍保持块内可滚动编辑。 */
 @container (max-width: 240px) {
-  .project-script-block-meta { padding: 3px 6px; font-size: 9px; }
-  .project-script-block-code { font-size: 8px; }
-  .project-script-block-body { display: flex; flex-direction: column; gap: 5px; padding: 6px; }
+  .project-script-block-meta { padding: 2px 5px; font-size: clamp(6.5px, 5cqw, 9px); }
+  .project-script-block-code { font-size: clamp(6px, 4.5cqw, 8px); }
+  .project-script-block-body { display: flex; flex-direction: column; gap: 3px; padding: 4px; }
   .project-script-image { order: 1; flex: 1 1 0; min-height: 0; width: 100%; }
-  .project-script-block-copy { order: 2; flex: 0 1 auto; max-height: 46%; gap: 4px; }
+  .project-script-block-copy { order: 2; flex: 0 1 auto; max-height: 34%; gap: 2px; }
   .project-script-block-number { display: none; }
-  .project-script-block-note { font-size: 11px; line-height: 1.55; }
-  .project-script-block-anchors h3 { font-size: 10px; }
-  .project-script-block-anchors li { font-size: 10px; gap: 4px; }
-  .project-script-block-empty { font-size: 10px; }
+  .project-script-block-note { font-size: clamp(7px, 6cqw, 11px); line-height: 1.3; }
+  .project-script-block-anchors h3 { font-size: clamp(6.5px, 5.4cqw, 10px); }
+  .project-script-block-anchors li { font-size: clamp(6.5px, 5.4cqw, 10px); gap: 3px; }
+  .project-script-block-empty { font-size: clamp(6.5px, 5.4cqw, 10px); }
 }
 </style>

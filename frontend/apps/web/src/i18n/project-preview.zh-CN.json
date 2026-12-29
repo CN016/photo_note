@@ -23,6 +23,7 @@
   "saveUnsaved": "待保存…",
   "saveSaving": "保存中…",
   "saveError": "保存失败，请重试。",
+  "reorderError": "调整照片顺序失败，请重试。",
   "layoutGroup": "拍摄脚本显示矩阵",
   "layout1x2": "1×2",
   "layout1x2Hint": "每页 1 列 2 行，展示 2 张",

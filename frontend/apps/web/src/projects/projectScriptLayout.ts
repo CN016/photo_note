@@ -26,8 +26,8 @@ export const DEFAULT_PROJECT_SCRIPT_LAYOUT = 0
 export const PROJECT_SCRIPT_PAGE_GAP = 12
 
 /** 捏合放大到该比例以上时减少每页展示数量；缩小到该比例以下时增加展示数量。 */
-export const PINCH_LAYOUT_ZOOM_IN_RATIO = 1.15
-export const PINCH_LAYOUT_ZOOM_OUT_RATIO = 0.87
+export const PINCH_LAYOUT_ZOOM_IN_RATIO = 1.08
+export const PINCH_LAYOUT_ZOOM_OUT_RATIO = 0.92
 
 /** 至少翻过一页宽度的该比例，或快速轻扫时才翻到相邻页。 */
 export const SWIPE_PAGE_THRESHOLD_RATIO = 0.18

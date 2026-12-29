@@ -23,6 +23,7 @@
   "saveUnsaved": "Unsaved changes…",
   "saveSaving": "Saving…",
   "saveError": "Couldn't save. Please try again.",
+  "reorderError": "Couldn't reorder the photos. Please try again.",
   "layoutGroup": "Shooting script layout",
   "layout1x2": "1×2",
   "layout1x2Hint": "1 column, 2 rows, 2 photos per page",

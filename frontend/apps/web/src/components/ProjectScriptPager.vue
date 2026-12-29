@@ -32,6 +32,7 @@ const props = defineProps<{
   editMode: boolean
   overrideCompleted?: boolean
   completionBusyIndex?: number | null
+  reorderBusy?: boolean
 }>()
 const emit = defineEmits<{
   'open-image': [index: number]
@@ -39,6 +40,7 @@ const emit = defineEmits<{
   'update-note': [item: ProjectScriptImage, html: string]
   'update-anchor': [item: ProjectScriptImage, rawIndex: number, note: string]
   'commit-text': [item: ProjectScriptImage]
+  'reorder': [from: number, to: number]
   'page-change': [current: number, total: number]
 }>()
 const { t } = useI18n({ useScope: 'global' })
@@ -50,11 +52,25 @@ const dragOffset = ref(0)
 const dragging = ref(false)
 const animatePage = ref(true)
 const suppressClickUntil = ref(0)
+const reorderActive = ref(false)
+const reorderSourceIndex = ref<number | null>(null)
+const reorderTargetIndex = ref<number | null>(null)
 const pointers = new Map<number, { x: number; y: number }>()
 const ignoredPointers = new Set<number>()
+interface ReorderCandidate { pointerId: number; index: number; startX: number; startY: number; armed: boolean; timer?: number }
+const REORDER_LONG_PRESS_MS = 260
+const REORDER_DRAG_START_PX = 4
+const REORDER_EDGE_FLIP_DELAY_MS = 460
 let swipe: { id: number; startX: number; startY: number; lastX: number; lastY: number; lastTime: number; velocity: number; rawDeltaX: number; active: boolean; cancelled: boolean } | null = null
 let pinchBaseDistance = 0
 let pinching = false
+let reorderCandidate: ReorderCandidate | null = null
+let reorderPointerId: number | null = null
+let reorderEdgeTimer: number | undefined
+let reorderEdgeDirection = 0
+let reorderStartPage = 0
+let reorderLastX = 0
+let reorderLastY = 0
 let resizeObserver: ResizeObserver | null = null
 
 const layout = computed(() => projectScriptLayout(layoutIndex.value))
@@ -151,8 +167,172 @@ function shouldIgnorePointer(target: EventTarget | null): boolean {
   return false
 }
 
+/** 只有编辑态的图片关闭区域支持长按换位；文本区、完成勾选与翻页空白仍维持原手势。 */
+function isReorderImageTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest('.project-script-image-button'))
+}
+
+/** 从卡片根节点读取全局图片序号；没有挂载或非法值不参与换位。 */
+function scriptIndexAt(target: EventTarget | null): number | null {
+  if (!(target instanceof Element)) return null
+  const block = target.closest<HTMLElement>('[data-script-index]')
+  const value = Number(block?.dataset.scriptIndex)
+  return Number.isInteger(value) && value >= 0 ? value : null
+}
+
+function isCurrentPageItem(index: number): boolean {
+  const start = pageStart(currentPage.value)
+  return index >= start && index < start + layout.value.perPage && index < props.items.length
+}
+
+function cancelReorderCandidate(): void {
+  if (reorderCandidate?.timer !== undefined) window.clearTimeout(reorderCandidate.timer)
+  reorderCandidate = null
+}
+
+function cancelReorderEdgeFlip(): void {
+  if (reorderEdgeTimer !== undefined) window.clearTimeout(reorderEdgeTimer)
+  reorderEdgeTimer = undefined
+  reorderEdgeDirection = 0
+}
+
+function clearReorderVisuals(): void {
+  cancelReorderEdgeFlip()
+  reorderActive.value = false
+  reorderSourceIndex.value = null
+  reorderTargetIndex.value = null
+}
+
+/** 初始化候选长按：鼠标立即可拖，触控保持 260ms 静止后才进入拖动，避免与翻页和纵向滚动冲突。 */
+function startReorderCandidate(event: PointerEvent, index: number): void {
+  cancelReorderCandidate()
+  const candidate: ReorderCandidate = {
+    pointerId: event.pointerId,
+    index,
+    startX: event.clientX,
+    startY: event.clientY,
+    armed: event.pointerType === 'mouse',
+  }
+  reorderCandidate = candidate
+  if (!candidate.armed) {
+    candidate.timer = window.setTimeout(() => {
+      if (reorderCandidate !== candidate) return
+      candidate.armed = true
+      candidate.timer = undefined
+      suppressClicksBriefly()
+    }, REORDER_LONG_PRESS_MS)
+  }
+}
+
+function beginReorder(candidate: ReorderCandidate): void {
+  cancelReorderCandidate()
+  reorderStartPage = currentPage.value
+  reorderPointerId = candidate.pointerId
+  reorderActive.value = true
+  reorderSourceIndex.value = candidate.index
+  reorderTargetIndex.value = candidate.index
+  if (swipe?.active) suppressClicksBriefly()
+  swipe = null
+  dragging.value = false
+  dragOffset.value = 0
+  pinching = false
+  animatePage.value = true
+  suppressClicksBriefly()
+}
+
+function scheduleReorderPageFlip(x: number): void {
+  const edge = Math.min(64, Math.max(30, viewportWidth.value * 0.09))
+  const direction = x <= edge && currentPage.value > 0 ? -1
+    : x >= viewportWidth.value - edge && currentPage.value < pageCount.value - 1 ? 1 : 0
+  if (direction === 0) {
+    cancelReorderEdgeFlip()
+    return
+  }
+  if (direction === reorderEdgeDirection) return
+  cancelReorderEdgeFlip()
+  reorderEdgeDirection = direction
+  reorderEdgeTimer = window.setTimeout(() => {
+    reorderEdgeTimer = undefined
+    if (!reorderActive.value) return
+    const next = currentPage.value + reorderEdgeDirection
+    reorderEdgeDirection = 0
+    if (next < 0 || next >= pageCount.value) return
+    animatePage.value = false
+    currentPage.value = next
+    dragOffset.value = 0
+    reorderTargetIndex.value = null
+    void nextTick(() => {
+      animatePage.value = true
+      preloadAroundPage()
+      const target = scriptIndexAt(document.elementFromPoint(reorderLastX, reorderLastY))
+      reorderTargetIndex.value = target !== null && isCurrentPageItem(target) ? target : null
+    })
+  }, REORDER_EDGE_FLIP_DELAY_MS)
+}
+
+/** 根据当前指针命中更新目标卡片；靠近左右边缘时短暂停留可自动翻页继续拖。 */
+function updateReorderTarget(event: PointerEvent): void {
+  reorderLastX = event.clientX
+  reorderLastY = event.clientY
+  const hit = document.elementFromPoint(event.clientX, event.clientY)
+  const target = scriptIndexAt(hit)
+  reorderTargetIndex.value = target !== null && isCurrentPageItem(target) ? target : null
+  scheduleReorderPageFlip(event.clientX)
+}
+
+/**
+ * 处理换位候选的移动。返回 true 时本次移动已由换位手势消费，调用方不能再执行翻页。
+ * 未达到长按时间就明显移动会取消候选，让单指横滑仍按原逻辑翻页。
+ */
+function handleReorderMove(event: PointerEvent): boolean {
+  if (reorderActive.value) {
+    if (reorderPointerId !== event.pointerId) return false
+    updateReorderTarget(event)
+    return true
+  }
+  const candidate = reorderCandidate
+  if (!candidate || candidate.pointerId !== event.pointerId) return false
+  const distance = Math.hypot(event.clientX - candidate.startX, event.clientY - candidate.startY)
+  if (candidate.armed) {
+    if (distance < REORDER_DRAG_START_PX) return true
+    beginReorder(candidate)
+    updateReorderTarget(event)
+    return true
+  }
+  if (distance >= SWIPE_PAGE_MIN_START_PX) cancelReorderCandidate()
+  return distance < SWIPE_PAGE_MIN_START_PX
+}
+
+/** 松手时提交起止位置；取消手势不提交。返回 true 表示换位手势已结束，不再走普通翻页收尾。 */
+function finishReorderPointer(event: PointerEvent, cancelled: boolean): boolean {
+  const candidate = reorderCandidate
+  cancelReorderCandidate()
+  if (!reorderActive.value) return false
+  if (reorderPointerId !== event.pointerId) return false
+  const from = reorderSourceIndex.value
+  const to = reorderTargetIndex.value
+  const startPage = reorderStartPage
+  reorderPointerId = null
+  clearReorderVisuals()
+  pointers.delete(event.pointerId)
+  if (pointers.size === 0) {
+    pinching = false
+    swipe = null
+    dragging.value = false
+    dragOffset.value = 0
+  }
+  if (cancelled && currentPage.value !== startPage) {
+    animatePage.value = false
+    currentPage.value = startPage
+    void nextTick(() => { animatePage.value = true; preloadAroundPage() })
+  }
+  suppressClicksBriefly()
+  if (!cancelled && from !== null && to !== null && from !== to) emit('reorder', from, to)
+  return true
+}
+
 function onPointerDown(event: PointerEvent): void {
-  if (event.pointerType === 'mouse' && event.button !== 0) return
+  if ((event.pointerType === 'mouse' && event.button !== 0) || reorderActive.value) return
   // 指针 ID 在结束后可能复用；先清理上次可能未收到的结束事件，避免旧的忽略记录阻止新手势。
   ignoredPointers.delete(event.pointerId)
   const insideViewport = event.target instanceof Node && Boolean(viewport.value?.contains(event.target))
@@ -170,9 +350,14 @@ function onPointerDown(event: PointerEvent): void {
     return
   }
   if (!ignoring && pointers.size === 0 && ignoredPointers.size > 0) return
+  if (!ignoring && pointers.size === 0 && props.editMode && !props.reorderBusy && !reorderCandidate && isReorderImageTarget(event.target)) {
+    const index = scriptIndexAt(event.target)
+    if (index !== null && isCurrentPageItem(index)) startReorderCandidate(event, index)
+  }
   if (ignoring && pointers.size > 0) ignoredPointers.delete(event.pointerId)
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
   if (pointers.size >= 2) {
+    cancelReorderCandidate()
     const [first, second] = [...pointers.values()]
     pinching = true
     if (swipe?.active) suppressClicksBriefly()
@@ -201,6 +386,10 @@ function onPointerDown(event: PointerEvent): void {
 
 function onWindowPointerMove(event: PointerEvent): void {
   if (!pointers.has(event.pointerId)) return
+  if (handleReorderMove(event)) {
+    if (event.cancelable) event.preventDefault()
+    return
+  }
   const point = { x: event.clientX, y: event.clientY }
   pointers.set(event.pointerId, point)
   if (pointers.size >= 2) {
@@ -288,16 +477,21 @@ function onWindowPointerCancel(event: PointerEvent): void {
 
 function onWheel(event: WheelEvent): void {
   // 桌面触控板常以 Ctrl+滚轮模拟捏合；与双指矩阵手势保持同样方向。
-  if (!event.ctrlKey) return
+  if (!event.ctrlKey || reorderActive.value) return
   event.preventDefault()
-  const next = nextProjectScriptLayoutForPinch(layoutIndex.value, event.deltaY < 0 ? 1.2 : 0.8)
+  const next = nextProjectScriptLayoutForPinch(
+    layoutIndex.value,
+    event.deltaY < 0 ? PINCH_LAYOUT_ZOOM_IN_RATIO : PINCH_LAYOUT_ZOOM_OUT_RATIO,
+  )
   if (next !== layoutIndex.value) selectLayout(next)
 }
 
 function pointerOnWindow(event: Event): void {
   if (!(event instanceof PointerEvent)) return
   ignoredPointers.delete(event.pointerId)
-  onWindowPointerUp(event)
+  if (finishReorderPointer(event, event.type === 'pointercancel')) return
+  if (event.type === 'pointercancel') onWindowPointerCancel(event)
+  else onWindowPointerUp(event)
 }
 
 defineExpose({ goToItem })
@@ -336,6 +530,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointercancel', pointerOnWindow, true)
   pointers.clear()
   ignoredPointers.clear()
+  cancelReorderCandidate()
+  clearReorderVisuals()
   swipe = null
 })
 </script>
@@ -345,7 +541,7 @@ onBeforeUnmount(() => {
     <div
       ref="viewport"
       class="project-script-viewport"
-      :class="{ 'is-dragging': dragging }"
+      :class="{ 'is-dragging': dragging, 'is-reordering': reorderActive }"
       @wheel="onWheel"
     >
       <div class="project-script-track" :class="{ 'is-dragging': dragging, 'is-instant': !animatePage }" :style="trackStyle">
@@ -362,6 +558,11 @@ onBeforeUnmount(() => {
             <ProjectScriptBlock
               v-for="(item, offset) in pageItems(page)"
               :key="`${item.nodePath.join('.')}:${pageStart(page) + offset}`"
+              :data-script-index="pageStart(page) + offset"
+              :class="{
+                'is-reorder-source': reorderSourceIndex === pageStart(page) + offset,
+                'is-reorder-target': reorderActive && reorderTargetIndex === pageStart(page) + offset && reorderTargetIndex !== reorderSourceIndex,
+              }"
               :item="item"
               :number="pageStart(page) + offset + 1"
               :project-id="props.projectId"
@@ -394,6 +595,8 @@ onBeforeUnmount(() => {
   user-select: none;
 }
 .project-script-viewport.is-dragging { cursor: grabbing; }
+.project-script-viewport.is-reordering { cursor: grabbing; }
+.project-script-viewport.is-reordering .project-script-page { user-select: none; }
 .project-script-track {
   display: flex;
   gap: 12px;
@@ -413,6 +616,10 @@ onBeforeUnmount(() => {
   user-select: auto;
 }
 .project-script-page :deep(.project-script-block:hover) { box-shadow: 0 2px 4px rgb(30 30 60 / 5%), 0 14px 34px rgb(80 82 130 / 10%); }
+.project-script-page :deep(.project-script-block) { transition: opacity .16s ease, transform .16s ease, box-shadow .16s ease; }
+.project-script-page :deep(.project-script-block.is-reorder-source) { opacity: .28; transform: scale(.96); }
+.project-script-page :deep(.project-script-block.is-reorder-target) { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+.project-script-viewport.is-reordering :deep(.project-script-image-button) { cursor: grabbing; }
 @media (max-width: 560px) {
   .project-script-page { gap: 8px; }
 }

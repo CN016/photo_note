@@ -47,6 +47,8 @@ describe('策划脚本模块矩阵与翻页', () => {
     expect(nextProjectScriptLayoutForPinch(2, 0.7)).toBe(2)
     expect(nextProjectScriptLayoutForPinch(1, 1)).toBe(1)
     expect(nextProjectScriptLayoutForPinch(1, Number.NaN)).toBe(1)
+    expect(nextProjectScriptLayoutForPinch(2, 1.09)).toBe(1)
+    expect(nextProjectScriptLayoutForPinch(0, 0.91)).toBe(1)
   })
 
   it('左右滑动按距离或快速轻扫翻到相邻页，不越过首尾', () => {
