@@ -30,7 +30,7 @@ const CALENDAR_KEYS = ['label', 'previousMonth', 'nextMonth', 'selectedDate', 'c
 
 /** 锁定 r44 策划页拍摄日历：复用灵感库日历视觉与农历数据、无跳转面板/全部日期，页面本地计数与分页。 */
 describe('策划页拍摄日历组件', () => {
-  it('复用灵感库日历的网格/农历/节日数据与 272px/348px 固定高度，6 周月份标记 is-compact', () => {
+  it('复用灵感库日历的网格/农历/节日数据，按实际周数计算紧凑高度并标记 6 周月份', () => {
     expect(calendar).toContain("from '../galleryCalendar'")
     for (const name of ['galleryCalendarDays', 'galleryCalendarWeekCount', 'galleryChinaDay', 'galleryMonthLabel', 'galleryWeekdayLabels', 'shiftGalleryMonth']) {
       expect(calendar, name).toContain(name)
@@ -49,11 +49,11 @@ describe('策划页拍摄日历组件', () => {
     expect(calendar).toContain("if (sub.kind === 'festival') return t(`gallery.library.festivals.${sub.festival}`)")
     expect(calendar).toContain('return galleryLunarDayLabel(sub.day, locale.value)')
     expect(calendar).toContain("if (sub.kind === 'festival') return t(`gallery.library.festivalNames.${sub.festival}`)")
-    // 灵感库日历的固定高度直接复用：移动端 272px，桌面 ≥701px 为 348px。
-    expect(calendar).toContain('height: 272px;')
-    expect(calendar).toContain('min-height: 272px;')
-    expect(calendar).toContain('height: 348px;')
-    expect(calendar).toContain('min-height: 348px;')
+    // 日历时按当月周数计算高度：移动端 28px 行高，桌面 ≥701px 为 34px，把空间留给策划卡片。
+    expect(calendar).toContain('--calendar-row: 28px;')
+    expect(calendar).toContain('--calendar-row: 34px;')
+    expect(calendar).toContain('height: calc(var(--calendar-heading) + var(--calendar-week) + var(--calendar-row) * var(--calendar-weeks, 6) + var(--calendar-pad-y) * 2 + 4px);')
+    expect(calendar).toContain(':style="{ \'--calendar-weeks\': calendarWeeks }"')
     expect(calendar).toContain('@media (max-width: 700px)')
     expect(calendar).toContain('@media (min-width: 701px)')
     expect(calendar).toContain('--calendar-weeks')
@@ -211,14 +211,20 @@ describe('策划页拍摄日历接入', () => {
     expect(String(enCalendar.dayCount)).toContain('|')
   })
 
-  it('r55：移动端标题与筛选按钮同处 44px 顶栏，项目卡压缩内边距与三行字号并保留 44px 菜单点击区', () => {
+  it('r63：标题居中且无右侧图标，搜索常驻缩小，状态色点更醒目，卡片和底栏进一步压缩并保留 44px 菜单点击区', () => {
     expect(page).toContain('.projects-heading { position: relative; }')
-    expect(page).toContain('.projects-heading h1 { position: absolute; top: 50%; left: 50%; max-width: calc(100% - 112px);')
-    expect(page).toContain('.projects-heading-actions { position: absolute; top: 50%; right: 0; gap: 0; transform: translateY(-50%); }')
-    expect(page).toContain('.projects-grid { grid-template-columns: 1fr; gap: 8px; }')
-    expect(page).toContain('.project-card { padding: 8px 10px 6px 12px; border-radius: 16px; }')
-    expect(page).toContain('.project-card-link strong { font-size: 14px; line-height: 1.25; }')
-    expect(page).toContain('.project-card-menu { margin: -13px -8px -13px 0; }')
+    expect(page).toContain('.projects-heading h1 { position: absolute; top: 50%; left: 50%; max-width: calc(100% - 96px);')
+    expect(page).not.toContain('projects-heading-actions')
+    expect(page).not.toContain('projects-icon-button')
+    expect(page).toContain('<div class="projects-search"><el-input v-model="query" clearable')
+    expect(page).toContain('.projects-search :deep(.el-input__wrapper) { min-height: 36px;')
+    expect(page).toContain('.project-status-dot { flex: 0 0 auto; width: 9px; height: 9px;')
+    expect(page).toContain('.projects-grid { grid-template-columns: 1fr; gap: 5px; }')
+    expect(page).toContain('.project-card { padding: 6px 8px 5px 10px; border-radius: 13px; }')
+    expect(page).toContain('.project-card-link strong { font-size: 13.5px; line-height: 1.2; }')
+    expect(page).toContain('.project-card-menu { margin: -14px -8px -14px 0; }')
     expect(page).toContain('.project-card-menu :deep(.el-button) { width: 44px; height: 44px;')
+    expect(page).toContain('.project-card-footer { min-height: 22px; gap: 6px; margin-top: 2px; }')
+    expect(page).toContain('.project-card-start { min-height: 22px; gap: 3px; font-size: 10.5px; }')
   })
 })

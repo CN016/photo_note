@@ -97,6 +97,7 @@ function selectDay(day: string): void {
     :aria-label="t('projects.calendar.label')"
     :aria-busy="loading"
     data-content-zoom-ignore
+    :style="{ '--calendar-weeks': calendarWeeks }"
   >
     <header class="project-calendar-heading">
       <div class="project-calendar-month">
@@ -112,7 +113,7 @@ function selectDay(day: string): void {
 
     <div class="project-calendar-week" aria-hidden="true"><span v-for="day in weekdays" :key="day">{{ day }}</span></div>
 
-    <div class="project-calendar-days" :style="{ '--calendar-weeks': calendarWeeks }">
+    <div class="project-calendar-days">
       <template v-for="(day, index) in visibleCalendar" :key="day || `empty-${index}`">
         <button
           v-if="day"
@@ -138,20 +139,25 @@ function selectDay(day: string): void {
 </template>
 
 <style scoped>
-/* 视觉复用灵感库日历 r43 的尺寸与密度，类名统一使用 project-calendar 前缀，避免与灵感库样式互相影响。 */
+/* 日历时按当月实际周数计算高度，便于把更多移动端空间留给策划卡片，同时保留农历和每日数量。 */
 .project-calendar {
   --calendar-gap: 2px;
+  --calendar-heading: 24px;
+  --calendar-week: 14px;
+  --calendar-row: 28px;
+  --calendar-pad-y: 6px;
+  --calendar-pad-x: 8px;
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   box-sizing: border-box;
   width: 100%;
   max-width: 720px;
-  height: 272px;
-  min-height: 272px;
+  height: calc(var(--calendar-heading) + var(--calendar-week) + var(--calendar-row) * var(--calendar-weeks, 6) + var(--calendar-pad-y) * 2 + 4px);
+  min-height: 0;
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--calendar-pad-y) var(--calendar-pad-x);
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
   border-radius: var(--radius-card);
@@ -159,26 +165,26 @@ function selectDay(day: string): void {
   box-shadow: var(--soft-shadow);
 }
 /* 年月标题居中，左右箭头紧贴标题两侧；标题只展示月份，不提供跳转面板。 */
-.project-calendar-heading { display: flex; flex: 0 0 28px; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+.project-calendar-heading { display: flex; flex: 0 0 var(--calendar-heading); align-items: center; justify-content: center; gap: 8px; min-width: 0; }
 .project-calendar-month { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.project-calendar-month h2 { display: flex; min-width: 0; margin: 0; overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-.project-calendar-nav { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; transition: background-color .18s ease, color .18s ease; }
+.project-calendar-month h2 { display: flex; min-width: 0; margin: 0; overflow: hidden; color: var(--ink); font-size: 12.5px; font-weight: 600; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.project-calendar-nav { display: grid; width: 24px; height: 24px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; transition: background-color .18s ease, color .18s ease; }
 .project-calendar-nav:hover { background: var(--surface-soft); color: var(--ink); }
-.project-calendar-nav .el-icon { font-size: 15px; }
-.project-calendar-week { display: grid; flex: 0 0 18px; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--calendar-gap); align-items: center; color: var(--muted); font-size: 10px; line-height: 1; text-align: center; }
+.project-calendar-nav .el-icon { font-size: 13px; }
+.project-calendar-week { display: grid; flex: 0 0 var(--calendar-week); grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--calendar-gap); align-items: center; color: var(--muted); font-size: 9px; line-height: 1; text-align: center; }
 .project-calendar-days { display: grid; flex: 1 1 0; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(var(--calendar-weeks, 6), minmax(0, 1fr)); gap: var(--calendar-gap); min-width: 0; min-height: 0; }
-/* 日期与农历/节日在上，每日策划数量独立成行并居中于日期格底部；各端布局与灵感库日历一致。 */
-.project-calendar-day { display: grid; min-width: 0; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: space-between; padding: 1px 5px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-soft); cursor: pointer; text-align: left; transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease; }
+/* 日期与农历/节日在上，每日策划数量独立成行并居中于日期格底部；所有内容压缩到一行高度内。 */
+.project-calendar-day { display: grid; min-width: 0; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: space-between; padding: 1px 4px; overflow: hidden; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink-soft); cursor: pointer; text-align: left; transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .project-calendar-day:hover { border-color: color-mix(in srgb, var(--accent) 34%, var(--line)); background: var(--surface-soft); }
 .project-calendar-day.today { border-color: var(--accent); }
 .project-calendar-day.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.project-calendar-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; gap: .5px; }
+.project-calendar-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; gap: 0; }
 .project-calendar-day-head { display: flex; min-width: 0; align-items: center; }
-.project-calendar-day-head strong { color: var(--ink); font-size: 11px; font-weight: 550; line-height: 1.1; }
-.project-calendar-day-count { display: inline-flex; grid-column: 1; grid-row: 2; align-self: end; justify-self: center; align-items: center; justify-content: center; padding: 0 3px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font-size: 9px; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+.project-calendar-day-head strong { color: var(--ink); font-size: 10.5px; font-weight: 550; line-height: 1; }
+.project-calendar-day-count { display: inline-flex; grid-column: 1; grid-row: 2; align-self: end; justify-self: center; align-items: center; justify-content: center; padding: 0 2px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 8px; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
 .project-calendar-day.selected .project-calendar-day-count { background: color-mix(in srgb, var(--surface) 72%, transparent); }
 /* 日期下方农历日/传统节日：节日加粗并使用正文色，普通农历日使用次要色；6 周月份也不溢出。 */
-.project-calendar-lunar { overflow: hidden; color: var(--muted); font-size: 8px; font-variant-numeric: tabular-nums; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.project-calendar-lunar { overflow: hidden; color: var(--muted); font-size: 7px; font-variant-numeric: tabular-nums; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
 .project-calendar-lunar.is-festival { color: var(--ink); font-weight: 600; }
 .project-calendar-day.selected .project-calendar-lunar { color: var(--ink-soft); }
 .project-calendar-day.selected .project-calendar-lunar.is-festival { color: var(--ink); }
@@ -189,25 +195,23 @@ function selectDay(day: string): void {
 .project-calendar-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* 6 周月份移动端行高最紧：进一步收紧字号与上下内边距，保证日期、农历/节日与策划数量都不溢出。 */
 @media (max-width: 700px) {
-  .project-calendar.is-compact .project-calendar-day { padding: 0 5px; }
-  .project-calendar.is-compact .project-calendar-day-head strong { font-size: 10.5px; line-height: 1.05; }
-  .project-calendar.is-compact .project-calendar-lunar { font-size: 7.5px; line-height: 1.05; }
-  .project-calendar.is-compact .project-calendar-day-count { font-size: 8.5px; line-height: 1.05; padding: 0 2px; }
+  .project-calendar.is-compact .project-calendar-day { padding: 0 4px; }
+  .project-calendar.is-compact .project-calendar-day-head strong { font-size: 10px; line-height: 1; }
+  .project-calendar.is-compact .project-calendar-lunar { font-size: 6.5px; line-height: 1; }
+  .project-calendar.is-compact .project-calendar-day-count { font-size: 7.5px; line-height: 1; }
 }
 @media (min-width: 701px) {
-  .project-calendar { --calendar-gap: 4px; height: 348px; min-height: 348px; gap: 6px; padding: 12px 16px; }
-  .project-calendar-heading { flex-basis: 32px; }
-  .project-calendar-month h2 { font-size: 15px; }
-  .project-calendar-nav { width: 32px; height: 32px; }
+  .project-calendar { --calendar-gap: 4px; --calendar-heading: 28px; --calendar-week: 16px; --calendar-row: 34px; --calendar-pad-y: 8px; --calendar-pad-x: 12px; gap: 2px; }
+  .project-calendar-month h2 { font-size: 14px; }
+  .project-calendar-nav { width: 28px; height: 28px; }
   .project-calendar-nav .el-icon { font-size: 17px; }
-  .project-calendar-week { flex-basis: 20px; font-size: 11px; }
-  .project-calendar-day { padding: 2px 6px; border-radius: 10px; }
-  .project-calendar-day-content { gap: 1px; }
+  .project-calendar-week { font-size: 10px; }
+  .project-calendar-day { padding: 2px 5px; border-radius: 9px; }
   .project-calendar-day-head strong { font-size: 12px; }
-  .project-calendar-day-count { padding: 0 4px; font-size: 10px; line-height: 1.5; }
-  .project-calendar-lunar { font-size: 9px; line-height: 1.15; }
-  /* 桌面 6 周月份行高约 40px：收紧日期、农历与策划数量的字号和上下内边距，三行仍不溢出。 */
-  .project-calendar.is-compact .project-calendar-day { padding: 1px 6px; }
+  .project-calendar-day-count { padding: 0 3px; font-size: 9.5px; line-height: 1.1; }
+  .project-calendar-lunar { font-size: 8.5px; line-height: 1.05; }
+  /* 桌面 6 周月份行高约 34px，收紧三行文字与内边距。 */
+  .project-calendar.is-compact .project-calendar-day { padding: 1px 5px; }
   .project-calendar.is-compact .project-calendar-day-head strong { font-size: 11px; line-height: 1.05; }
   .project-calendar.is-compact .project-calendar-lunar { font-size: 8px; line-height: 1.05; }
   .project-calendar.is-compact .project-calendar-day-count { font-size: 9px; line-height: 1.05; }

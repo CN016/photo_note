@@ -84,13 +84,14 @@ describe('脚本浏览数据', () => {
     expect(leafKeys(en).sort()).toEqual(leafKeys(zh).sort())
   })
 
-  it('拍摄统计与策划提供脚本浏览入口，灵感库移除顶部子菜单，脚本仍使用独立只读页面', () => {
+  it('拍摄统计提供脚本浏览入口，策划卡片提供拍摄模式入口，灵感库移除顶部子菜单', () => {
     const gallery = source('../views/GalleryPage.vue')
     expect(gallery).not.toContain('to="/scripts"')
     expect(gallery).not.toContain('gallery-subnav')
     expect(source('../views/InspirationStatisticsPage.vue')).toContain('to="/scripts"')
     expect(source('../views/ProjectEditorPage.vue')).toContain("name: 'scripts'")
-    expect(source('../views/ProjectsPage.vue')).toContain('command="scripts"')
+    expect(source('../views/ProjectsPage.vue')).toContain("t('projects.shootingMode')")
+    expect(source('../views/ProjectsPage.vue')).not.toContain('command="scripts"')
     expect(source('../router.ts')).toContain("path: '/scripts'")
     expect(source('../i18n/index.ts')).toContain('scripts: scriptsZh')
   })

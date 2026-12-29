@@ -4,12 +4,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, ArrowRight, Calendar, Camera, Check, Close, Delete, Document, Files, Location, More, Operation, Plus, Search, UploadFilled, User, VideoCamera } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Calendar, Camera, Check, Close, Delete, Files, Location, More, Search, UploadFilled, User, VideoCamera } from '@element-plus/icons-vue'
 import ProjectCalendarSearch from '../components/ProjectCalendarSearch.vue'
 import ProjectShootingFields from '../projects/views/ProjectShootingFields.vue'
 import { api } from '../api/client'
 import { ApiError, type PageResult, type ProjectSaveInput, type ProjectShooting, type ProjectShotStatus, type ProjectSummary } from '../api/types'
 import { backendHealthState } from '../backendHealth'
+import { createLongPress } from '../context-menu/longPress'
 import { galleryChinaDay, galleryMonthOf } from '../galleryCalendar'
 import { filterProjects, formatProjectDay, PROJECT_LOAD_MAX_PAGES, PROJECT_LOAD_PAGE_SIZE, projectCalendarCounts, projectShotStatusCounts } from '../projects/projectCalendar'
 import { backendSupportsProjectCardDetails, projectShootingSavePayload } from '../projects/projectBackendCompatibility'
@@ -23,7 +24,6 @@ const router = useRouter()
 const route = useRoute()
 const allProjects = ref<ProjectSummary[]>([])
 const query = ref('')
-const searchOpen = ref(false)
 const activeShotStatus = ref<ProjectShotStatus | ''>('')
 const shotStatuses: ProjectShotStatus[] = ['unfinished', 'in_progress', 'completed']
 /** 日历默认展示北京时间当前月份；切月只改这里，不重新拉取数据。 */
@@ -49,11 +49,14 @@ const coverPreview = ref('')
 const coverLoading = ref(false)
 const maxUploadBytes = ref(50 * 1024 * 1024)
 const deletingID = ref('')
+/** 同一时间只允许一个删除确认框，避免长按与菜单重复触发多个确认。 */
+const deletePromptOpen = ref(false)
 onBeforeRouteLeave(to => to.path !== '/spaces' || (!dialogOpen.value && !saving.value && !coverLoading.value && !deletingID.value))
 const fileInput = ref<HTMLInputElement | null>(null)
 const emojiPool = ['✨', '🌿', '🪴', '🌈', '🌙', '🧩', '🪄', '🪷', '🧸', '🌻', '🪐', '📚', '🎨', '🎧', '🧵', '☕']
 let searchTimer: number | undefined
 let loadGeneration = 0
+let pressedRecord: ProjectSummary | null = null
 const number = (value: number) => new Intl.NumberFormat(locale.value).format(value)
 const allStatusCount = computed(() => allProjects.value.length)
 /** 状态筛选按钮的读屏计数来自全部已加载策划，不随状态筛选与日期筛选变化。 */
@@ -232,38 +235,60 @@ function clearProjectFilters() {
   query.value = ''
   activeShotStatus.value = ''
   selectedDate.value = ''
-  searchOpen.value = false
   resetPage()
   if (hadQuery) void nextTick(() => loadProjects())
 }
 
-/** 项目卡片菜单只负责进入拍摄模式或删除；拍摄模式复用只读预览页，不改变项目编辑状态。 */
+/** 卡片右上角菜单只保留删除；拍摄模式入口固定显示在卡片右下角。 */
 function handleProjectCommand(command: string | number | object, item: ProjectSummary) {
   const action = String(command)
-  if (action === 'scripts') { void router.push({ name: 'project-preview', params: { id: item.business_id }, query: { mode: 'preview' } }); return }
   if (action === 'delete') void removeProject(item)
+}
+
+/** 长按整张卡片（标题链接除外）达到 500ms 后进入删除确认；菜单和状态按钮不触发。 */
+const cardLongPress = createLongPress(() => {
+  const item = pressedRecord
+  pressedRecord = null
+  if (item) void removeProject(item)
+})
+function cardPressStart(event: PointerEvent, record: ProjectSummary) {
+  if ((event.pointerType === 'mouse' && event.button !== 0) || deletingID.value) return
+  const target = event.target instanceof Element ? event.target : null
+  if (target?.closest('button, a:not(.project-card-link)')) return
+  pressedRecord = record
+  cardLongPress.start(event.clientX, event.clientY)
+}
+function cardPressMove(event: PointerEvent) {
+  cardLongPress.move(event.clientX, event.clientY)
+}
+function cancelCardPress() {
+  cardLongPress.cancel()
+  pressedRecord = null
+}
+/** 长按成功后吞掉本次松手产生的点击，避免同时进入项目详情。 */
+function suppressCardClick(event: MouseEvent) {
+  if (!cardLongPress.consumeClick()) return
+  event.preventDefault()
+  event.stopPropagation()
 }
 
 /** 列表删除经确认后调用项目软删除接口；服务端保留历史灵感图和附件引用关系。 */
 async function removeProject(item: ProjectSummary) {
+  if (deletePromptOpen.value) return
+  deletePromptOpen.value = true
   try {
     await ElMessageBox.confirm(t('projects.deleteConfirm'), t('projects.deleteConfirmTitle'), {
       confirmButtonText: t('projects.deleteProject'), cancelButtonText: t('projects.cancel'), type: 'warning',
     })
   } catch { return }
+  finally { deletePromptOpen.value = false }
   deletingID.value = item.business_id
   try { await api.deleteProject(item.business_id); ElMessage.success(t('projects.deleteConfirmed')); await loadProjects() }
   catch { ElMessage.error(t('projects.saveError')) }
   finally { deletingID.value = '' }
 }
 
-/** 搜索框默认收起，保持参考图的极简标题栏；关闭时清空检索条件，避免隐藏筛选。 */
-function toggleSearch() {
-  searchOpen.value = !searchOpen.value
-  if (!searchOpen.value && query.value) query.value = ''
-}
-
-/** 卡片第一行显示可自定义的拍摄内容；为空时由模板显示占位文案。 */
+/** 卡片第一行显示可自定义的拍摄内容；空值由模板整项省略，不展示额外解释。 */
 function cardContent(record: ProjectSummary): string {
   return (record.shooting.content ?? '').trim()
 }
@@ -273,7 +298,7 @@ function cardPerson(record: ProjectSummary): string {
   return record.shooting.person.trim()
 }
 
-/** 卡片只显示拍摄的具体时段（北京时间）；日期由日历上下文表达，空值显示“时间待定”。 */
+/** 卡片只显示拍摄的具体时段（北京时间）；日期由日历上下文表达，空值整项省略。 */
 function cardTime(record: ProjectSummary): string {
   return shootingTimeRangeLabel(record.shooting, locale.value)
 }
@@ -327,11 +352,14 @@ watch(activeShotStatus, () => resetPage())
 watch(pageCount, count => { if (page.value > count) page.value = count })
 onMounted(() => {
   void loadProjects(); void projectUploadLimit().then(value => { maxUploadBytes.value = value })
+  window.addEventListener('scroll', cancelCardPress, true)
   // 工作台“新建策划”直达：仅首次进入时消费查询参数，随后去掉参数避免刷新或后退时反复弹窗。
   if (route.query.create === '1') { openCreate(); void router.replace({ path: '/projects' }) }
 })
 onBeforeUnmount(() => {
   loadGeneration++
+  window.removeEventListener('scroll', cancelCardPress, true)
+  cancelCardPress()
   if (searchTimer) window.clearTimeout(searchTimer)
   if (coverPreview.value) URL.revokeObjectURL(coverPreview.value)
 })
@@ -341,12 +369,8 @@ onBeforeUnmount(() => {
   <ContentZoom><main id="main-content" class="projects-main gallery-main">
     <header class="projects-heading">
       <h1>{{ t('projects.title') }}</h1>
-      <div class="projects-heading-actions">
-        <button type="button" class="projects-icon-button" :class="{ active: searchOpen }" :aria-label="t('projects.search')" :aria-expanded="searchOpen" :title="t('projects.search')" @click="toggleSearch"><el-icon><Operation /></el-icon></button>
-        <button type="button" class="projects-icon-button" :aria-label="t('projects.newProject')" :title="t('projects.newProject')" @click="openCreate"><el-icon><Plus /></el-icon></button>
-      </div>
     </header>
-    <div v-if="searchOpen" class="projects-search"><el-input v-model="query" clearable autofocus :placeholder="t('projects.searchPlaceholder')" :aria-label="t('projects.search')"><template #prefix><el-icon><Search /></el-icon></template></el-input></div>
+    <div class="projects-search"><el-input v-model="query" clearable :placeholder="t('projects.searchPlaceholder')" :aria-label="t('projects.search')"><template #prefix><el-icon><Search /></el-icon></template></el-input></div>
     <div class="projects-calendar">
       <ProjectCalendarSearch
         :month="calendarMonth"
@@ -371,25 +395,24 @@ onBeforeUnmount(() => {
     <p v-if="truncated" class="project-list-note" role="status">{{ truncatedNotice }}</p>
     <div v-if="loading" class="projects-status" role="status">{{ t('common.loading') }}</div>
     <div v-else-if="failed" class="projects-status projects-error"><p>{{ t('projects.loadError') }}</p><el-button @click="loadProjects">{{ t('common.retry') }}</el-button></div>
-    <section v-else-if="records.length" class="projects-grid" :aria-label="t('projects.title')">
-      <article v-for="record in records" :key="record.business_id" class="project-card">
+    <section v-else-if="records.length" class="projects-grid" :aria-label="t('projects.title')" @click.capture="suppressCardClick">
+      <article v-for="record in records" :key="record.business_id" class="project-card" @pointerdown="cardPressStart($event, record)" @pointermove="cardPressMove" @pointerup="cancelCardPress" @pointercancel="cancelCardPress" @pointerleave="cancelCardPress" @contextmenu.prevent>
         <div class="project-card-head">
           <RouterLink class="project-card-link" :data-shared-transition="record.business_id" :to="`/projects/${record.business_id}`">
             <strong>{{ record.title }}</strong>
           </RouterLink>
           <el-dropdown class="project-card-menu" trigger="click" @command="handleProjectCommand($event, record)">
             <el-button text :loading="deletingID === record.business_id" :aria-label="t('projects.projectActions')"><el-icon><More /></el-icon></el-button>
-            <template #dropdown><el-dropdown-menu><el-dropdown-item command="scripts"><el-icon><VideoCamera /></el-icon>{{ t('projects.shootingMode') }}</el-dropdown-item><el-dropdown-item command="delete"><el-icon><Delete /></el-icon>{{ t('projects.deleteProject') }}</el-dropdown-item></el-dropdown-menu></template>
+            <template #dropdown><el-dropdown-menu><el-dropdown-item command="delete"><el-icon><Delete /></el-icon>{{ t('projects.deleteProject') }}</el-dropdown-item></el-dropdown-menu></template>
           </el-dropdown>
         </div>
-        <div class="project-card-details project-card-shoot-meta">
-          <span class="project-card-detail is-content" :class="{ 'is-placeholder': !cardContent(record) }" :title="cardContent(record) || t('projects.card.contentPending')"><el-icon aria-hidden="true"><Camera /></el-icon><span>{{ cardContent(record) || t('projects.card.contentPending') }}</span></span>
-          <span class="project-card-detail is-person" :class="{ 'is-placeholder': !cardPerson(record) }" :title="cardPerson(record) || t('projects.card.personPending')"><el-icon aria-hidden="true"><User /></el-icon><span>{{ cardPerson(record) || t('projects.card.personPending') }}</span></span>
+        <div v-if="cardContent(record) || cardPerson(record)" class="project-card-details project-card-shoot-meta">
+          <span v-if="cardContent(record)" class="project-card-detail is-content" :title="cardContent(record)"><el-icon aria-hidden="true"><Camera /></el-icon><span>{{ cardContent(record) }}</span></span>
+          <span v-if="cardPerson(record)" class="project-card-detail is-person" :title="cardPerson(record)"><el-icon aria-hidden="true"><User /></el-icon><span>{{ cardPerson(record) }}</span></span>
         </div>
-        <div class="project-card-details project-card-schedule-meta">
-          <span class="project-card-detail is-time" :class="{ 'is-placeholder': !cardTime(record) }" :title="cardTime(record) || t('projects.card.timePending')"><el-icon aria-hidden="true"><Calendar /></el-icon><span>{{ cardTime(record) || t('projects.card.timePending') }}</span></span>
-          <a v-if="cardLocationUrl(record)" class="project-card-detail is-location is-link" :href="cardLocationUrl(record)" target="_blank" rel="noopener noreferrer" :title="cardLocationLabel(record)" :aria-label="t('projects.navigateToLocation', { location: cardLocationLabel(record) })"><el-icon aria-hidden="true"><Location /></el-icon><span>{{ cardLocationLabel(record) }}</span></a>
-          <span v-else class="project-card-detail is-location is-placeholder" :title="t('projects.card.locationPending')"><el-icon aria-hidden="true"><Location /></el-icon><span>{{ t('projects.card.locationPending') }}</span></span>
+        <div v-if="cardTime(record) || cardLocationLabel(record)" class="project-card-details project-card-schedule-meta">
+          <span v-if="cardTime(record)" class="project-card-detail is-time" :title="cardTime(record)"><el-icon aria-hidden="true"><Calendar /></el-icon><span>{{ cardTime(record) }}</span></span>
+          <a v-if="cardLocationLabel(record)" class="project-card-detail is-location is-link" :href="cardLocationUrl(record)" target="_blank" rel="noopener noreferrer" :title="cardLocationLabel(record)" :aria-label="t('projects.navigateToLocation', { location: cardLocationLabel(record) })"><el-icon aria-hidden="true"><Location /></el-icon><span>{{ cardLocationLabel(record) }}</span></a>
         </div>
         <div class="project-card-footer">
           <button type="button" class="project-shot-status" :class="`is-${record.shot_status}`" :aria-pressed="record.shot_status === 'completed'" :aria-label="t('projects.shotCompletionAction')" :title="t('projects.shotCompletionAction')" :disabled="Boolean(completionBusyID)" @click="toggleShotCompletion(record)">
@@ -437,74 +460,69 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* 项目列表使用参考图的浅紫灰背景、白色圆角卡片、淡紫蓝图标与分段筛选；状态语义保持现有流程。 */
-.projects-main { min-height: 100svh; padding-top: 36px; padding-bottom: 92px; }
-.projects-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.projects-main { min-height: 100svh; padding-top: 24px; padding-bottom: 84px; }
+.projects-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
 .projects-heading h1 { margin: 0; color: var(--ink); font-size: clamp(28px, 3vw, 36px); font-weight: 700; letter-spacing: -.03em; line-height: 1.12; }
-.projects-heading-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
-.projects-icon-button { display: grid; width: 44px; height: 44px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--accent); font-size: 22px; cursor: pointer; transition: background-color .18s ease, transform .18s ease; }
-.projects-icon-button:hover { background: var(--accent-soft); }
-.projects-icon-button:active { transform: scale(.94); }
-.projects-icon-button.active { background: var(--accent-soft); }
-.projects-icon-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.projects-search { max-width: 520px; margin: 0 0 14px; }
-.projects-search :deep(.el-input__wrapper) { min-height: 44px; border-radius: 16px !important; background: var(--surface) !important; box-shadow: inset 0 0 0 1px var(--line) !important; }
+.projects-search { max-width: 520px; margin: 0 0 8px; }
+.projects-search :deep(.el-input__wrapper) { min-height: 36px; padding: 1px 12px; border-radius: 14px !important; background: var(--surface) !important; box-shadow: inset 0 0 0 1px var(--line) !important; }
+.projects-search :deep(.el-input__inner) { height: 32px; font-size: 12.5px; }
+.projects-search :deep(.el-input__prefix) { font-size: 15px; }
 /* 日历位于标题区之后、状态筛选之前；与灵感库日历同款圆角卡片，仅页面外层控制上下间距。 */
-.projects-calendar { margin: 0 0 14px; }
-.project-date-filter { display: flex; margin: 0 0 14px; }
-.project-date-chip { display: inline-flex; min-height: 36px; max-width: 100%; align-items: center; gap: 7px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line)); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; cursor: pointer; transition: background-color .18s ease, border-color .18s ease; }
+.projects-calendar { margin: 0 0 6px; }
+.project-date-filter { display: flex; margin: 0 0 6px; }
+.project-date-chip { display: inline-flex; min-height: 30px; max-width: 100%; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line)); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; cursor: pointer; transition: background-color .18s ease, border-color .18s ease; }
 .project-date-chip:hover { border-color: color-mix(in srgb, var(--accent) 52%, var(--line)); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
 .project-date-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-date-chip .el-icon { flex: 0 0 auto; font-size: 15px; }
 .project-date-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.project-list-note { margin: -8px 0 14px; color: var(--muted); font-size: 12px; line-height: 1.4; }
-.project-status-filters { display: flex; width: min(100%, 460px); min-height: 40px; align-items: center; gap: 2px; margin: 0 0 12px; padding: 0; border-bottom: 1px solid var(--line); }
-.project-status-filters button { --status-tone: var(--accent); position: relative; display: inline-flex; flex: 0 0 auto; min-width: 0; min-height: 40px; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 0; border-radius: 8px 8px 0 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; transition: color .18s ease; }
+.project-list-note { margin: -4px 0 8px; color: var(--muted); font-size: 11px; line-height: 1.35; }
+.project-status-filters { display: flex; width: min(100%, 460px); min-height: 30px; align-items: center; gap: 2px; margin: 0 0 6px; padding: 0; border-bottom: 1px solid var(--line); }
+.project-status-filters button { --status-tone: var(--accent); position: relative; display: inline-flex; flex: 0 0 auto; min-width: 0; min-height: 30px; align-items: center; justify-content: center; gap: 5px; padding: 0 11px; border: 0; border-radius: 8px 8px 0 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; transition: color .18s ease; }
 .project-status-filters button:first-child { padding-left: 2px; }
 .project-status-filters button:hover { color: var(--ink); }
 .project-status-filters button[aria-pressed=true] { color: var(--ink); font-weight: 600; }
-.project-status-filters button[aria-pressed=true]::after { content: ''; position: absolute; bottom: -1px; left: 50%; width: 24px; height: 2px; margin-left: -12px; border-radius: 999px; background: var(--status-tone); }
+.project-status-filters button[aria-pressed=true]::after { content: ''; position: absolute; bottom: -1px; left: 50%; width: 20px; height: 2px; margin-left: -10px; border-radius: 999px; background: var(--status-tone); }
 .project-status-filters button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.project-status-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--status-tone); opacity: .55; }
+.project-status-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--status-tone); filter: saturate(1.65) brightness(1.16); opacity: .94; }
 .project-status-filters button[aria-pressed=true] .project-status-dot { opacity: 1; }
 .project-status-filters .is-unfinished { --status-tone: var(--danger); }
 .project-status-filters .is-in_progress { --status-tone: var(--warning); }
 .project-status-filters .is-completed { --status-tone: var(--success); }
-.projects-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
-.project-card { display: flex; min-width: 0; flex-direction: column; padding: 10px 12px 8px 14px; border: 0; border-radius: 18px; background: var(--surface); box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 6px 18px rgb(80 82 130 / 6%); transition: box-shadow .2s ease, transform .2s ease; }
+.projects-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.project-card { display: flex; min-width: 0; flex-direction: column; padding: 8px 10px 6px 12px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 6px 18px rgb(80 82 130 / 6%); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: box-shadow .2s ease, transform .2s ease; }
 .project-card:hover { box-shadow: 0 2px 4px rgb(30 30 60 / 5%), 0 10px 26px rgb(80 82 130 / 10%); }
-.project-card-head { display: flex; min-width: 0; min-height: 20px; align-items: center; gap: 4px; }
+.project-card-head { display: flex; min-width: 0; min-height: 16px; align-items: center; gap: 4px; }
 .project-card-link { display: flex; min-width: 0; flex: 1; align-items: center; color: inherit; text-decoration: none; }
-.project-card-link strong { min-width: 0; overflow: hidden; color: var(--ink); font-size: 15.5px; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
-.project-card-detail.is-placeholder { color: color-mix(in srgb, var(--muted) 68%, transparent); }
-.project-card-menu { flex: 0 0 auto; align-self: center; margin: -10px -8px -10px 0; }
-.project-card-menu :deep(.el-button) { width: 40px; height: 40px; min-width: 40px; min-height: 40px; border-radius: 50%; color: var(--muted); }
+.project-card-link strong { min-width: 0; overflow: hidden; color: var(--ink); font-size: 14.5px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+.project-card-menu { flex: 0 0 auto; align-self: center; margin: -7px -6px -7px 0; }
+.project-card-menu :deep(.el-button) { width: 32px; height: 32px; min-width: 32px; min-height: 32px; border-radius: 50%; color: var(--muted); }
 .project-card-menu :deep(.el-button:hover) { background: var(--surface-soft); color: var(--ink); }
-.project-card-details { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.project-card-details { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 1px 8px; margin-top: 1px; color: var(--muted); font-size: 11px; line-height: 1.25; }
 .project-card-detail { display: inline-flex; min-width: 0; align-items: center; gap: 4px; }
 .project-card-detail > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-card-detail .el-icon { flex: 0 0 auto; font-size: 13px; }
-.project-card-shoot-meta { margin-top: 4px; gap: 2px 14px; }
+.project-card-detail .el-icon { flex: 0 0 auto; font-size: 12px; }
+.project-card-shoot-meta { gap: 1px 10px; }
 .project-card-shoot-meta .project-card-detail { flex: 1 1 0; }
 .project-card-schedule-meta .is-time { flex: 0 0 auto; }
 .project-card-schedule-meta .is-location { flex: 0 1 auto; }
 .project-card-detail.is-link { color: var(--muted); text-decoration: none; transition: color .18s ease; }
 .project-card-detail.is-link:hover { color: var(--accent); }
 .project-card-detail.is-link:focus-visible { border-radius: 4px; outline: 2px solid var(--accent); outline-offset: 3px; }
-.project-card-footer { display: flex; min-height: 30px; align-items: center; gap: 10px; margin-top: 7px; }
+.project-card-footer { display: flex; min-height: 24px; align-items: center; gap: 6px; margin-top: 3px; }
 .project-progress-row { display: flex; min-width: 40px; flex: 1 1 48px; align-items: center; gap: 6px; margin: 0; }
 .project-progress-track { position: relative; height: 3px; flex: 1; overflow: hidden; border-radius: 999px; background: var(--surface-muted); }
 .project-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .3s var(--ease-spring); }
-.project-progress-count { flex: 0 0 auto; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-.project-shot-status { display: inline-flex; flex: 0 0 auto; min-height: 30px; align-items: center; gap: 5px; padding: 0 8px 0 7px; border: 0; border-radius: 999px; background: color-mix(in srgb, currentColor 8%, transparent); font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1; cursor: pointer; }
+.project-progress-count { flex: 0 0 auto; color: var(--muted); font-size: 9.5px; font-variant-numeric: tabular-nums; }
+.project-shot-status { display: inline-flex; flex: 0 0 auto; min-height: 24px; align-items: center; gap: 4px; padding: 0 6px 0 5px; border: 0; border-radius: 999px; background: color-mix(in srgb, currentColor 8%, transparent); font: inherit; font-size: 10.5px; font-weight: 600; line-height: 1; cursor: pointer; }
 .project-shot-status.is-unfinished { color: var(--danger); }
 .project-shot-status.is-in_progress { color: var(--warning); }
 .project-shot-status.is-completed { color: var(--success); }
 .project-shot-status:disabled { cursor: wait; opacity: .58; }
 .project-shot-status:focus-visible { border-radius: 6px; outline: 2px solid var(--accent); outline-offset: 2px; }
-.project-shot-status .el-icon { font-size: 14px; }
-.project-shot-status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.project-card-start { display: inline-flex; flex: 0 0 auto; min-height: 30px; align-items: center; gap: 4px; margin-left: auto; padding: 0 2px; color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: -.01em; text-decoration: none; }
-.project-card-start .el-icon { font-size: 15px; }
+.project-shot-status .el-icon { font-size: 12px; }
+.project-shot-status-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.project-card-start { display: inline-flex; flex: 0 0 auto; min-height: 24px; align-items: center; gap: 3px; margin-left: auto; padding: 0 1px; color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: -.01em; text-decoration: none; }
+.project-card-start .el-icon { font-size: 13px; }
 .project-card-start:hover { color: var(--accent-hover); }
 .project-card-start:focus-visible { border-radius: 6px; outline: 2px solid var(--accent); outline-offset: 4px; }
 .projects-status, .projects-empty { display: grid; min-height: 220px; justify-items: center; align-content: center; gap: 12px; color: var(--muted); text-align: center; }
@@ -522,45 +540,46 @@ onBeforeUnmount(() => {
 .project-cover-select > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
 @media (max-width: 768px) {
-  .projects-main { padding-top: 16px; padding-bottom: 108px; }
-  /* r55：标题与左上菜单同一行水平居中，右侧搜索/新建按钮固定占位，长标题省略而不挤压操作。 */
+  .projects-main { padding-top: 14px; padding-bottom: 84px; }
+  /* 标题与左上菜单同一行水平居中；顶部不再保留搜索/新建图标，长标题省略。 */
   .projects-heading { position: relative; }
-  .projects-heading h1 { position: absolute; top: 50%; left: 50%; max-width: calc(100% - 112px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transform: translate(-50%, -50%); }
-  .projects-heading-actions { position: absolute; top: 50%; right: 0; gap: 0; transform: translateY(-50%); }
-  .projects-icon-button { width: 40px; height: 40px; font-size: 20px; }
-  .projects-search { margin: 0 0 12px; }
-  .projects-calendar { margin: 0 0 12px; }
-  .project-date-filter { margin: 0 0 12px; }
-  .project-date-chip { min-height: 40px; padding: 0 14px; }
-  .project-status-filters { width: 100%; margin: 0 0 12px; }
-  .project-status-filters button { flex: 1 1 0; min-height: 44px; padding: 0 6px; }
-  .project-status-filters button:first-child { padding-left: 6px; }
-  /* 项目卡压缩为四行紧凑内容：标题、内容与人物、时间与地点、底栏；菜单仍保留 44px 点击区。 */
-  .projects-grid { grid-template-columns: 1fr; gap: 8px; }
-  .project-card { padding: 8px 10px 6px 12px; border-radius: 16px; }
-  .project-card-head { min-height: 18px; gap: 2px; }
-  .project-card-link strong { font-size: 14px; line-height: 1.25; }
-  .project-card-menu { margin: -13px -8px -13px 0; }
+  .projects-heading h1 { position: absolute; top: 50%; left: 50%; max-width: calc(100% - 96px); overflow: hidden; font-size: 26px; text-overflow: ellipsis; white-space: nowrap; transform: translate(-50%, -50%); }
+  .projects-heading { margin-bottom: 6px; }
+  .projects-search { margin: 0 0 6px; }
+  .projects-search :deep(.el-input__wrapper) { min-height: 34px; padding: 1px 10px; border-radius: 13px !important; }
+  .projects-search :deep(.el-input__inner) { height: 32px; font-size: 12px; }
+  .projects-calendar { margin: 0 0 6px; }
+  .project-date-filter { margin: 0 0 6px; }
+  .project-date-chip { min-height: 28px; padding: 0 10px; }
+  .project-status-filters { width: 100%; margin: 0 0 5px; }
+  .project-status-filters button { flex: 1 1 0; min-height: 30px; gap: 4px; padding: 0 4px; font-size: 11.5px; }
+  .project-status-filters button:first-child { padding-left: 4px; }
+  /* 项目卡压紧为四行：标题、内容与人物、时间与地点、底栏；空行整行省略。 */
+  .projects-grid { grid-template-columns: 1fr; gap: 5px; }
+  .project-card { padding: 6px 8px 5px 10px; border-radius: 13px; }
+  .project-card-head { min-height: 16px; gap: 2px; }
+  .project-card-link strong { font-size: 13.5px; line-height: 1.2; }
+  .project-card-menu { margin: -14px -8px -14px 0; }
   .project-card-menu :deep(.el-button) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  .project-card-details { gap: 1px 8px; margin-top: 1px; font-size: 11px; line-height: 1.35; }
-  .project-card-shoot-meta { gap: 1px 8px; }
+  .project-card-details { gap: 1px 6px; margin-top: .5px; font-size: 10.5px; line-height: 1.25; }
+  .project-card-shoot-meta { gap: 1px 6px; }
   .project-card-detail { gap: 3px; }
-  .project-card-detail .el-icon { font-size: 12px; }
-  .project-card-footer { min-height: 28px; gap: 8px; margin-top: 4px; }
-  .project-progress-row { gap: 5px; }
-  .project-progress-count { font-size: 10px; }
-  .project-shot-status { min-height: 28px; gap: 4px; padding: 0 7px 0 6px; font-size: 10.5px; }
-  .project-shot-status .el-icon { font-size: 13px; }
-  .project-card-start { min-height: 28px; gap: 3px; font-size: 11px; }
-  .project-card-start .el-icon { font-size: 14px; }
+  .project-card-detail .el-icon { font-size: 11px; }
+  .project-card-footer { min-height: 22px; gap: 6px; margin-top: 2px; }
+  .project-progress-row { gap: 4px; }
+  .project-progress-count { font-size: 9px; }
+  .project-shot-status { min-height: 22px; gap: 3px; padding: 0 6px 0 5px; font-size: 10px; }
+  .project-shot-status .el-icon { font-size: 12px; }
+  .project-card-start { min-height: 22px; gap: 3px; font-size: 10.5px; }
+  .project-card-start .el-icon { font-size: 13px; }
 }
 @media (max-width: 380px) {
   /* 320px 英文筛选标签较长，收紧字号、图标与内边距，保持四个状态在同一行且不重叠。 */
-  .project-status-filters button { gap: 4px; padding: 0 4px; font-size: 11px; }
-  .project-status-filters button:first-child { padding-left: 4px; }
-  .project-status-dot { width: 5px; height: 5px; }
-  .project-card-details { gap: 2px 9px; font-size: 11.5px; }
-  .project-card-footer { gap: 8px; }
+  .project-status-filters button { gap: 3px; padding: 0 2px; font-size: 10.5px; }
+  .project-status-filters button:first-child { padding-left: 3px; }
+  .project-status-dot { width: 8.5px; height: 8.5px; }
+  .project-card-details { gap: 1px 6px; font-size: 10.5px; }
+  .project-card-footer { gap: 5px; }
 }
 @media (max-width: 768px) { .projects-pagination :deep(.el-button) { min-width: 44px; min-height: 44px; } }
 @media (max-width: 768px) { :global(.project-create-dialog .el-dialog__body) { max-height: calc(100svh - 270px); } }
