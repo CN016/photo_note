@@ -18,6 +18,7 @@
   "searchTasks": "Search title or customer",
   "allStatuses": "All statuses",
   "noTasks": "No deliveries yet",
+  "noTasksFiltered": "No deliveries match the current filters",
   "stages": "Delivery stages",
   "current": "Current",
   "stage_upload": "Upload proofs",

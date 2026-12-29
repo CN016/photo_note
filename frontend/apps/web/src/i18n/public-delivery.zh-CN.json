@@ -18,6 +18,7 @@
   "searchTasks": "搜索交付名称或客户",
   "allStatuses": "全部状态",
   "noTasks": "还没有交付任务",
+  "noTasksFiltered": "当前筛选条件下没有交付任务",
   "stages": "交付阶段",
   "current": "当前阶段",
   "stage_upload": "上传底片",

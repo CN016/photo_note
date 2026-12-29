@@ -358,6 +358,11 @@ body .gallery-workspace .gallery-condition-tabs.is-toolbar {
   box-shadow: none;
 }
 
+/* 清除筛选位于“标签”和“人数”之间，连同颜色共四列；不再放到整行末尾。 */
+body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 body .gallery-workspace .gallery-condition-tabs.is-toolbar .gallery-condition-tab {
   display: flex;
   width: auto;
@@ -407,7 +412,7 @@ body .gallery-workspace .gallery-condition-tab .condition-tab-label {
 
 /*
  * 清除筛选与颜色/标签/人数同为工具栏入口：同为 40px 高、圆角 12 的胶囊，
- * 用强调色文字与描边区分“操作”而非“筛选条件”；只在筛选生效且有结果时出现。
+ * 用强调色文字与描边区分“操作”而非“筛选条件”；筛选生效即出现，空结果时仍可用于重置。
  */
 body .gallery-workspace .gallery-filter-clear {
   display: inline-flex;
@@ -415,7 +420,7 @@ body .gallery-workspace .gallery-filter-clear {
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  padding: 0 10px;
+  padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
   border-radius: 12px;
   background: color-mix(in srgb, var(--surface-overlay) 72%, transparent);
@@ -461,7 +466,8 @@ body .gallery-workspace .gallery-filter-clear:focus-visible {
   }
 
   body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-filter-clear {
-    padding: 0 8px;
+    padding: 0 4px;
+    font-size: 11px;
   }
 }
 

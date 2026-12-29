@@ -27,7 +27,7 @@ import { useAuthStore } from '../stores/auth'
 import type { InspirationLibraryFilters, InspirationProjectSummary, ProjectSummary } from '../api/types'
 import { api } from '../api/client'
 import { ApiError, type InspirationRecord, type TagRecord } from '../api/types'
-import { createGallerySearchState, gallerySearchHasValue, gallerySearchKind, galleryTagIDsFromQuery, inspirationRequestOptions, type GallerySort, type GallerySearchState } from '../gallerySearch'
+import { createGallerySearchState, galleryEmptyReason, galleryFilterSummary, gallerySearchKind, galleryTagIDsFromQuery, inspirationRequestOptions, type GalleryEmptyReason, type GallerySort, type GallerySearchState } from '../gallerySearch'
 import { galleryChinaDay, galleryClampMonth, galleryDayAllowed, galleryMonthOf } from '../galleryCalendar'
 import {
   DEFAULT_GALLERY_COLUMNS, GALLERY_GRID_GAP, GALLERY_MOBILE_GRID_GAP, GALLERY_THUMBNAIL_RADIUS,
@@ -580,8 +580,24 @@ const calendarMonth = ref(galleryMonthOf(galleryChinaDay()))
 const hasMore = computed(() => items.value.length < total.value)
 const selectedImages = computed(() => items.value.filter(item => selectedImageIDs.value.includes(item.business_id)))
 const selectedImageCount = computed(() => selectedImages.value.length)
-const filtersActive = computed(() => gallerySearchHasValue(gallerySearch.value) || Object.values(libraryFilters.value).some(Boolean))
-const hasAnyFilters = filtersActive
+const activeFilterSummary = computed(() => galleryFilterSummary(gallerySearch.value, libraryFilters.value))
+const filtersActive = computed(() => activeFilterSummary.value.active)
+/** 空结果文案与清除入口共用同一份筛选归纳，避免日期、搜索与项目条件并存时误报“当天无存图”。 */
+const GALLERY_EMPTY_TITLE_KEYS: Record<GalleryEmptyReason, string> = {
+  date: 'gallery.emptyDateTitle',
+  dateRange: 'gallery.emptyDateRangeTitle',
+  dateFiltered: 'gallery.emptyDateFilteredTitle',
+  query: 'gallery.emptyQueryTitle',
+  color: 'gallery.emptyColorTitle',
+  tags: 'gallery.emptyTagsTitle',
+  people: 'gallery.emptyPeopleTitle',
+  project: 'gallery.emptyProjectTitle',
+  filtered: 'gallery.emptyFilteredTitle',
+}
+const galleryFilteredEmptyTitle = computed(() => {
+  const reason = galleryEmptyReason(activeFilterSummary.value)
+  return reason ? t(GALLERY_EMPTY_TITLE_KEYS[reason]) : ''
+})
 /** 只有已选出有效色值时才启用色系相似度排序；仅打开色系页签不改变排序。 */
 const colorSearchActive = computed(() => gallerySearch.value.kind === 'color' && /^#[0-9a-f]{6}$/i.test(gallerySearch.value.color))
 const sortLabel = computed(() => colorSearchActive.value
@@ -886,7 +902,7 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
 
       <InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />
 
-      <GallerySearchPanel ref="searchPanelRef" v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="hasAnyFilters && items.length > 0" toolbar @clear="resetFilters" />
+      <GallerySearchPanel ref="searchPanelRef" v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="filtersActive" toolbar @clear="resetFilters" />
 
       <div v-if="items.length" class="gallery-meta">
         <div class="gallery-result-summary"><span>{{ filtersActive ? t('gallery.foundCount', { count: total }) : t('gallery.count', { count: total }) }}</span></div>
@@ -955,7 +971,7 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
 
       <section v-else-if="!loading && !error && filtersActive" class="gallery-empty gallery-filter-empty">
         <div class="empty-art" aria-hidden="true"><el-icon><Search /></el-icon></div>
-        <p class="eyebrow">{{ t('gallery.noMatchesEyebrow') }}</p><h2>{{ t('gallery.noMatches') }}</h2>
+        <p class="eyebrow">{{ t('gallery.noMatchesEyebrow') }}</p><h2>{{ galleryFilteredEmptyTitle }}</h2>
         <el-button @click="resetFilters">{{ t('gallery.clearFilters') }}</el-button>
       </section>
 

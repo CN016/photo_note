@@ -646,7 +646,7 @@ describe('r43 日历跳转面板：年/月标题按钮增加下拉箭头', () =>
 })
 
 describe('r43 清除筛选：从结果行移入首页工具栏', () => {
-  it('GallerySearchPanel 新增 showClear prop 与 clear emit，工具栏行末尾在 </nav> 之后渲染清除按钮', () => {
+  it('r56 清除按钮插入筛选组的标签与人数之间，筛选生效即显示且不再依赖结果数量', () => {
     expect(panel).toContain('showClear?: boolean')
     expect(panel).toContain("const emit = defineEmits<{ 'update:modelValue': [value: GallerySearchState]; clear: [] }>()")
     // 只有工具栏且 showClear 为真才给行加 has-clear，避免选择器或普通布局被连带改变。
@@ -654,13 +654,17 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
     const rowStart = panel.indexOf('class="gallery-search-row"')
     expect(rowStart).toBeGreaterThan(-1)
     const row = panel.slice(rowStart, panel.indexOf('<template v-if="!hideSearch && searchExpanded">', rowStart))
+    const navStart = row.indexOf('class="gallery-condition-tabs"')
     const navEnd = row.indexOf('</nav>')
+    expect(navStart).toBeGreaterThan(-1)
     expect(navEnd).toBeGreaterThan(-1)
     const clearStart = row.indexOf('class="gallery-filter-clear"')
-    expect(clearStart).toBeGreaterThan(navEnd)
+    // r56：清除按钮在 nav 内部、标签按钮之后，并在下一轮 people 按钮之前渲染。
+    expect(clearStart).toBeGreaterThan(navStart)
+    expect(clearStart).toBeLessThan(navEnd)
     expect(row.indexOf('</div>', clearStart)).toBeGreaterThan(clearStart)
     const clearButton = row.slice(row.lastIndexOf('<button', clearStart), row.indexOf('</button>', clearStart) + '</button>'.length)
-    expect(clearButton).toContain('v-if="toolbar && showClear"')
+    expect(clearButton).toContain('v-if="toolbar && showClear && option.kind === \'tags\'"')
     expect(clearButton).toContain('type="button"')
     expect(clearButton).toContain('class="gallery-filter-clear"')
     expect(clearButton).toContain(':aria-label="t(\'gallery.clearFilters\')"')
@@ -671,6 +675,11 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
     expect(clearButton).not.toContain("{{ t('gallery.clearFilters') }}")
     expect(panel).toContain("t('gallery.clearFiltersShort')")
     expect(page).toContain("t('gallery.clearFilters')")
+    // 条件入口是可再次按下取消的筛选按钮，不是没有对应 tabpanel 的页签。
+    expect(row).toContain('role="group"')
+    expect(row).not.toContain('role="tab"')
+    expect(row).toContain(':aria-pressed="modelValue.kind === option.kind"')
+    expect(row).not.toContain(':aria-selected=')
   })
 
   it('放大镜绑定 searchToggle ref；clearFilters 发出 clear 后在下一帧把焦点还给放大镜入口', () => {
@@ -687,13 +696,13 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
     expect(clearBody).toContain('preventScroll: true')
   })
 
-  it('首页以 hasAnyFilters && items.length > 0 控制清除入口，并通过 @clear="resetFilters" 接入完整重置', () => {
+  it('首页以 filtersActive 控制清除入口（含空结果），并通过 @clear="resetFilters" 接入完整重置', () => {
     const pageTag = pageSearchPanelTag(page)
     expect(pageTag).toContain('ref="searchPanelRef"')
     expect(pageTag).toContain('v-model="gallerySearch"')
     expect(pageTag).toContain(':tags="tags"')
     expect(pageTag).toContain(':tags-loading="tagsLoading"')
-    expect(pageTag).toContain(':show-clear="hasAnyFilters && items.length > 0"')
+    expect(pageTag).toContain(':show-clear="filtersActive"')
     expect(pageTag).toContain('@clear="resetFilters"')
     // 属性顺序：ref → v-model → tags → tags-loading → show-clear → toolbar → clear。
     let cursor = 0
@@ -702,7 +711,7 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
       'v-model="gallerySearch"',
       ':tags="tags"',
       ':tags-loading="tagsLoading"',
-      ':show-clear="hasAnyFilters && items.length > 0"',
+      ':show-clear="filtersActive"',
       ' toolbar ',
       '@clear="resetFilters"',
     ]) {
@@ -710,11 +719,12 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
       expect(index, `属性顺序 ${attribute}`).toBeGreaterThanOrEqual(cursor)
       cursor = index + attribute.length
     }
-    // 真实可见条件是“筛选生效且有结果”；空态（items 为空）时工具栏不传 show-clear，只有空态按钮。
-    expect(page).toContain(':show-clear="hasAnyFilters && items.length > 0"')
-    const filtersActive = sliceBetween(page, 'const filtersActive = computed(', 'const hasAnyFilters')
-    expect(filtersActive).toContain('gallerySearchHasValue(gallerySearch.value) || Object.values(libraryFilters.value).some(Boolean)')
-    expect(page).toContain('const hasAnyFilters = filtersActive')
+    // r56：筛选生效就显示，空结果时仍可从工具栏直接清除；不再额外保留同义的 hasAnyFilters 别名。
+    expect(page).toContain(':show-clear="filtersActive"')
+    const summary = sliceBetween(page, 'const activeFilterSummary = computed(', 'const filtersActive')
+    expect(summary).toContain('galleryFilterSummary(gallerySearch.value, libraryFilters.value)')
+    expect(page).toContain('const filtersActive = computed(() => activeFilterSummary.value.active)')
+    expect(page).not.toContain('const hasAnyFilters')
     // 清除筛选复用首页完整重置：清空日期/搜索条件、恢复默认排序并收起搜索框。
     const resetBody = sliceBetween(page, 'function resetFilters()', '/** 将双指距离吸附')
     expect(resetBody).toContain('libraryFilters.value = {}')
@@ -733,6 +743,7 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
     expect(resultSummary).not.toContain('<button')
     // 空态继续用完整文案的“清除筛选”按钮，与工具栏短标签分工不同。
     expect(page).toMatch(/<section v-else-if="!loading && !error && filtersActive" class="gallery-empty gallery-filter-empty">/)
+    expect(page).toContain('<h2>{{ galleryFilteredEmptyTitle }}</h2>')
     const emptyState = sliceBetween(page, 'class="gallery-empty gallery-filter-empty"', '</section>')
     expect(emptyState).toContain("<el-button @click=\"resetFilters\">{{ t('gallery.clearFilters') }}</el-button>")
     expect(emptyState).not.toContain('gallery-filter-clear')
@@ -748,7 +759,7 @@ describe('r43 清除筛选样式：工具栏胶囊与 320px 窄屏收紧', () =>
       'flex: 0 0 auto;',
       'align-items: center;',
       'justify-content: center;',
-      'padding: 0 10px;',
+      'padding: 0 6px;',
       'border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));',
       'border-radius: 12px;',
       'background: color-mix(in srgb, var(--surface-overlay) 72%, transparent);',
@@ -785,10 +796,18 @@ describe('r43 清除筛选样式：工具栏胶囊与 320px 窄屏收紧', () =>
     const hideRule = media.slice(hideStart, media.indexOf('}', hideStart) + 1)
     expect(hideRule).toContain('.condition-color-ring')
     expect(hideRule).toContain('display: none;')
-    expect(cssRule(media, '.gallery-filter-clear')).toContain('padding: 0 8px;')
+    expect(cssRule(media, '.gallery-filter-clear')).toContain('padding: 0 4px;')
+    expect(cssRule(media, '.gallery-filter-clear')).toContain('font-size: 11px;')
     // 收紧规则都挂在 is-toolbar.has-clear 行下，普通工具栏与选择器不受影响。
     expect(media).toContain('.gallery-search-row.is-toolbar.has-clear {')
     expect(refined).toContain('@media (max-width: 340px) {')
+  })
+
+  it('r56 清除入口与颜色/标签/人数同组：has-clear 时四列等宽，仍位于人数左侧', () => {
+    const rule = cssRule(refined, '.gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar')
+    expect(rule).toContain('grid-template-columns: repeat(4, minmax(0, 1fr));')
+    expect(panel).toContain('v-if="toolbar && showClear && option.kind === \'tags\'"')
+    expect(page).toContain(':show-clear="filtersActive"')
   })
 })
 
@@ -812,5 +831,27 @@ describe('r43 中英文文案：新增 clearFiltersShort', () => {
       expect(zhKeys, `zh ${key}`).toContain(key)
       expect(enKeys, `en ${key}`).toContain(key)
     }
+  })
+})
+
+describe('r56 空结果文案：日期单独为空与日期内无匹配结果分开', () => {
+  const keys = [
+    'emptyDateTitle', 'emptyDateRangeTitle', 'emptyDateFilteredTitle', 'emptyQueryTitle',
+    'emptyColorTitle', 'emptyTagsTitle', 'emptyPeopleTitle', 'emptyProjectTitle', 'emptyFilteredTitle',
+  ]
+
+  it('日期空态、范围空态与组合筛选空态使用不同且准确的中英文案', () => {
+    for (const key of keys) {
+      expect(leafKeys(zh), `zh ${key}`).toContain(key)
+      expect(leafKeys(en), `en ${key}`).toContain(key)
+    }
+    expect(zh.emptyDateTitle).toBe('当前日期无存图')
+    expect(zh.emptyDateRangeTitle).toBe('所选日期范围内无存图')
+    expect(zh.emptyDateFilteredTitle).toBe('所选日期内没有符合条件的图片')
+    expect(zh.emptyDateFilteredTitle).not.toBe(zh.emptyDateTitle)
+    expect(en.emptyDateTitle).toBe('No images saved on this date')
+    expect(en.emptyDateFilteredTitle).toBe('No images match the filters within this date')
+    expect(zh.noMatches).toBeUndefined()
+    expect(en.noMatches).toBeUndefined()
   })
 })

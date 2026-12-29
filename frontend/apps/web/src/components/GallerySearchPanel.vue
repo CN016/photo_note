@@ -24,7 +24,7 @@ const props = defineProps<{
   hideSearch?: boolean
   /** 灵感库首页的紧凑工具栏：搜索收敛为放大镜图标，颜色/标签/人数改为带文字的等宽筛选按钮。 */
   toolbar?: boolean
-  /** 首页工具栏是否显示“清除筛选”入口；与颜色/标签/人数同级，仅在筛选生效且有结果时出现。 */
+  /** 首页工具栏是否显示“清除筛选”入口；插在“标签”和“人数”之间，筛选生效即出现，不受结果数量影响。 */
   showClear?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: GallerySearchState]; clear: [] }>()
@@ -327,36 +327,35 @@ watch(() => props.modelValue.color, color => {
       >
         <el-icon aria-hidden="true"><Search /></el-icon>
       </button>
-      <nav class="gallery-condition-tabs" :class="{ 'is-toolbar': toolbar }" role="tablist" :aria-label="t('gallery.searchConditions')">
-        <button
-          v-for="option in conditionOptions"
-          :key="option.kind"
-          type="button"
-          role="tab"
-          class="gallery-condition-tab"
-          :class="{ active: modelValue.kind === option.kind }"
-          :aria-selected="modelValue.kind === option.kind"
-          :aria-label="t(option.label)"
-          :title="t(option.label)"
-          @click="selectCondition(option.kind)"
-        >
-          <span v-if="option.kind === 'color'" class="condition-color-ring" aria-hidden="true" />
-          <el-icon v-else aria-hidden="true"><component :is="option.icon" /></el-icon>
-          <span v-if="toolbar" class="condition-tab-label">{{ t(option.kind === 'color' ? 'gallery.conditionColorShort' : option.label) }}</span>
-          <span v-if="!toolbar && modelValue.kind === option.kind && conditionHasValue" class="condition-active-dot" aria-hidden="true" />
-        </button>
+      <nav class="gallery-condition-tabs" :class="{ 'is-toolbar': toolbar }" role="group" :aria-label="t('gallery.searchConditions')">
+        <template v-for="option in conditionOptions" :key="option.kind">
+          <button
+            type="button"
+            class="gallery-condition-tab"
+            :class="{ active: modelValue.kind === option.kind }"
+            :aria-pressed="modelValue.kind === option.kind"
+            :aria-label="t(option.label)"
+            :title="t(option.label)"
+            @click="selectCondition(option.kind)"
+          >
+            <span v-if="option.kind === 'color'" class="condition-color-ring" aria-hidden="true" />
+            <el-icon v-else aria-hidden="true"><component :is="option.icon" /></el-icon>
+            <span v-if="toolbar" class="condition-tab-label">{{ t(option.kind === 'color' ? 'gallery.conditionColorShort' : option.label) }}</span>
+            <span v-if="!toolbar && modelValue.kind === option.kind && conditionHasValue" class="condition-active-dot" aria-hidden="true" />
+          </button>
+          <!-- 清除筛选紧挨“人数”左侧；只在该按钮所在迭代插入一次，筛选生效即显示，结果为空时也不会消失。 -->
+          <button
+            v-if="toolbar && showClear && option.kind === 'tags'"
+            type="button"
+            class="gallery-filter-clear"
+            :aria-label="t('gallery.clearFilters')"
+            :title="t('gallery.clearFilters')"
+            @click="clearFilters"
+          >
+            {{ t('gallery.clearFiltersShort') }}
+          </button>
+        </template>
       </nav>
-      <!-- 清除筛选与颜色/标签/人数同为工具栏入口，不再放在结果数量旁；由首页控制仅在筛选生效且有结果时显示。 -->
-      <button
-        v-if="toolbar && showClear"
-        type="button"
-        class="gallery-filter-clear"
-        :aria-label="t('gallery.clearFilters')"
-        :title="t('gallery.clearFilters')"
-        @click="clearFilters"
-      >
-        {{ t('gallery.clearFiltersShort') }}
-      </button>
     </div>
 
     <template v-if="!hideSearch && searchExpanded">

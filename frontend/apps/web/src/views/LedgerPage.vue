@@ -873,7 +873,7 @@ function heatTitle(day: typeof yearlyHeat.value[number]): string {
             <el-icon class="cell-open" aria-hidden="true"><TopRight /></el-icon>
           </button>
         </div>
-        <div v-if="!selectedMonthRecords.length && !loading" class="calendar-empty"><el-icon class="empty-orbit" aria-hidden="true"><Calendar /></el-icon><p>{{ t('calendar.noRecords') }}</p></div>
+        <div v-if="!selectedMonthRecords.length && !loading" class="calendar-empty"><el-icon class="empty-orbit" aria-hidden="true"><Calendar /></el-icon><p>{{ t(ledgerFiltersActive ? 'calendar.noFilteredRecords' : 'calendar.noRecords') }}</p></div>
 
         <div class="mobile-agenda">
           <div class="agenda-header"><h3>{{ t('calendar.mobileAgenda') }}</h3><span>{{ agendaDays.length }}</span></div>
@@ -882,7 +882,7 @@ function heatTitle(day: typeof yearlyHeat.value[number]): string {
             <span class="agenda-lines"><span v-for="record in day.records.slice(0, 2)" :key="record.business_id"><i :class="record.type">{{ record.type === 'income' ? '+' : '−' }}</i>{{ record.category || methodLabel(record.payment_method) }}</span><small v-if="day.records.length > 2">{{ t('calendar.records', { count: day.records.length }) }}</small></span>
             <span class="agenda-net" :class="{ negative: day.stats.netFen < 0 }">{{ money(day.stats.netFen) }}</span><el-icon class="agenda-arrow" aria-hidden="true"><ArrowRight /></el-icon>
           </button>
-          <p v-if="!agendaDays.length" class="agenda-empty">{{ t('calendar.noRecords') }}</p>
+          <p v-if="!agendaDays.length" class="agenda-empty">{{ t(ledgerFiltersActive ? 'calendar.noFilteredRecords' : 'calendar.noRecords') }}</p>
         </div>
       </section>
 

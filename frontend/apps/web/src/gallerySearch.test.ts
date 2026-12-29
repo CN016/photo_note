@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   applyGalleryPeoplePreset,
   createGallerySearchState,
+  galleryEmptyReason,
+  galleryFilterSummary,
   galleryConditionHasValue,
   galleryPeoplePreset,
   gallerySearchHasValue,
@@ -134,5 +136,33 @@ describe('gallery search criteria', () => {
     expect(galleryConditionHasValue({ ...createGallerySearchState('color'), color: '#3a7bd5' })).toBe(true)
     expect(galleryConditionHasValue({ ...createGallerySearchState(), color: '#3a7bd5' })).toBe(false)
     expect(galleryConditionHasValue(createGallerySearchState('people'))).toBe(true)
+  })
+
+  it('筛选归纳区分单日、范围、查询、颜色、标签、人数、项目与组合条件', () => {
+    const base = createGallerySearchState()
+    expect(galleryFilterSummary(base)).toMatchObject({ date: '', count: 0, active: false })
+    expect(galleryEmptyReason(galleryFilterSummary(base))).toBeNull()
+
+    const day = galleryFilterSummary(base, { date_from: '2026-12-09', date_to: '2026-12-09' })
+    expect(day).toMatchObject({ date: 'day', count: 1, active: true })
+    expect(galleryEmptyReason(day)).toBe('date')
+
+    const range = galleryFilterSummary(base, { date_from: '2026-12-01', date_to: '2026-12-09' })
+    expect(range.date).toBe('range')
+    expect(galleryEmptyReason(range)).toBe('dateRange')
+
+    const dateAndQuery = galleryFilterSummary({ ...base, query: '  海边  ' }, { date_from: '2026-12-09', date_to: '2026-12-09' })
+    expect(dateAndQuery).toMatchObject({ date: 'day', query: true, count: 2 })
+    expect(galleryEmptyReason(dateAndQuery)).toBe('dateFiltered')
+
+    expect(galleryEmptyReason(galleryFilterSummary({ ...base, query: '海边' }))).toBe('query')
+    expect(galleryEmptyReason(galleryFilterSummary({ ...createGallerySearchState('color'), color: '#3a7bd5' }))).toBe('color')
+    expect(galleryFilterSummary({ ...createGallerySearchState('color'), color: 'blue' })).toMatchObject({ color: false, active: false })
+    expect(galleryEmptyReason(galleryFilterSummary({ ...createGallerySearchState('tags'), tagIds: ['tag-a'] }, { project: 'unassigned' }))).toBe('filtered')
+    expect(galleryEmptyReason(galleryFilterSummary({ ...createGallerySearchState('tags'), tagIds: ['tag-a'] }))).toBe('tags')
+    expect(galleryEmptyReason(galleryFilterSummary(createGallerySearchState('people')))).toBe('people')
+    expect(galleryEmptyReason(galleryFilterSummary(base, { project: 'unassigned' }))).toBe('project')
+    expect(galleryEmptyReason(galleryFilterSummary({ ...base, query: '关键词' }, { project: 'unassigned' }))).toBe('filtered')
+    expect(galleryEmptyReason(galleryFilterSummary(base, { status: 'completed' }))).toBe('filtered')
   })
 })

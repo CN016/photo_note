@@ -10,6 +10,7 @@
   "loadFailed": "Messages could not be loaded. Check your connection and try again.",
   "reload": "Reload",
   "empty": "No messages yet",
+  "emptyUnread": "No unread messages",
   "unreadLabel": "Unread",
   "readLabel": "Read",
   "goToInspiration": "Open image in the inspiration library",

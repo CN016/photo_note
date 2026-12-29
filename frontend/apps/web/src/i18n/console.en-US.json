@@ -22,6 +22,7 @@
   "noUsers": "No users match this search.",
   "noInspirations": "No images in the inspiration library match these filters.",
   "noFeedback": "There is no feedback here yet.",
+  "noFeedbackFiltered": "No feedback with this status.",
   "previous": "Previous",
   "next": "Next",
   "page": "Page {page} · {total} items",

@@ -454,7 +454,7 @@ onBeforeUnmount(() => {
             <footer><el-button :disabled="saving" :type="item.status === 'new' ? 'primary' : 'default'" plain @click="setFeedbackStatus(item)">{{ item.status === 'new' ? t('console.markProcessed') : t('console.markNew') }}</el-button></footer>
           </article>
         </div>
-        <div v-else-if="!loading" class="console-empty">{{ t('console.noFeedback') }}</div>
+        <div v-else-if="!loading" class="console-empty">{{ t(feedbackStatus ? 'console.noFeedbackFiltered' : 'console.noFeedback') }}</div>
       </section>
 
       <nav v-if="currentTotal > pageSize" class="console-pagination" :aria-label="t('console.page', { page: currentPage, total: currentTotal })">

@@ -899,7 +899,7 @@ function canDownload(photo:DeliveryPhoto){return !props.public||(photo.kind==='p
      </DeliveryMenu>
      <button class="primary" type="button" :aria-label="tr('newSelectionProject')" @click="openSettings(true)"><el-icon><Plus/></el-icon>{{ tr('createShort') }}</button>
     </div>
-    <el-empty v-if="!filteredTasks.length&&!loading" :description="tr('noTasks')" />
+    <el-empty v-if="!filteredTasks.length&&!loading" :description="tr(search.trim()||taskFilter?'noTasksFiltered':'noTasks')"><el-button v-if="search.trim()||taskFilter" @click="search='';taskFilter=''">{{ tr('clearFilters') }}</el-button></el-empty>
     <div class="task-grid">
      <article v-for="item in filteredTasks" :key="item.business_id" class="task-card">
       <div class="task-card-top">

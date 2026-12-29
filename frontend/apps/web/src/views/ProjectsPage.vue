@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ContentZoom from '../components/ContentZoom.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -58,6 +58,18 @@ const shotStatusCounts = computed(() => projectShotStatusCounts(allProjects.valu
 const calendarCounts = computed(() => projectCalendarCounts(allProjects.value))
 /** 可见列表 = 已加载策划按拍摄状态与拍摄日（AND）本地筛选；无日期筛选时保留无拍摄日的策划。 */
 const filteredProjects = computed(() => filterProjects(allProjects.value, { status: activeShotStatus.value, day: selectedDate.value }))
+const projectFiltersActive = computed(() => Boolean(query.value.trim() || activeShotStatus.value || selectedDate.value))
+/** 空态文案必须区分“完全没有策划”“日期无策划”和“日期内不符合其他条件”，不能把所有空列表都称作无策划。 */
+const projectFilteredEmptyTitle = computed(() => {
+  if (!projectFiltersActive.value) return t('projects.emptyTitle')
+  const hasQuery = Boolean(query.value.trim())
+  const hasStatus = Boolean(activeShotStatus.value)
+  if (selectedDate.value) return t(hasQuery || hasStatus ? 'projects.dateFilteredEmpty' : 'projects.dateEmpty')
+  if (hasQuery && hasStatus) return t('projects.filteredEmpty')
+  if (hasQuery) return t('projects.searchEmpty')
+  if (hasStatus) return t('projects.statusEmpty')
+  return t('projects.filteredEmpty')
+})
 /** 分页总数与页数均由本地筛选结果计算，不再使用服务端 total。 */
 const total = computed(() => filteredProjects.value.length)
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
@@ -203,6 +215,17 @@ function clearSelectedDate() {
   if (!selectedDate.value) return
   selectedDate.value = ''
   resetPage()
+}
+
+/** 清除搜索、状态与日期条件；搜索词变化有 250ms 防抖，下一帧立即重载并取消待执行计时器，避免闪现旧的“还没有拍摄策划”。 */
+function clearProjectFilters() {
+  const hadQuery = Boolean(query.value.trim())
+  query.value = ''
+  activeShotStatus.value = ''
+  selectedDate.value = ''
+  searchOpen.value = false
+  resetPage()
+  if (hadQuery) void nextTick(() => loadProjects())
 }
 
 /** 项目卡片菜单只负责进入脚本浏览或删除；脚本浏览是只读页面，不改变项目编辑状态。 */
@@ -357,7 +380,11 @@ onBeforeUnmount(() => {
         </div>
       </article>
     </section>
-    <section v-else class="projects-empty"><el-icon><Files /></el-icon><h2>{{ t('projects.emptyTitle') }}</h2></section>
+    <section v-else class="projects-empty" :class="{ 'projects-filter-empty': projectFiltersActive }">
+      <el-icon><Files /></el-icon>
+      <h2>{{ projectFilteredEmptyTitle }}</h2>
+      <el-button v-if="projectFiltersActive" @click="clearProjectFilters">{{ t('projects.clearFilters') }}</el-button>
+    </section>
     <div v-if="total > pageSize" class="projects-pagination">
       <el-button :icon="ArrowLeft" :title="t('projects.viewer.previous')" :aria-label="t('projects.viewer.previous')" :disabled="loading || currentPage <= 1" @click="goToPage(currentPage - 1)" /><span>{{ currentPage }} / {{ pageCount }}</span><el-button :icon="ArrowRight" :title="t('projects.viewer.next')" :aria-label="t('projects.viewer.next')" :disabled="loading || currentPage >= pageCount" @click="goToPage(currentPage + 1)" />
     </div>

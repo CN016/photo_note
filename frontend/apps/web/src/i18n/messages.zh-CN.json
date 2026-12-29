@@ -10,6 +10,7 @@
   "loadFailed": "消息加载失败，请检查网络后重试。",
   "reload": "重新加载",
   "empty": "暂时没有消息",
+  "emptyUnread": "没有未读消息",
   "unreadLabel": "未读",
   "readLabel": "已读",
   "goToInspiration": "打开灵感库图片",

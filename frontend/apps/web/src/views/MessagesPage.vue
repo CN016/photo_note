@@ -412,7 +412,7 @@ onBeforeUnmount(() => {
         <p>{{ t('loadFailed') }}</p>
         <button class="outline-action" type="button" @click="loadMessages()">{{ t('reload') }}</button>
       </div>
-      <div v-else-if="messages.length === 0" class="messages-empty">{{ t('empty') }}</div>
+      <div v-else-if="messages.length === 0" class="messages-empty">{{ t(filter === 'unread' ? 'emptyUnread' : 'empty') }}</div>
 
       <div v-else class="notification-list">
         <article v-for="item in messages" :key="item.business_id" class="notification-card" :class="{ unread: !item.read_at }" role="button" tabindex="0" :data-shared-transition="item.business_id" :aria-label="`${messageTitle(item)}. ${messageBody(item)}`" @click="openMessage(item)" @keydown.enter.self.prevent="openMessage(item)" @keydown.space.self.prevent="openMessage(item)">

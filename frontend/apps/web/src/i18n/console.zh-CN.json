@@ -22,6 +22,7 @@
   "noUsers": "没有找到符合条件的用户。",
   "noInspirations": "当前条件下没有匹配的灵感库图片。",
   "noFeedback": "这里暂时没有反馈。",
+  "noFeedbackFiltered": "当前状态下没有反馈。",
   "previous": "上一页",
   "next": "下一页",
   "page": "第 {page} 页 · 共 {total} 项",

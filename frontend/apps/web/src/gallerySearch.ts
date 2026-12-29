@@ -27,6 +27,24 @@ export interface InspirationRequestOptions extends InspirationLibraryFilters {
   sort?: GallerySort
 }
 
+/** 日期筛选只区分单日与范围；只有起止相同且非空时才是明确选中的一天。 */
+export type GalleryDateFilter = '' | 'day' | 'range'
+/** 空结果提示的最小分类；日期与其他筛选并存时必须表达为“日期内无匹配”，不能误称当天一定没有存图。 */
+export type GalleryEmptyReason = 'date' | 'dateRange' | 'dateFiltered' | 'query' | 'color' | 'tags' | 'people' | 'project' | 'filtered'
+
+export interface GalleryFilterSummary {
+  date: GalleryDateFilter
+  query: boolean
+  color: boolean
+  tags: boolean
+  people: boolean
+  project: boolean
+  other: boolean
+  /** 按筛选维度计数，文本与某个非文本条件同时存在时计为两个维度。 */
+  count: number
+  active: boolean
+}
+
 /** 返回新的默认值；文本搜索默认空白，非文本条件从 null 开始。 */
 export function createGallerySearchState(kind: GallerySearchKind | null = null): GallerySearchState {
   return {
@@ -87,6 +105,41 @@ export function galleryConditionHasValue(state: GallerySearchState): boolean {
 /** 文本搜索与非文本条件可同时存在；任一维度有值即视为已筛选。 */
 export function gallerySearchHasValue(state: GallerySearchState): boolean {
   return Boolean(state.query.trim()) || galleryConditionHasValue(state)
+}
+
+/**
+ * 归纳灵感库实际提交的筛选维度，供清除入口与空结果文案共用同一份判断。
+ * 日期与项目来自常驻日历/底部工具，其余条件来自搜索面板；只有真实会提交的值才计入。
+ */
+export function galleryFilterSummary(state: GallerySearchState, filters: InspirationLibraryFilters = {}): GalleryFilterSummary {
+  const date: GalleryDateFilter = filters.date_from || filters.date_to
+    ? filters.date_from && filters.date_from === filters.date_to ? 'day' : 'range'
+    : ''
+  const query = Boolean(state.query.trim())
+  const color = state.kind === 'color' && /^#[0-9a-f]{6}$/i.test(state.color)
+  const tags = state.kind === 'tags' && state.tagIds.length > 0
+  const people = state.kind === 'people'
+  const project = Boolean(filters.project)
+  const other = Object.entries(filters).some(([key, value]) => !['date_from', 'date_to', 'project'].includes(key) && Boolean(value))
+  const count = [date, query, color, tags, people, project, other].filter(Boolean).length
+  return { date, query, color, tags, people, project, other, count, active: count > 0 }
+}
+
+/** 将已生效的筛选映射为空结果文案；多个条件并存时只承诺“无符合条件结果”，不误判数据为空。 */
+export function galleryEmptyReason(summary: GalleryFilterSummary): GalleryEmptyReason | null {
+  if (!summary.active) return null
+  const nonDateCount = summary.count - (summary.date ? 1 : 0)
+  if (summary.date) {
+    if (nonDateCount > 0) return 'dateFiltered'
+    return summary.date === 'day' ? 'date' : 'dateRange'
+  }
+  if (summary.count > 1) return 'filtered'
+  if (summary.query) return 'query'
+  if (summary.color) return 'color'
+  if (summary.tags) return 'tags'
+  if (summary.people) return 'people'
+  if (summary.project) return 'project'
+  return 'filtered'
 }
 
 /** 把常驻文本、所选条件与日历/项目过滤合并为同一组 AND 请求参数。 */

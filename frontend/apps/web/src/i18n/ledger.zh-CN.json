@@ -45,6 +45,7 @@
     "chooseDate": "选择日期",
     "records": "{count} 笔",
     "noRecords": "本月还没有正式记录",
+    "noFilteredRecords": "当前筛选条件下没有正式记录",
     "mobileAgenda": "本月每日收支",
     "more": "另有 {count} 笔，点击查看"
   },

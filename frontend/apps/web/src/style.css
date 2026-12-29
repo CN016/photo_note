@@ -1374,9 +1374,13 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
   .gallery-tools { margin-top: 12px; }
   .gallery-meta { margin-top: 20px; }
   .gallery-empty { min-height: 42vh; }
+  /* 筛选空态可能包含较长日期文案；底部为悬浮新增按钮预留空间，窄屏不再遮挡标题与清除按钮。 */
+  .gallery-empty.gallery-filter-empty { padding: 16px 16px calc(132px + env(safe-area-inset-bottom)); }
+  .gallery-filter-empty .empty-art { height: 112px; margin-bottom: 16px; }
+  .gallery-filter-empty h2 { max-width: 100%; overflow-wrap: anywhere; }
   .gallery-empty .eyebrow { display: none; }
   .gallery-empty:not(.gallery-filter-empty) .el-button,
-  .projects-empty .el-button,
+  .projects-empty:not(.projects-filter-empty) .el-button,
   .plans-empty .el-button,
   .portfolio-empty-initial .el-button { display: none; }
 

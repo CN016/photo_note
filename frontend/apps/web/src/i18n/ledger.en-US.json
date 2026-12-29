@@ -45,6 +45,7 @@
     "chooseDate": "Choose date",
     "records": "{count} entries",
     "noRecords": "No completed entries this month yet",
+    "noFilteredRecords": "No completed entries match the current filters",
     "mobileAgenda": "Daily cash flow",
     "more": "{count} more · open day"
   },
