@@ -272,6 +272,13 @@ function suppressCardClick(event: MouseEvent) {
   event.stopPropagation()
 }
 
+/** 点击卡片空白、图标、文字或进度区都进入策划编辑；按钮、链接与菜单保留各自操作。 */
+function openProjectEditFromCard(event: MouseEvent, record: ProjectSummary) {
+  const target = event.target instanceof Element ? event.target : null
+  if (target?.closest('button, a, .project-card-menu')) return
+  void router.push(`/projects/${record.business_id}`)
+}
+
 /** 列表删除经确认后调用项目软删除接口；服务端保留历史灵感图和附件引用关系。 */
 async function removeProject(item: ProjectSummary) {
   if (deletePromptOpen.value) return
@@ -396,7 +403,7 @@ onBeforeUnmount(() => {
     <div v-if="loading" class="projects-status" role="status">{{ t('common.loading') }}</div>
     <div v-else-if="failed" class="projects-status projects-error"><p>{{ t('projects.loadError') }}</p><el-button @click="loadProjects">{{ t('common.retry') }}</el-button></div>
     <section v-else-if="records.length" class="projects-grid" :aria-label="t('projects.title')" @click.capture="suppressCardClick">
-      <article v-for="record in records" :key="record.business_id" class="project-card" @pointerdown="cardPressStart($event, record)" @pointermove="cardPressMove" @pointerup="cancelCardPress" @pointercancel="cancelCardPress" @pointerleave="cancelCardPress" @contextmenu.prevent>
+      <article v-for="record in records" :key="record.business_id" class="project-card" @click="openProjectEditFromCard($event, record)" @pointerdown="cardPressStart($event, record)" @pointermove="cardPressMove" @pointerup="cancelCardPress" @pointercancel="cancelCardPress" @pointerleave="cancelCardPress" @contextmenu.prevent>
         <div class="project-card-head">
           <RouterLink class="project-card-link" :data-shared-transition="record.business_id" :to="`/projects/${record.business_id}`">
             <strong>{{ record.title }}</strong>
@@ -407,13 +414,13 @@ onBeforeUnmount(() => {
           </el-dropdown>
         </div>
         <div class="project-card-details project-card-shoot-meta">
-          <span class="project-card-detail is-content" :title="[t('projects.card.content'), cardContent(record)].filter(Boolean).join(' ')"><el-icon aria-hidden="true"><Camera /></el-icon><span class="project-card-detail-label">{{ t('projects.card.content') }}</span><span v-if="cardContent(record)" class="project-card-detail-value">{{ cardContent(record) }}</span></span>
-          <span class="project-card-detail is-person" :title="[t('projects.card.person'), cardPerson(record)].filter(Boolean).join(' ')"><el-icon aria-hidden="true"><User /></el-icon><span class="project-card-detail-label">{{ t('projects.card.person') }}</span><span v-if="cardPerson(record)" class="project-card-detail-value">{{ cardPerson(record) }}</span></span>
+          <span class="project-card-detail is-content" :title="[t('projects.card.content'), cardContent(record)].filter(Boolean).join(' ')" :aria-label="[t('projects.card.content'), cardContent(record)].filter(Boolean).join(' ')"><el-icon aria-hidden="true"><Camera /></el-icon><span v-if="cardContent(record)" class="project-card-detail-value">{{ cardContent(record) }}</span></span>
+          <span class="project-card-detail is-person" :title="[t('projects.card.person'), cardPerson(record)].filter(Boolean).join(' ')" :aria-label="[t('projects.card.person'), cardPerson(record)].filter(Boolean).join(' ')"><el-icon aria-hidden="true"><User /></el-icon><span v-if="cardPerson(record)" class="project-card-detail-value">{{ cardPerson(record) }}</span></span>
         </div>
         <div class="project-card-details project-card-schedule-meta">
-          <span class="project-card-detail is-time" :title="[t('projects.card.time'), cardTime(record)].filter(Boolean).join(' ')"><el-icon aria-hidden="true"><Calendar /></el-icon><span class="project-card-detail-label">{{ t('projects.card.time') }}</span><span v-if="cardTime(record)" class="project-card-detail-value">{{ cardTime(record) }}</span></span>
-          <a v-if="cardLocationLabel(record)" class="project-card-detail is-location is-link" :href="cardLocationUrl(record)" target="_blank" rel="noopener noreferrer" :title="cardLocationLabel(record)" :aria-label="t('projects.navigateToLocation', { location: cardLocationLabel(record) })"><el-icon aria-hidden="true"><Location /></el-icon><span class="project-card-detail-label">{{ t('projects.card.location') }}</span><span class="project-card-detail-value">{{ cardLocationLabel(record) }}</span></a>
-          <span v-else class="project-card-detail is-location" :title="t('projects.card.location')"><el-icon aria-hidden="true"><Location /></el-icon><span class="project-card-detail-label">{{ t('projects.card.location') }}</span></span>
+          <span class="project-card-detail is-time" :title="[t('projects.card.time'), cardTime(record)].filter(Boolean).join(' ')" :aria-label="[t('projects.card.time'), cardTime(record)].filter(Boolean).join(' ')"><el-icon aria-hidden="true"><Calendar /></el-icon><span v-if="cardTime(record)" class="project-card-detail-value">{{ cardTime(record) }}</span></span>
+          <a v-if="cardLocationLabel(record)" class="project-card-detail is-location is-link" :href="cardLocationUrl(record)" target="_blank" rel="noopener noreferrer" :title="cardLocationLabel(record)" :aria-label="t('projects.navigateToLocation', { location: cardLocationLabel(record) })"><el-icon aria-hidden="true"><Location /></el-icon><span class="project-card-detail-value">{{ cardLocationLabel(record) }}</span></a>
+          <span v-else class="project-card-detail is-location" :title="t('projects.card.location')" :aria-label="t('projects.card.location')"><el-icon aria-hidden="true"><Location /></el-icon></span>
         </div>
         <div class="project-card-footer">
           <button type="button" class="project-shot-status" :class="`is-${record.shot_status}`" :aria-pressed="record.shot_status === 'completed'" :aria-label="t('projects.shotCompletionAction')" :title="t('projects.shotCompletionAction')" :disabled="Boolean(completionBusyID)" @click="toggleShotCompletion(record)">
@@ -492,7 +499,7 @@ onBeforeUnmount(() => {
 .project-status-filters .is-in_progress { --status-tone: var(--warning); }
 .project-status-filters .is-completed { --status-tone: var(--success); }
 .projects-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
-.project-card { display: flex; min-width: 0; flex-direction: column; padding: 8px 10px 6px 12px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 6px 18px rgb(80 82 130 / 6%); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: box-shadow .2s ease, transform .2s ease; }
+.project-card { display: flex; min-width: 0; flex-direction: column; padding: 8px 10px 6px 12px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 6px 18px rgb(80 82 130 / 6%); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: box-shadow .2s ease, transform .2s ease; }
 .project-card:hover { box-shadow: 0 2px 4px rgb(30 30 60 / 5%), 0 10px 26px rgb(80 82 130 / 10%); }
 .project-card-head { display: flex; min-width: 0; min-height: 16px; align-items: center; gap: 4px; }
 .project-card-link { display: flex; min-width: 0; flex: 1; align-items: center; color: inherit; text-decoration: none; }
@@ -503,7 +510,6 @@ onBeforeUnmount(() => {
 .project-card-details { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 1px 8px; margin-top: 1px; color: var(--muted); font-size: 11px; line-height: 1.25; }
 .project-card-detail { display: inline-flex; min-width: 0; align-items: center; gap: 4px; }
 .project-card-detail > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-card-detail-label { flex: 0 0 auto; overflow: visible; color: color-mix(in srgb, var(--muted) 86%, var(--ink)); text-overflow: clip; }
 .project-card-detail-value { flex: 0 1 auto; color: var(--ink-soft); }
 .project-card-detail .el-icon { flex: 0 0 auto; font-size: 12px; }
 .project-card-shoot-meta { gap: 1px 10px; }

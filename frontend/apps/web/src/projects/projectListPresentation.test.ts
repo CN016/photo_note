@@ -46,7 +46,8 @@ describe('项目列表紧凑信息卡与轻量状态筛选', () => {
     for (const key of ['content', 'person', 'time', 'location']) {
       expect(page).toContain(`projects.card.${key}`)
     }
-    expect((page.match(/class="project-card-detail-label"/g) ?? []).length).toBe(5)
+    expect(page).not.toContain('project-card-detail-label')
+    expect(page).not.toContain('class="project-card-detail-label"')
     expect(page).toContain('v-if="cardContent(record)" class="project-card-detail-value"')
     expect(page).toContain('v-if="cardPerson(record)" class="project-card-detail-value"')
     expect(page).toContain('v-if="cardTime(record)" class="project-card-detail-value"')
@@ -109,7 +110,21 @@ describe('项目列表紧凑信息卡与轻量状态筛选', () => {
     expect(page).toContain('-webkit-touch-callout: none;')
   })
 
-  it('四个字段行始终保留字段名，待补充和待定解释不再出现', () => {
+  it('点击卡片任意非按钮/链接区域进入编辑，保留各交互区域原行为', () => {
+    expect(page).toContain('@click="openProjectEditFromCard($event, record)"')
+    const start = page.indexOf('function openProjectEditFromCard(')
+    const end = page.indexOf('async function removeProject(', start)
+    expect(start).toBeGreaterThan(-1)
+    const body = page.slice(start, end)
+    expect(body).toContain("target?.closest('button, a, .project-card-menu')")
+    expect(body).toContain('router.push(`/projects/${record.business_id}`)')
+    expect(page).toContain('class="project-card" @click="openProjectEditFromCard($event, record)"')
+    expect(page).toContain('@click="toggleShotCompletion(record)"')
+    expect(page).toContain(':to="{ name: \'project-preview\', params: { id: record.business_id }, query: { mode: \'preview\' } }"')
+    expect(page).toContain('@command="handleProjectCommand($event, record)"')
+  })
+
+  it('卡片只显示字段图标与已有数值，字段名仅留在无障碍名称和提示中', () => {
     for (const locale of [zh, en]) {
       const card = locale.card as Record<string, string>
       expect(Object.keys(card).sort()).toEqual(['content', 'location', 'person', 'time'])
@@ -120,6 +135,8 @@ describe('项目列表紧凑信息卡与轻量状态筛选', () => {
     expect((zh.card as Record<string, string>).time).toBe('时间')
     expect((zh.card as Record<string, string>).location).toBe('地点')
     expect((en.card as Record<string, string>).content).toBe('Shoot type')
+    expect(page).not.toContain('project-card-detail-label')
+    expect(page).toContain(':aria-label="[t(\'projects.card.content\'), cardContent(record)].filter(Boolean).join(\' \')"')
     expect(JSON.stringify(zh)).not.toContain('待补充')
     expect(JSON.stringify(zh)).not.toContain('待定')
     expect(JSON.stringify(en)).not.toContain('not set')
