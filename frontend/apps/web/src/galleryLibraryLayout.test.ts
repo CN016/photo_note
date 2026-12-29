@@ -39,7 +39,7 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(panel).not.toContain("kind: 'text'")
     expect(panel).not.toContain('modelValue.kind === \'text\'')
     // r42：Search 图标改为首页工具栏的放大镜按钮图标，不再是常驻的文本条件页签图标。
-    expect(panel).toContain("import { CollectionTag, Operation, Search, User } from '@element-plus/icons-vue'")
+    expect(panel).toContain("import { CollectionTag, Operation, RefreshLeft, Search, User } from '@element-plus/icons-vue'")
     expect(panel).toContain('class="gallery-search-toggle"')
     expect(panel).toMatch(/<el-icon aria-hidden="true"><Search \/><\/el-icon>/)
     expect(panel).toContain('<template v-if="!hideSearch && searchExpanded">')

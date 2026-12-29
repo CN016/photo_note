@@ -296,7 +296,7 @@ body .gallery-workspace .gallery-text-search .el-input__inner::placeholder {
 }
 
 /*
- * 灵感库首页的紧凑筛选工具栏：搜索收敛为放大镜按钮，颜色/标签/人数为带文字的等宽胶囊，
+ * 灵感库首页的紧凑筛选工具栏：搜索、颜色/标签/人数和清除均只保留图标，
  * 面板只在点击后展开；条件面板与结果行之间不再常驻大搜索框和多余留白。
  */
 body .gallery-workspace .gallery-search-panel.is-toolbar {
@@ -306,6 +306,9 @@ body .gallery-workspace .gallery-search-panel.is-toolbar {
 }
 
 body .gallery-workspace .gallery-search-row.is-toolbar {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  align-items: center;
   gap: 6px;
 }
 
@@ -346,10 +349,10 @@ body .gallery-workspace .gallery-search-toggle:focus-visible {
 
 body .gallery-workspace .gallery-condition-tabs.is-toolbar {
   display: grid;
-  width: auto;
+  width: max-content;
   min-width: 0;
-  flex: 1 1 auto;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-self: center;
+  grid-template-columns: repeat(3, 40px);
   gap: 6px;
   padding: 0;
   border: 0;
@@ -358,37 +361,26 @@ body .gallery-workspace .gallery-condition-tabs.is-toolbar {
   box-shadow: none;
 }
 
-/* 清除筛选位于“标签”和“人数”之间，连同颜色共四列；不再放到整行末尾。 */
-body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
 body .gallery-workspace .gallery-condition-tabs.is-toolbar .gallery-condition-tab {
-  display: flex;
-  width: auto;
+  display: grid;
+  width: 40px;
   height: 40px;
-  min-width: 0;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 8px;
+  place-items: center;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: color-mix(in srgb, var(--surface-overlay) 72%, transparent);
   color: var(--ink-soft);
-  font-size: 13px;
-  font-weight: 500;
   transition: background-color .16s ease, border-color .16s ease, color .16s ease;
 }
 
 body .gallery-workspace .gallery-condition-tabs.is-toolbar .gallery-condition-tab > .el-icon {
-  font-size: 16px;
+  font-size: 18px;
 }
 
 body .gallery-workspace .gallery-condition-tabs.is-toolbar .condition-color-ring {
-  width: 16px;
-  height: 16px;
-  border-width: 2px;
+  width: 18px;
+  height: 18px;
 }
 
 body .gallery-workspace .gallery-condition-tabs.is-toolbar .gallery-condition-tab:hover {
@@ -404,34 +396,26 @@ body .gallery-workspace .gallery-condition-tabs.is-toolbar .gallery-condition-ta
   box-shadow: none;
 }
 
-body .gallery-workspace .gallery-condition-tab .condition-tab-label {
-  font-size: 13px;
-  line-height: 1;
-  white-space: nowrap;
-}
-
 /*
- * 清除筛选与颜色/标签/人数同为工具栏入口：同为 40px 高、圆角 12 的胶囊，
- * 用强调色文字与描边区分“操作”而非“筛选条件”；筛选生效即出现，空结果时仍可用于重置。
+ * 清除筛选是筛选组之外的独立操作，始终位于人数右侧；与筛选入口同为 40px 高、圆角 12，
+ * 用强调色图标与描边区分“操作”而非“筛选条件”；筛选生效即出现，空结果时仍可用于重置。
  */
 body .gallery-workspace .gallery-filter-clear {
-  display: inline-flex;
+  display: grid;
+  width: 40px;
   height: 40px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  padding: 0 6px;
+  place-items: center;
+  padding: 0;
   border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
   border-radius: 12px;
   background: color-mix(in srgb, var(--surface-overlay) 72%, transparent);
   color: var(--accent);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
   cursor: pointer;
   transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+
+body .gallery-workspace .gallery-filter-clear > .el-icon {
+  font-size: 18px;
 }
 
 body .gallery-workspace .gallery-filter-clear:hover {
@@ -445,29 +429,14 @@ body .gallery-workspace .gallery-filter-clear:focus-visible {
   outline-offset: 2px;
 }
 
-/* 320px 级别窄屏且显示清除入口时，五个控件同行最紧：隐藏筛选图标并收紧间距，保证中英文标签完整可读。 */
+/* 320px 级别窄屏只收紧图标间距，不隐藏任何图标或清除入口。 */
 @media (max-width: 340px) {
-  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear {
+  body .gallery-workspace .gallery-search-row.is-toolbar {
     gap: 4px;
   }
 
-  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar {
+  body .gallery-workspace .gallery-condition-tabs.is-toolbar {
     gap: 4px;
-  }
-
-  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar .gallery-condition-tab {
-    gap: 4px;
-    padding: 0 5px;
-  }
-
-  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar .gallery-condition-tab > .el-icon,
-  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar .condition-color-ring {
-    display: none;
-  }
-
-  body .gallery-workspace .gallery-search-row.is-toolbar.has-clear .gallery-filter-clear {
-    padding: 0 4px;
-    font-size: 11px;
   }
 }
 

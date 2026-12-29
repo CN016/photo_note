@@ -113,8 +113,10 @@ describe('选择器复用灵感库色系/标签/人数筛选', () => {
     expect(picker).not.toContain('show-clear')
     expect(picker).not.toContain('@clear')
     expect(picker).not.toContain('gallery-filter-clear')
-    expect(searchPanel).toContain('v-if="toolbar && showClear && option.kind === \'tags\'"')
-    expect(searchPanel).toContain("'has-clear': toolbar && showClear")
+    // r60：清除入口同样作为筛选组外的独立按钮，但选择器仍不传 showClear。
+    expect(searchPanel).toContain('v-if="toolbar && showClear"')
+    expect(searchPanel).not.toContain("option.kind === 'tags'")
+    expect(searchPanel).not.toContain("'has-clear'")
   })
 
   it('搜索与色系/标签/人数条件合并为同一请求，并加载标签供条件面板使用', () => {

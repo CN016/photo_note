@@ -361,15 +361,22 @@ describe('r42 首页搜索工具栏', () => {
     expect(authBody).toContain('searchPanelRef.value?.collapseSearch()')
   })
 
-  it('颜色/标签/人数按钮带短文字标签且等宽：颜色用 conditionColorShort，完整 aria-label/title 保留', () => {
+  it('颜色/标签/人数按钮只显示图标，不再渲染文字标签，完整 aria-label/title 保留', () => {
     const tabsStart = panel.indexOf('class="gallery-condition-tabs"')
     expect(tabsStart).toBeGreaterThan(-1)
     const tabs = panel.slice(tabsStart, panel.indexOf('</nav>', tabsStart))
     expect(tabs).toContain(':aria-label="t(option.label)"')
     expect(tabs).toContain(':title="t(option.label)"')
-    expect(tabs).toContain('v-if="toolbar" class="condition-tab-label"')
-    expect(tabs).toContain("t(option.kind === 'color' ? 'gallery.conditionColorShort' : option.label)")
-    // 完整标签仍指向原有 i18n 键，短标签只影响 toolbar 下的可见文字。
+    expect(tabs).toContain('class="condition-color-ring"')
+    expect(tabs).toContain('<el-icon v-else aria-hidden="true"><component :is="option.icon" /></el-icon>')
+    expect(tabs).not.toContain('condition-tab-label')
+    expect(panel).not.toContain('condition-tab-label')
+    expect(panel).not.toContain("t('gallery.conditionColorShort')")
+    const ring = cssRule(panel, '.condition-color-ring')
+    expect(ring).toContain('conic-gradient(')
+    expect(ring).toContain('-webkit-mask:')
+    expect(ring).toContain('mask: radial-gradient(')
+    // 三个筛选入口仍指向原有 i18n 键，文字只保留在 aria-label/title 中。
     expect(panel).toContain("{ kind: 'color' as const, label: 'gallery.conditionColor' }")
     expect(panel).toContain("{ kind: 'tags' as const, icon: CollectionTag, label: 'gallery.conditionTags' }")
     expect(panel).toContain("{ kind: 'people' as const, icon: User, label: 'gallery.conditionPeople' }")
@@ -382,7 +389,11 @@ describe('r42 首页搜索工具栏', () => {
     expect(panelRule).toContain('max-width: 480px;')
     expect(panelRule).toContain('margin-top: 2px;')
     expect(panelRule).toContain('gap: 6px;')
-    expect(cssRule(refined, '.gallery-search-row.is-toolbar')).toContain('gap: 6px;')
+    const rowRule = cssRule(refined, '.gallery-search-row.is-toolbar')
+    expect(rowRule).toContain('display: grid;')
+    expect(rowRule).toContain('grid-template-columns: 40px minmax(0, 1fr) 40px;')
+    expect(rowRule).toContain('align-items: center;')
+    expect(rowRule).toContain('gap: 6px;')
     // 搜索行本身是 flex 单行；旧布局的纵向大搜索框不再成立。
     expect(cssRule(panel, '.gallery-search-row')).toContain('display: flex;')
     expect(cssRule(panel, '.gallery-search-row')).toContain('align-items: center;')
@@ -394,12 +405,16 @@ describe('r42 首页搜索工具栏', () => {
     expect(cssRule(refined, '.gallery-search-toggle .el-icon')).toContain('font-size: 18px;')
     const tabsRule = cssRule(refined, '.gallery-condition-tabs.is-toolbar')
     expect(tabsRule).toContain('display: grid;')
-    expect(tabsRule).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));')
+    expect(tabsRule).toContain('width: max-content;')
+    expect(tabsRule).toContain('justify-self: center;')
+    expect(tabsRule).toContain('grid-template-columns: repeat(3, 40px);')
     const tabRule = cssRule(refined, '.gallery-condition-tabs.is-toolbar .gallery-condition-tab')
-    expect(tabRule).toContain('display: flex;')
+    expect(tabRule).toContain('display: grid;')
+    expect(tabRule).toContain('width: 40px;')
     expect(tabRule).toContain('height: 40px;')
-    expect(tabRule).toContain('justify-content: center;')
-    expect(cssRule(refined, '.gallery-condition-tab .condition-tab-label')).toContain('white-space: nowrap;')
+    expect(tabRule).toContain('place-items: center;')
+    expect(tabRule).toContain('padding: 0;')
+    expect(refined).not.toContain('condition-tab-label')
     // 工具栏下文本条件面板去掉多余边框与内边距，搜索框保持 40px 高。
     const bodyRule = cssRule(refined, '.gallery-search-panel.is-toolbar .gallery-condition-body.text-condition')
     expect(bodyRule).toContain('padding: 0;')
@@ -646,11 +661,12 @@ describe('r43 日历跳转面板：年/月标题按钮增加下拉箭头', () =>
 })
 
 describe('r43 清除筛选：从结果行移入首页工具栏', () => {
-  it('r56 清除按钮插入筛选组的标签与人数之间，筛选生效即显示且不再依赖结果数量', () => {
+  it('r60 清除按钮固定在筛选组之后、人数右侧，只显示重置图标，筛选生效即显示', () => {
     expect(panel).toContain('showClear?: boolean')
     expect(panel).toContain("const emit = defineEmits<{ 'update:modelValue': [value: GallerySearchState]; clear: [] }>()")
-    // 只有工具栏且 showClear 为真才给行加 has-clear，避免选择器或普通布局被连带改变。
-    expect(panel).toContain(":class=\"{ 'is-toolbar': toolbar, 'has-clear': toolbar && showClear }\"")
+    // 行 class 不再依赖 has-clear，避免清除按钮在筛选组内被重排。
+    expect(panel).toContain(":class=\"{ 'is-toolbar': toolbar }\"")
+    expect(panel).not.toContain("'has-clear'")
     const rowStart = panel.indexOf('class="gallery-search-row"')
     expect(rowStart).toBeGreaterThan(-1)
     const row = panel.slice(rowStart, panel.indexOf('<template v-if="!hideSearch && searchExpanded">', rowStart))
@@ -659,22 +675,28 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
     expect(navStart).toBeGreaterThan(-1)
     expect(navEnd).toBeGreaterThan(-1)
     const clearStart = row.indexOf('class="gallery-filter-clear"')
-    // r56：清除按钮在 nav 内部、标签按钮之后，并在下一轮 people 按钮之前渲染。
-    expect(clearStart).toBeGreaterThan(navStart)
-    expect(clearStart).toBeLessThan(navEnd)
-    expect(row.indexOf('</div>', clearStart)).toBeGreaterThan(clearStart)
+    // 清除按钮在 nav 结束之后渲染，因此 DOM 与视觉顺序都固定在人数右侧。
+    expect(clearStart).toBeGreaterThan(navEnd)
+    expect(row.slice(navEnd, row.indexOf('</div>', navEnd))).toContain('class="gallery-filter-clear"')
     const clearButton = row.slice(row.lastIndexOf('<button', clearStart), row.indexOf('</button>', clearStart) + '</button>'.length)
-    expect(clearButton).toContain('v-if="toolbar && showClear && option.kind === \'tags\'"')
+    expect(clearButton).toContain('v-if="toolbar && showClear"')
+    expect(clearButton).not.toContain('option.kind')
     expect(clearButton).toContain('type="button"')
     expect(clearButton).toContain('class="gallery-filter-clear"')
     expect(clearButton).toContain(':aria-label="t(\'gallery.clearFilters\')"')
     expect(clearButton).toContain(':title="t(\'gallery.clearFilters\')"')
     expect(clearButton).toContain('@click="clearFilters"')
-    // 可见文字用短标签；完整文案留给 aria-label/title，并继续供空态按钮使用。
-    expect(clearButton).toContain("{{ t('gallery.clearFiltersShort') }}")
-    expect(clearButton).not.toContain("{{ t('gallery.clearFilters') }}")
-    expect(panel).toContain("t('gallery.clearFiltersShort')")
+    expect(clearButton).toContain('<el-icon aria-hidden="true"><RefreshLeft /></el-icon>')
+    // 图标按钮不渲染短文字；完整文案留给 aria-label/title 和空态按钮。
+    expect(clearButton).not.toContain('{{')
+    expect(clearButton).not.toContain('clearFiltersShort')
+    expect(panel).toContain("import { CollectionTag, Operation, RefreshLeft, Search, User } from '@element-plus/icons-vue'")
     expect(page).toContain("t('gallery.clearFilters')")
+    // 筛选组内保持颜色→标签→人数，清除位于整个筛选组之后。
+    const options = sliceBetween(panel, 'const conditionOptions = [', ']')
+    expect(options).toContain("{ kind: 'color' as const, label: 'gallery.conditionColor' }")
+    expect(options.indexOf("kind: 'color'")).toBeLessThan(options.indexOf("kind: 'tags'"))
+    expect(options.indexOf("kind: 'tags'")).toBeLessThan(options.indexOf("kind: 'people'"))
     // 条件入口是可再次按下取消的筛选按钮，不是没有对应 tabpanel 的页签。
     expect(row).toContain('role="group"')
     expect(row).not.toContain('role="tab"')
@@ -741,7 +763,7 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
     const resultSummary = sliceBetween(page, '<div class="gallery-result-summary">', '</div>')
     expect(resultSummary).toContain("{{ filtersActive ? t('gallery.foundCount', { count: total }) : t('gallery.count', { count: total }) }}")
     expect(resultSummary).not.toContain('<button')
-    // 空态继续用完整文案的“清除筛选”按钮，与工具栏短标签分工不同。
+    // 空态继续使用完整文案“清除筛选”，工具栏则只保留图标和 aria/title。
     expect(page).toMatch(/<section v-else-if="!loading && !error && filtersActive" class="gallery-empty gallery-filter-empty">/)
     expect(page).toContain('<h2>{{ galleryFilteredEmptyTitle }}</h2>')
     const emptyState = sliceBetween(page, 'class="gallery-empty gallery-filter-empty"', '</section>')
@@ -750,28 +772,25 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
   })
 })
 
-describe('r43 清除筛选样式：工具栏胶囊与 320px 窄屏收紧', () => {
-  it('.gallery-filter-clear 采用 40px 高、圆角 12 的强调色胶囊，缩写内边距且不换行，并限定在灵感库工作区', () => {
+describe('r43 清除筛选样式：图标按钮与 320px 窄屏间距', () => {
+  it('r60 .gallery-filter-clear 为 40px 强调色图标按钮，与筛选入口同高同圆角', () => {
     const rule = cssRule(refined, '.gallery-filter-clear')
     for (const declaration of [
-      'display: inline-flex;',
+      'display: grid;',
+      'width: 40px;',
       'height: 40px;',
-      'flex: 0 0 auto;',
-      'align-items: center;',
-      'justify-content: center;',
-      'padding: 0 6px;',
+      'place-items: center;',
+      'padding: 0;',
       'border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));',
       'border-radius: 12px;',
       'background: color-mix(in srgb, var(--surface-overlay) 72%, transparent);',
       'color: var(--accent);',
-      'font-size: 12px;',
-      'font-weight: 600;',
-      'line-height: 1;',
-      'white-space: nowrap;',
     ]) expect(rule, declaration).toContain(declaration)
     expect(refined).toContain('body .gallery-workspace .gallery-filter-clear {')
+    expect(refined).toContain('body .gallery-workspace .gallery-filter-clear > .el-icon {')
     expect(refined).toContain('body .gallery-workspace .gallery-filter-clear:hover {')
     expect(refined).toContain('body .gallery-workspace .gallery-filter-clear:focus-visible {')
+    expect(cssRule(refined, '.gallery-filter-clear > .el-icon')).toContain('font-size: 18px;')
     const hover = cssRule(refined, '.gallery-filter-clear:hover')
     expect(hover).toContain('border-color: color-mix(in srgb, var(--accent) 42%, var(--line));')
     expect(hover).toContain('background: var(--accent-soft);')
@@ -781,32 +800,29 @@ describe('r43 清除筛选样式：工具栏胶囊与 320px 窄屏收紧', () =>
     expect(focus).toContain('outline-offset: 2px;')
   })
 
-  it('基线工具栏 gap 仍为 6px；max-width: 340px 下仅 has-clear 行收紧 gap、隐藏筛选图标并收紧 clear 内边距', () => {
+  it('r60 320px 窄屏只收紧图标间距，不隐藏筛选或清除图标', () => {
     expect(cssRule(refined, '.gallery-search-row.is-toolbar')).toContain('gap: 6px;')
     const media = mediaBlock(refined, 'max-width: 340px')
-    expect(cssRule(media, '.gallery-search-row.is-toolbar.has-clear')).toContain('gap: 4px;')
-    const tabs = cssRule(media, '.gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar')
-    expect(tabs).toContain('gap: 4px;')
-    const tab = cssRule(media, '.gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar .gallery-condition-tab')
-    expect(tab).toContain('gap: 4px;')
-    expect(tab).toContain('padding: 0 5px;')
-    // 三个筛选入口的图标（颜色环 + 标签/人数图标）在窄屏且显示清除入口时隐藏，保证中英文标签完整可读。
-    const hideStart = media.indexOf('.gallery-condition-tab > .el-icon')
-    expect(hideStart).toBeGreaterThan(-1)
-    const hideRule = media.slice(hideStart, media.indexOf('}', hideStart) + 1)
-    expect(hideRule).toContain('.condition-color-ring')
-    expect(hideRule).toContain('display: none;')
-    expect(cssRule(media, '.gallery-filter-clear')).toContain('padding: 0 4px;')
-    expect(cssRule(media, '.gallery-filter-clear')).toContain('font-size: 11px;')
-    // 收紧规则都挂在 is-toolbar.has-clear 行下，普通工具栏与选择器不受影响。
-    expect(media).toContain('.gallery-search-row.is-toolbar.has-clear {')
+    expect(cssRule(media, '.gallery-search-row.is-toolbar')).toContain('gap: 4px;')
+    expect(cssRule(media, '.gallery-condition-tabs.is-toolbar')).toContain('gap: 4px;')
+    expect(media).not.toContain('display: none')
+    expect(media).not.toContain('condition-color-ring')
+    expect(media).not.toContain('.gallery-filter-clear')
+    // 窄屏不隐藏任何入口，四个操作按钮继续保持 40px 高度和宽度。
+    expect(cssRule(refined, '.gallery-filter-clear')).toContain('width: 40px;')
+    expect(cssRule(refined, '.gallery-condition-tabs.is-toolbar .gallery-condition-tab')).toContain('width: 40px;')
     expect(refined).toContain('@media (max-width: 340px) {')
   })
 
-  it('r56 清除入口与颜色/标签/人数同组：has-clear 时四列等宽，仍位于人数左侧', () => {
-    const rule = cssRule(refined, '.gallery-search-row.is-toolbar.has-clear .gallery-condition-tabs.is-toolbar')
-    expect(rule).toContain('grid-template-columns: repeat(4, minmax(0, 1fr));')
-    expect(panel).toContain('v-if="toolbar && showClear && option.kind === \'tags\'"')
+  it('r60 行网格固定为搜索、筛选组、清除三列；筛选组保持颜色→标签→人数，清除不在组内重排', () => {
+    const row = cssRule(refined, '.gallery-search-row.is-toolbar')
+    expect(row).toContain('grid-template-columns: 40px minmax(0, 1fr) 40px;')
+    const tabs = cssRule(refined, '.gallery-condition-tabs.is-toolbar')
+    expect(tabs).toContain('grid-template-columns: repeat(3, 40px);')
+    expect(tabs).toContain('justify-self: center;')
+    expect(refined).not.toContain('.gallery-search-row.is-toolbar.has-clear')
+    expect(panel).toContain('v-if="toolbar && showClear"')
+    expect(panel).not.toContain("'has-clear'")
     expect(page).toContain(':show-clear="filtersActive"')
   })
 })
@@ -819,7 +835,7 @@ describe('r43 中英文文案：新增 clearFiltersShort', () => {
     expect(enKeys.sort()).toEqual(zhKeys.sort())
     expect(zhKeys.filter(key => key.startsWith('clearFilters')).sort()).toEqual(['clearFilters', 'clearFiltersShort'])
     expect(enKeys.filter(key => key.startsWith('clearFilters')).sort()).toEqual(['clearFilters', 'clearFiltersShort'])
-    // 工具栏可见短线文案保留中文四字；英文工具栏用 Clear，空态与无障碍标签仍用完整 Clear filters。
+    // 历史短文案键保留兼容；当前工具栏已改为纯图标，空态与无障碍标签仍用完整 Clear filters。
     expect(zh.clearFiltersShort).toBe('清除筛选')
     expect(en.clearFiltersShort).toBe('Clear')
     expect(zh.clearFilters).toBe('清除筛选')

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CollectionTag, Operation, Search, User } from '@element-plus/icons-vue'
+import { CollectionTag, Operation, RefreshLeft, Search, User } from '@element-plus/icons-vue'
 import type { TagRecord } from '../api/types'
 import {
   applyGalleryPeoplePreset,
@@ -22,9 +22,9 @@ const props = defineProps<{
   tagsLoading?: boolean
   /** 选择器等外部容器自带搜索框时，只复用色系/标签/人数条件而不重复渲染文本搜索。 */
   hideSearch?: boolean
-  /** 灵感库首页的紧凑工具栏：搜索收敛为放大镜图标，颜色/标签/人数改为带文字的等宽筛选按钮。 */
+  /** 灵感库首页的紧凑工具栏：搜索、颜色/标签/人数和清除都使用图标按钮，完整文案留在 aria-label/title。 */
   toolbar?: boolean
-  /** 首页工具栏是否显示“清除筛选”入口；插在“标签”和“人数”之间，筛选生效即出现，不受结果数量影响。 */
+  /** 首页工具栏是否显示“清除筛选”入口；位于人数右侧，筛选生效即出现，不受结果数量影响。 */
   showClear?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: GallerySearchState]; clear: [] }>()
@@ -312,7 +312,7 @@ watch(() => props.modelValue.color, color => {
 
 <template>
   <section class="gallery-search-panel" :class="{ 'is-toolbar': toolbar }" :aria-label="t('gallery.searchConditions')">
-    <div class="gallery-search-row" :class="{ 'is-toolbar': toolbar, 'has-clear': toolbar && showClear }">
+    <div class="gallery-search-row" :class="{ 'is-toolbar': toolbar }">
       <!-- 首页工具栏默认只保留放大镜图标；点击后展开搜索输入，避免常驻的大搜索框占据视觉。 -->
       <button
         v-if="toolbar && !hideSearch"
@@ -340,22 +340,21 @@ watch(() => props.modelValue.color, color => {
           >
             <span v-if="option.kind === 'color'" class="condition-color-ring" aria-hidden="true" />
             <el-icon v-else aria-hidden="true"><component :is="option.icon" /></el-icon>
-            <span v-if="toolbar" class="condition-tab-label">{{ t(option.kind === 'color' ? 'gallery.conditionColorShort' : option.label) }}</span>
             <span v-if="!toolbar && modelValue.kind === option.kind && conditionHasValue" class="condition-active-dot" aria-hidden="true" />
-          </button>
-          <!-- 清除筛选紧挨“人数”左侧；只在该按钮所在迭代插入一次，筛选生效即显示，结果为空时也不会消失。 -->
-          <button
-            v-if="toolbar && showClear && option.kind === 'tags'"
-            type="button"
-            class="gallery-filter-clear"
-            :aria-label="t('gallery.clearFilters')"
-            :title="t('gallery.clearFilters')"
-            @click="clearFilters"
-          >
-            {{ t('gallery.clearFiltersShort') }}
           </button>
         </template>
       </nav>
+      <!-- 清除是筛选之外的独立操作，固定在人数右侧；筛选生效即显示，结果为空时也不会消失。 -->
+      <button
+        v-if="toolbar && showClear"
+        type="button"
+        class="gallery-filter-clear"
+        :aria-label="t('gallery.clearFilters')"
+        :title="t('gallery.clearFilters')"
+        @click="clearFilters"
+      >
+        <el-icon aria-hidden="true"><RefreshLeft /></el-icon>
+      </button>
     </div>
 
     <template v-if="!hideSearch && searchExpanded">
@@ -508,8 +507,8 @@ watch(() => props.modelValue.color, color => {
 .gallery-condition-tab > .el-icon { font-size: 18px; }
 .gallery-condition-tab:hover { background: var(--surface-soft); color: var(--ink); }
 .gallery-condition-tab:active { transform: scale(.95); }
-/* 色系入口使用单线空心圆环，与搜索、标签和人数图标保持同一视觉重量。 */
-.condition-color-ring { width: 20px; height: 20px; flex: none; box-sizing: border-box; border: 3px solid currentColor; border-radius: 50%; background: transparent; }
+/* 色系入口用彩色色轮代替文字；遮罩只镂空中心，保留与线性图标接近的视觉重量。 */
+.condition-color-ring { width: 20px; height: 20px; flex: none; box-sizing: border-box; border: 0; border-radius: 50%; background: conic-gradient(from 210deg, #ff453a, #ff9f0a, #ffd60a, #30d158, #64d2ff, #0a84ff, #5e5ce6, #bf5af2, #ff453a); -webkit-mask: radial-gradient(circle, transparent 0 34%, #000 36%); mask: radial-gradient(circle, transparent 0 34%, #000 36%); }
 .gallery-condition-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .gallery-condition-tab.active { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent); }
 .condition-active-dot { position: absolute; top: 8px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface-overlay); }
