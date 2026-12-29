@@ -707,6 +707,52 @@ function resetFilters() {
   sort.value = 'created_desc'
 }
 
+let searchResultScrollTimer: number | undefined
+let searchResultScrollFrame: number | undefined
+let searchResultScrollUntil = 0
+
+/** 搜索结果区节点：有图时取网格，空结果时取空态，保证实时结果滚动后仍有明确落点。 */
+function searchResultTarget(): HTMLElement | undefined {
+  return galleryRoot.value?.querySelector<HTMLElement>('.inspiration-grid, .gallery-empty') ?? undefined
+}
+
+/** 把实时搜索结果区滚到视口顶部；输入法弹出后搜索栏上移，结果不能被日历和筛选区挡在下方。 */
+function scrollSearchResultsToTop(): void {
+  if (searchResultScrollFrame !== undefined) cancelAnimationFrame(searchResultScrollFrame)
+  searchResultScrollFrame = requestAnimationFrame(() => {
+    searchResultScrollFrame = undefined
+    const target = searchResultTarget()
+    if (!target) return
+    // 直接滚到目标文档坐标，绕过 html 的 scroll-padding-top，避免顶部残留被裁切的结果统计行。
+    const top = target.getBoundingClientRect().top + window.scrollY
+    window.scrollTo({ top, behavior: 'smooth' })
+  })
+}
+
+/** 搜索框聚焦后立即滚动，并在输入法改变视口高度后再校正一次，避免键盘弹出中断滚动。 */
+function handleSearchFocus(): void {
+  searchResultScrollUntil = performance.now() + 1200
+  window.clearTimeout(searchResultScrollTimer)
+  scrollSearchResultsToTop()
+  searchResultScrollTimer = window.setTimeout(() => {
+    searchResultScrollTimer = undefined
+    scrollSearchResultsToTop()
+  }, 320)
+}
+
+function handleSearchBlur(): void {
+  searchResultScrollUntil = 0
+  if (searchResultScrollTimer !== undefined) {
+    window.clearTimeout(searchResultScrollTimer)
+    searchResultScrollTimer = undefined
+  }
+}
+
+/** 输入法弹出或收起会触发视口尺寸变化；仅在搜索聚焦后的短窗口内保持结果区在顶部。 */
+function handleSearchViewportResize(): void {
+  if (performance.now() <= searchResultScrollUntil) scrollSearchResultsToTop()
+}
+
 /** 将双指距离吸附到有限列数档位，并短暂显示位置滑块反馈缩放手势。 */
 function changeGridZoom(next: number) {
   const nextZoom = Math.max(.05, Math.min(4, next))
@@ -843,6 +889,8 @@ onMounted(async () => {
   })
   resizeGrid()
   window.addEventListener('resize', resizeGrid, { passive: true })
+  window.addEventListener('resize', handleSearchViewportResize)
+  window.visualViewport?.addEventListener('resize', handleSearchViewportResize)
   window.addEventListener('scroll', gesture.cancel, true)
   window.addEventListener('scroll', updateGridNavigation, { passive: true })
   updateGridNavigation()
@@ -890,7 +938,7 @@ onMounted(async () => {
   const item = items.value.find(item => item.business_id === saved.imageID)
   if (item && card) showImageMenu(item, card, saved.x, saved.y, saved.menuScroll)
 })
-onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspirationDetails.clear(); openVersion += 1; menuVersion += 1; disposeMenu?.(); gesture.cancel(); manageMode.value = false; selectedImageIDs.value = []; window.removeEventListener('resize', resizeGrid); window.removeEventListener('scroll', gesture.cancel, true); window.removeEventListener('scroll', updateGridNavigation); window.clearTimeout(gridNavFrame); window.clearTimeout(gridFocusFrame); tagsVersion += 1; window.clearInterval(processingTimer); if (searchTimer !== undefined) window.clearTimeout(searchTimer); requestVersion += 1 })
+onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspirationDetails.clear(); openVersion += 1; menuVersion += 1; disposeMenu?.(); gesture.cancel(); manageMode.value = false; selectedImageIDs.value = []; window.removeEventListener('resize', resizeGrid); window.removeEventListener('resize', handleSearchViewportResize); window.visualViewport?.removeEventListener('resize', handleSearchViewportResize); window.removeEventListener('scroll', gesture.cancel, true); window.removeEventListener('scroll', updateGridNavigation); window.clearTimeout(gridNavFrame); window.clearTimeout(gridFocusFrame); tagsVersion += 1; window.clearInterval(processingTimer); if (searchTimer !== undefined) window.clearTimeout(searchTimer); if (searchResultScrollTimer !== undefined) window.clearTimeout(searchResultScrollTimer); if (searchResultScrollFrame !== undefined) cancelAnimationFrame(searchResultScrollFrame); requestVersion += 1 })
 </script>
 
 <template>
@@ -900,7 +948,7 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
 
       <InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />
 
-      <GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="filtersActive" toolbar @clear="resetFilters" />
+      <GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="filtersActive" toolbar @clear="resetFilters" @search-focus="handleSearchFocus" @search-blur="handleSearchBlur" />
 
       <div v-if="items.length" class="gallery-meta">
         <div class="gallery-result-summary"><span>{{ filtersActive ? t('gallery.foundCount', { count: total }) : t('gallery.count', { count: total }) }}</span></div>

@@ -35,7 +35,7 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(theme).toContain('padding-top: env(safe-area-inset-top) !important;')
   })
 
-  it('搜索面板移除独立文本条件页签，文本搜索改为条件行下方常驻输入并与其他条件同时生效', () => {
+  it('搜索面板移除独立文本条件页签，文本搜索通过 Teleport 常驻为悬浮层并与其他条件同时生效', () => {
     const panel = source('./components/GallerySearchPanel.vue')
     expect(panel).not.toContain('conditionText')
     expect(panel).not.toContain("kind: 'text'")
@@ -44,9 +44,12 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(panel).toContain("import { CollectionTag, Operation, RefreshLeft, Search, User } from '@element-plus/icons-vue'")
     expect(panel).not.toContain('class="gallery-search-toggle"')
     expect(panel).not.toContain('searchExpanded')
-    expect(panel).toContain('<template v-if="!hideSearch">')
+    expect(panel).toContain('<Teleport v-if="!hideSearch" to="body" :disabled="!toolbar">')
+    expect(panel).toContain('<div class="gallery-condition-body text-condition" :class="{ \'gallery-floating-search\': toolbar }">')
+    expect(panel).toContain('@focus="emit(\'search-focus\')"')
+    expect(panel).toContain('@blur="emit(\'search-blur\')"')
     expect(panel).toContain('<template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>')
-    expect(panel).toMatch(/<div class="gallery-condition-body text-condition">\s*<el-input/)
+    expect(panel).toMatch(/<el-input[\s\S]*?<\/el-input>/)
     expect(panel).toContain('switchGallerySearchKind(props.modelValue, kind)')
     expect(panel).toContain('repeat(3, 40px)')
     expect(panel).toContain('repeat(3, 38px)')

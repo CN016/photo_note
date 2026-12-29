@@ -27,7 +27,7 @@ const props = defineProps<{
   /** 首页工具栏是否显示“清除筛选”入口；位于人数右侧，筛选生效即出现，不受结果数量影响。 */
   showClear?: boolean
 }>()
-const emit = defineEmits<{ 'update:modelValue': [value: GallerySearchState]; clear: [] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: GallerySearchState]; clear: []; 'search-focus': []; 'search-blur': [] }>()
 const { t } = useI18n()
 const wheel = ref<HTMLButtonElement>()
 const brightnessTrack = ref<HTMLButtonElement>()
@@ -323,8 +323,9 @@ watch(() => props.modelValue.color, color => {
       </button>
     </div>
 
-    <template v-if="!hideSearch">
-      <div class="gallery-condition-body text-condition">
+    <!-- 首页工具栏使用悬浮搜索栏，Teleport 到 body 避免被页面内容或滚动容器裁切；选择器仍传 hide-search 隐藏。 -->
+    <Teleport v-if="!hideSearch" to="body" :disabled="!toolbar">
+      <div class="gallery-condition-body text-condition" :class="{ 'gallery-floating-search': toolbar }">
         <el-input
           ref="searchInput"
           :model-value="modelValue.query"
@@ -332,11 +333,13 @@ watch(() => props.modelValue.color, color => {
           :aria-label="t('gallery.searchPlaceholder')"
           clearable
           @update:model-value="setQuery"
+          @focus="emit('search-focus')"
+          @blur="emit('search-blur')"
         >
           <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
         </el-input>
       </div>
-    </template>
+    </Teleport>
 
     <div v-if="modelValue.kind === 'color'" class="color-filter-row">
       <button type="button" class="color-filter-toggle" :aria-expanded="colorExpanded" @click="colorExpanded = !colorExpanded">
