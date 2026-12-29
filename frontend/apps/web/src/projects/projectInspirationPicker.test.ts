@@ -97,7 +97,7 @@ describe('选择器复用灵感库色系/标签/人数筛选', () => {
     // 文本搜索已改为悬浮输入；选择器传 hide-search 时只隐藏组件自带搜索框，保留自己的搜索框。
     expect(searchPanel).toContain('toolbar?: boolean')
     expect(searchPanel).toContain('<Teleport v-if="!hideSearch" to="body" :disabled="!toolbar">')
-    expect(searchPanel).toContain('<div class="gallery-condition-body text-condition" :class="{ \'gallery-floating-search\': toolbar }">')
+    expect(searchPanel).toContain('<div v-if="!toolbar || searchOpen" class="gallery-condition-body text-condition" :class="{ \'gallery-floating-search\': toolbar }">')
     // 灵感库首页改为传 toolbar 使用紧凑工具栏；选择器仍只传 hide-search，不传 toolbar。
     expect(pickerTemplate).toMatch(/<GallerySearchPanel[^>]*hide-search[^>]*\/>/)
     expect(pickerTemplate).not.toMatch(/<GallerySearchPanel[^>]*\btoolbar\b[^>]*\/>/)

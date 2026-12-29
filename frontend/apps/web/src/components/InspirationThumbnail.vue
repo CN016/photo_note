@@ -33,9 +33,9 @@ const element = ref<HTMLElement | null>(null)
 const detailImage = ref<HTMLImageElement | null>(null)
 const previewUrl = ref<string | null>(null)
 const detailUrl = ref<string | null>(null)
+const previewReady = ref(false)
 const detailReady = ref(false)
 const failed = ref(false)
-const loading = ref(false)
 const imageSize = ref({ width: 0, height: 0 })
 const frameSize = ref({ width: 0, height: 0 })
 const resolvedDocument = ref<EditorDocument | null>(null)
@@ -94,6 +94,12 @@ function imageLoaded(event: Event): void {
   imageSize.value = { width: image.naturalWidth, height: image.naturalHeight }
 }
 
+/** 预览图完成解码后再撤下灰块，避免对象地址已生成但首帧尚未绘制的空白间隙。 */
+function previewImageLoaded(event: Event): void {
+  imageLoaded(event)
+  previewReady.value = true
+}
+
 function detailLoaded(): void {
   detailReady.value = true
 }
@@ -107,7 +113,6 @@ function detailImageLoaded(event: Event): void {
 /** 先绘制低清预览；高清图加载完成后仅用透明度交接像素，避免布局跳动。 */
 async function loadPreview(): Promise<void> {
   const version = ++previewVersion
-  loading.value = true
   failed.value = false
   try {
     let blob = await (props.loadImage ? props.loadImage(imageKey.value) : loadThumbnail(imageKey.value, props.record.file_hash || ''))
@@ -127,8 +132,6 @@ async function loadPreview(): Promise<void> {
     previewUrl.value = url
   } catch {
     if (version === previewVersion) failed.value = true
-  } finally {
-    if (version === previewVersion) loading.value = false
   }
 }
 
@@ -175,6 +178,7 @@ function resetImages(): void {
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
   previewUrl.value = null
   detailUrl.value = null
+  previewReady.value = false
   detailReady.value = false
   resolvedDocument.value = null
   detailRequested = false
@@ -207,10 +211,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="element" class="thumbnail-frame" :class="{ 'has-detail': detailReady, 'fit-contain': props.fit === 'contain' }" :aria-label="imageLabel">
-    <img v-if="previewUrl" class="thumbnail-image thumbnail-preview" :src="previewUrl" :alt="imageName" loading="eager" draggable="false" @load="imageLoaded" />
+    <img v-if="previewUrl" class="thumbnail-image thumbnail-preview" :src="previewUrl" :alt="imageName" loading="eager" draggable="false" @load="previewImageLoaded" />
     <img v-if="detailUrl" ref="detailImage" class="thumbnail-image thumbnail-detail" :class="{ ready: detailReady }" :src="detailUrl" :alt="imageName" loading="eager" draggable="false" @load="detailImageLoaded" />
+    <span v-if="!previewReady && !detailReady && !failed" class="thumbnail-skeleton" aria-hidden="true"></span>
     <span v-if="failed && !previewUrl && !detailUrl" class="thumbnail-state">{{ t('gallery.imageUnavailable') }}</span>
-    <span v-else-if="loading && !previewUrl" class="thumbnail-state" aria-hidden="true"></span>
     <span
       v-for="anchor in anchors"
       :key="anchor.id"
@@ -231,6 +235,9 @@ onBeforeUnmount(() => {
 .thumbnail-detail { opacity: 0; transform: scale(1.008); transition: opacity 420ms ease, transform 520ms ease; }
 .thumbnail-detail.ready { opacity: 1; transform: scale(1); }
 .thumbnail-frame.has-detail .thumbnail-preview { opacity: 0; }
+.thumbnail-skeleton { position: absolute; z-index: 0; inset: 0; overflow: hidden; background: var(--surface-muted); }
+.thumbnail-skeleton::after { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--ink) 10%, transparent) 45%, transparent 70%); content: ''; transform: translateX(-100%); animation: thumbnail-skeleton-shimmer 1.4s ease-in-out infinite; }
+@keyframes thumbnail-skeleton-shimmer { to { transform: translateX(100%); } }
 .thumbnail-state { position: relative; z-index: 2; }
 .thumbnail-anchor { position: absolute; z-index: 3; width: 0; height: 0; pointer-events: none; }
 .thumbnail-anchor-title {
@@ -259,5 +266,6 @@ onBeforeUnmount(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .thumbnail-preview, .thumbnail-detail { transition: none; }
+  .thumbnail-skeleton::after { animation: none; }
 }
 </style>

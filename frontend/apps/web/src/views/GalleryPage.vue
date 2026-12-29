@@ -21,7 +21,6 @@ import { ArrowDown, Check, Close, Delete, Download, PictureFilled, Plus, Search,
 import CreateFab from '../components/CreateFab.vue'
 import InspirationThumbnail from '../components/InspirationThumbnail.vue'
 import InspirationCalendarSearch from '../components/InspirationCalendarSearch.vue'
-import InspirationLibraryTools from '../components/InspirationLibraryTools.vue'
 import GallerySearchPanel from '../components/GallerySearchPanel.vue'
 import { useAuthStore } from '../stores/auth'
 import type { InspirationLibraryFilters, InspirationProjectSummary, ProjectSummary } from '../api/types'
@@ -100,8 +99,8 @@ onActivated(() => {
 })
 const galleryRoot = ref<HTMLElement>()
 useGallerySectionSwipe(galleryRoot, 'list')
-const libraryTools = ref<InstanceType<typeof InspirationLibraryTools>>()
 const contentZoom = ref<InstanceType<typeof ContentZoom>>()
+const loadMoreSentinel = ref<HTMLElement | null>(null)
 const gridColumns = ref(DEFAULT_GALLERY_COLUMNS)
 const gridZoom = ref(1)
 const gridNavTop = ref(0)
@@ -225,8 +224,7 @@ function openRelated(projectID: string, x: number, y: number) {
     filters: JSON.parse(JSON.stringify(libraryFilters.value)), items: [...items.value], page: page.value, total: total.value,
     calendarMonth: calendarMonth.value,
     scroll: window.scrollY, imageID: activeImage, menuPage: 0, menuScroll: menuState.value?.scroll ?? 0,
-    toolsScroll: document.querySelector('.activity-scroll')?.scrollLeft ?? 0,
-    tools: libraryTools.value!.snapshot(), zoom: contentZoom.value!.snapshot(),
+    zoom: contentZoom.value!.snapshot(),
   })
   void router.push({ path: `/projects/${projectID}`, query: { from: 'gallery', returnKey: key } })
 }
@@ -569,14 +567,22 @@ const page = ref(1)
 const total = ref(0)
 const pageSize = 20
 const loading = ref(false)
+const loadingMore = ref(false)
 const tagsLoading = ref(false)
 const error = ref('')
 const auth = useAuthStore()
 const libraryFilters = ref<InspirationLibraryFilters>({})
 const libraryRevision = ref(0)
-/** 顶部日历检索的浏览月份；项目筛选统计跟随同一月份，选中日期仍保存在 libraryFilters。 */
+/** 顶部日历检索的浏览月份；选中日期仍保存在 libraryFilters。 */
 const calendarMonth = ref(galleryMonthOf(galleryChinaDay()))
 const hasMore = computed(() => items.value.length < total.value)
+/** 首屏为空时直接用一页骨架占位；加载更多时只补当前剩余页的占位，不用空白按钮等待。 */
+const skeletonCount = computed(() => {
+  if (!loading.value) return 0
+  if (!items.value.length) return Math.min(pageSize, total.value || pageSize)
+  if (!loadingMore.value) return 0
+  return Math.min(pageSize, Math.max(0, total.value - items.value.length) || pageSize)
+})
 const selectedImages = computed(() => items.value.filter(item => selectedImageIDs.value.includes(item.business_id)))
 const selectedImageCount = computed(() => selectedImages.value.length)
 const activeFilterSummary = computed(() => galleryFilterSummary(gallerySearch.value, libraryFilters.value))
@@ -630,6 +636,7 @@ function errorText(cause: unknown): string {
 async function loadPage(nextPage = 1) {
   const version = ++requestVersion
   loading.value = true
+  loadingMore.value = nextPage > 1
   error.value = ''
   try {
     const requestOptions = inspirationRequestOptions(gallerySearch.value, sort.value, libraryFilters.value)
@@ -643,12 +650,22 @@ async function loadPage(nextPage = 1) {
   finally {
     if (version === requestVersion) {
       loading.value = false
+      loadingMore.value = false
       if (colorSearchQueued) {
         colorSearchQueued = false
         void loadPage(1)
       }
+      void nextTick(() => maybeLoadMore())
     }
   }
+}
+
+/** 无限滚动：接近已加载结果末尾时自动取下一页，不再让用户点击“加载更多”。 */
+function maybeLoadMore(): void {
+  if (!active.value || restoring || loading.value || error.value || !hasMore.value) return
+  const sentinel = loadMoreSentinel.value
+  if (!sentinel) return
+  if (sentinel.getBoundingClientRect().top <= window.innerHeight + 600) void loadPage(page.value + 1)
 }
 
 /** 标签获取失败不影响图库浏览；筛选请求始终由后端分页执行。 */
@@ -893,6 +910,7 @@ onMounted(async () => {
   window.visualViewport?.addEventListener('resize', handleSearchViewportResize)
   window.addEventListener('scroll', gesture.cancel, true)
   window.addEventListener('scroll', updateGridNavigation, { passive: true })
+  window.addEventListener('scroll', maybeLoadMore, { passive: true })
   updateGridNavigation()
   void loadTags()
   if (applyRouteTagFilter()) { void loadPage(); return }
@@ -925,12 +943,9 @@ onMounted(async () => {
   }
   libraryFilters.value = restoredFilters; items.value = saved.items; page.value = saved.page; total.value = saved.total
   appliedRequest = JSON.parse(JSON.stringify(inspirationRequestOptions(gallerySearch.value, sort.value, libraryFilters.value))) as ReturnType<typeof inspirationRequestOptions>
-  await libraryTools.value?.restore(saved.tools || { year: Number(calendarMonth.value.slice(0, 4)) })
   if (!alive) return
   await nextTick(); restoring = false
   contentZoom.value?.restore(saved.zoom)
-  const activityScroll = document.querySelector('.activity-scroll')
-  if (activityScroll) activityScroll.scrollLeft = saved.toolsScroll
   // 隐藏标签页会暂停 requestAnimationFrame；nextTick 后强制布局即可，不等待动画帧。
   void galleryRoot.value?.offsetHeight
   window.scrollTo(0, saved.scroll)
@@ -938,7 +953,7 @@ onMounted(async () => {
   const item = items.value.find(item => item.business_id === saved.imageID)
   if (item && card) showImageMenu(item, card, saved.x, saved.y, saved.menuScroll)
 })
-onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspirationDetails.clear(); openVersion += 1; menuVersion += 1; disposeMenu?.(); gesture.cancel(); manageMode.value = false; selectedImageIDs.value = []; window.removeEventListener('resize', resizeGrid); window.removeEventListener('resize', handleSearchViewportResize); window.visualViewport?.removeEventListener('resize', handleSearchViewportResize); window.removeEventListener('scroll', gesture.cancel, true); window.removeEventListener('scroll', updateGridNavigation); window.clearTimeout(gridNavFrame); window.clearTimeout(gridFocusFrame); tagsVersion += 1; window.clearInterval(processingTimer); if (searchTimer !== undefined) window.clearTimeout(searchTimer); if (searchResultScrollTimer !== undefined) window.clearTimeout(searchResultScrollTimer); if (searchResultScrollFrame !== undefined) cancelAnimationFrame(searchResultScrollFrame); requestVersion += 1 })
+onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspirationDetails.clear(); openVersion += 1; menuVersion += 1; disposeMenu?.(); gesture.cancel(); manageMode.value = false; selectedImageIDs.value = []; window.removeEventListener('resize', resizeGrid); window.removeEventListener('resize', handleSearchViewportResize); window.visualViewport?.removeEventListener('resize', handleSearchViewportResize); window.removeEventListener('scroll', gesture.cancel, true); window.removeEventListener('scroll', updateGridNavigation); window.removeEventListener('scroll', maybeLoadMore); window.clearTimeout(gridNavFrame); window.clearTimeout(gridFocusFrame); tagsVersion += 1; window.clearInterval(processingTimer); if (searchTimer !== undefined) window.clearTimeout(searchTimer); if (searchResultScrollTimer !== undefined) window.clearTimeout(searchResultScrollTimer); if (searchResultScrollFrame !== undefined) cancelAnimationFrame(searchResultScrollFrame); requestVersion += 1 })
 </script>
 
 <template>
@@ -1026,10 +1041,13 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
         <p class="eyebrow">{{ t('gallery.emptyTitle') }}</p><h2>{{ t('gallery.emptyText') }}</h2>
       </section>
 
-      <div v-if="loading && !items.length" class="gallery-loading" role="status"><span class="loading-dot"></span>{{ t('common.loading') }}</div>
-      <div v-if="hasMore" class="load-more-wrap"><el-button :disabled="loading" @click="loadPage(page + 1)">{{ loading ? t('common.loading') : t('gallery.loadMore') }}</el-button></div>
+      <!-- 自动翻页哨兵位于真实网格之后、骨架之前，滚动接近时自动加载下一页。 -->
+      <div ref="loadMoreSentinel" class="gallery-load-sentinel" aria-hidden="true" />
+      <section v-if="skeletonCount" class="inspiration-grid gallery-skeleton-grid" :style="{ '--grid-columns': gridColumns }" aria-hidden="true">
+        <span v-for="n in skeletonCount" :key="`gallery-skeleton-${n}`" class="gallery-skeleton-card" />
+      </section>
+      <span v-if="loading" class="sr-only" role="status">{{ t('common.loading') }}</span>
 
-      <InspirationLibraryTools ref="libraryTools" v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />
     </main>
     <Transition name="gallery-manage-bar">
       <section v-if="manageMode" class="gallery-manage-bar" role="toolbar" :aria-label="t('contextMenu.manageImage')">
@@ -1067,8 +1085,11 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
 .gallery-main { padding-top: 14px; }
 .gallery-workspace { --gallery-grid-zoom: 1; }
 .gallery-grid-zoom { display: block; }
-.gallery-main :deep(.load-more-wrap) { margin: 16px 0 8px; }
-.gallery-main :deep(.library-board) { margin-top: 12px; margin-bottom: 10px; }
+.gallery-load-sentinel { width: 100%; height: 1px; }
+.gallery-skeleton-grid { margin: 6px 0 0; pointer-events: none; }
+.gallery-skeleton-card { position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--gallery-thumbnail-radius, 3px); background: var(--surface-muted); }
+.gallery-skeleton-card::after { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--ink) 10%, transparent) 45%, transparent 70%); content: ''; transform: translateX(-100%); animation: gallery-skeleton-shimmer 1.4s ease-in-out infinite; }
+@keyframes gallery-skeleton-shimmer { to { transform: translateX(100%); } }
 .gallery-workspace > .workspace-footer { padding-top: 10px; padding-bottom: 12px; }
 .gallery-create-fab :deep(.create-fab) { bottom: calc(86px + env(safe-area-inset-bottom)); }
 .gallery-meta { justify-content: space-between; margin: 6px 0 6px; }
@@ -1116,7 +1137,7 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
 .gallery-side-nav.dragging .gallery-side-nav-thumb { left: 5px; width: 28px; height: 40px; box-shadow: 0 3px 12px rgb(0 0 0 / 26%); }
 .inspiration-card { position: relative; border-radius: var(--gallery-thumbnail-radius, 3px); scroll-margin-top: 78px; -webkit-touch-callout: none; }
 .inspiration-card.is-zoom-focus :deep(.thumbnail-frame) { outline: 3px solid var(--accent); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .gallery-grid-move, .gallery-manage-bar-enter-active, .gallery-manage-bar-leave-active { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gallery-grid-move, .gallery-manage-bar-enter-active, .gallery-manage-bar-leave-active { transition: none; } .gallery-skeleton-card::after { animation: none; } }
 .inspiration-card img { -webkit-user-drag: none; }
 .inspiration-card:focus-visible { outline: none; }
 .inspiration-card :deep(.thumbnail-frame) { aspect-ratio: 2 / 3; border: 0 !important; border-radius: var(--gallery-thumbnail-radius, 3px) !important; background: transparent !important; box-shadow: none !important; }
@@ -1133,8 +1154,6 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
   .gallery-create-fab :deep(.create-fab) { bottom: calc(78px + env(safe-area-inset-bottom)); }
   /* 结果统计与排序行收紧为 32px 可视高度，减少搜索框与图片网格之间的空白。 */
   .gallery-meta { margin: 2px 0 3px; min-height: 28px; }
-  .gallery-main :deep(.load-more-wrap) { margin: 10px 0 4px; }
-  .gallery-main :deep(.library-board) { margin-top: 8px; margin-bottom: 6px; }
   .gallery-workspace > .workspace-footer { padding-top: 8px; padding-bottom: 8px; }
   .gallery-sort-button { min-height: 28px; padding-inline: 4px; }
   .gallery-manage-bar { right: 10px; bottom: calc(82px + env(safe-area-inset-bottom)); left: 10px; width: auto; flex-wrap: wrap; transform: none; padding: 8px 10px; }

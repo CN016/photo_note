@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CollectionTag, Operation, RefreshLeft, Search, User } from '@element-plus/icons-vue'
 import type { TagRecord } from '../api/types'
@@ -41,7 +41,11 @@ const rememberedSaturation = ref(1)
 const peopleAdvanced = ref(false)
 // 颜色条件被恢复（例如从灵感图详情返回选择器）时直接展开色环，避免选中色系却看不到已选颜色。
 const colorExpanded = ref(props.modelValue.kind === 'color')
+const searchOpen = ref(false)
+const searchFocused = ref(false)
 const searchInput = ref<{ focus: () => void } | null>(null)
+const searchTrigger = ref<HTMLButtonElement | null>(null)
+let searchBlurTimer: number | undefined
 let wheelPointerID: number | null = null
 let brightnessPointerID: number | null = null
 
@@ -93,10 +97,43 @@ function setQuery(value: string) {
   patch({ query: value })
 }
 
-/** 工具栏“清除筛选”：交由首页执行完整重置；搜索框常驻，重置后把焦点移到搜索输入，避免焦点丢失。 */
+/** 首页悬浮搜索图标：展开输入框并在下一帧聚焦，触发输入法；失焦后延迟收回到图标。 */
+function openSearch() {
+  if (props.hideSearch) return
+  searchOpen.value = true
+  void nextTick(() => searchInput.value?.focus())
+}
+
+function handleSearchFocus() {
+  if (searchBlurTimer !== undefined) {
+    window.clearTimeout(searchBlurTimer)
+    searchBlurTimer = undefined
+  }
+  searchFocused.value = true
+  emit('search-focus')
+}
+
+function handleSearchBlur() {
+  searchFocused.value = false
+  emit('search-blur')
+  if (searchBlurTimer !== undefined) window.clearTimeout(searchBlurTimer)
+  searchBlurTimer = window.setTimeout(() => {
+    searchBlurTimer = undefined
+    if (!searchFocused.value) searchOpen.value = false
+  }, 120)
+}
+
+onBeforeUnmount(() => {
+  if (searchBlurTimer !== undefined) window.clearTimeout(searchBlurTimer)
+})
+
+/** 工具栏“清除筛选”：交由首页执行完整重置；输入展开时还焦点给输入框，收起时还焦点给搜索图标。 */
 function clearFilters() {
   emit('clear')
-  void nextTick(() => searchInput.value?.focus())
+  void nextTick(() => {
+    if (searchOpen.value) searchInput.value?.focus()
+    else searchTrigger.value?.focus()
+  })
 }
 
 function setPeopleMin(value: number | undefined) {
@@ -323,18 +360,33 @@ watch(() => props.modelValue.color, color => {
       </button>
     </div>
 
-    <!-- 首页工具栏使用悬浮搜索栏，Teleport 到 body 避免被页面内容或滚动容器裁切；选择器仍传 hide-search 隐藏。 -->
+    <!-- 首页默认只显示加号旁的悬浮搜索图标；点击后展开输入框并触发输入法，Teleport 到 body 避免被内容裁切。 -->
     <Teleport v-if="!hideSearch" to="body" :disabled="!toolbar">
-      <div class="gallery-condition-body text-condition" :class="{ 'gallery-floating-search': toolbar }">
+      <button
+        v-if="toolbar && !searchOpen"
+        ref="searchTrigger"
+        type="button"
+        class="gallery-floating-search-trigger"
+        :class="{ active: Boolean(modelValue.query) }"
+        :aria-label="t('gallery.searchPlaceholder')"
+        :title="t('gallery.searchPlaceholder')"
+        :aria-expanded="searchOpen"
+        aria-controls="gallery-search-input"
+        @click="openSearch"
+      >
+        <el-icon aria-hidden="true"><Search /></el-icon>
+      </button>
+      <div v-if="!toolbar || searchOpen" class="gallery-condition-body text-condition" :class="{ 'gallery-floating-search': toolbar }">
         <el-input
+          id="gallery-search-input"
           ref="searchInput"
           :model-value="modelValue.query"
           class="gallery-text-search"
           :aria-label="t('gallery.searchPlaceholder')"
           clearable
           @update:model-value="setQuery"
-          @focus="emit('search-focus')"
-          @blur="emit('search-blur')"
+          @focus="handleSearchFocus"
+          @blur="handleSearchBlur"
         >
           <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
         </el-input>

@@ -409,23 +409,63 @@ body .gallery-workspace .gallery-filter-clear:focus-visible {
 }
 
 /*
- * 悬浮搜索框：Teleport 到 body 后固定在最上层，居中并与右下加号保持安全间距。
- * 搜索输入本身保持 36px 紧凑高度；宽度按视口收缩，避免窄屏与加号重叠。
+ * 悬浮搜索图标与输入框：Teleport 到 body 后固定在最上层，紧邻右下加号左侧。
+ * 默认只显示搜索图标；点击展开 36px 紧凑输入框，宽度按视口收缩。
  */
+body .gallery-floating-search-trigger {
+  position: fixed;
+  z-index: 46;
+  right: 90px;
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-overlay) 88%, transparent);
+  color: var(--ink-soft);
+  box-shadow: 0 10px 28px rgb(30 39 48 / 16%), inset 0 0 0 1px var(--line);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
+}
+
+body .gallery-floating-search-trigger > .el-icon {
+  font-size: 22px;
+}
+
+body .gallery-floating-search-trigger:hover {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  color: var(--ink);
+}
+
+body .gallery-floating-search-trigger.active {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+body .gallery-floating-search-trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 body .gallery-floating-search.gallery-condition-body {
   position: fixed;
   z-index: 46;
-  left: 50%;
+  right: 90px;
   bottom: calc(92px + env(safe-area-inset-bottom));
   display: block;
-  width: min(260px, calc(100vw - 140px));
+  width: min(260px, calc(100vw - 86px));
   margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  transform: translateX(-50%);
 }
 
 body .gallery-floating-search .gallery-text-search {
@@ -456,7 +496,19 @@ body .gallery-floating-search .gallery-text-search .el-input__prefix {
 }
 
 @media (max-width: 768px) {
+  body .gallery-floating-search-trigger {
+    right: 78px;
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+  }
+
+  body .gallery-floating-search-trigger > .el-icon {
+    font-size: 21px;
+  }
+
   body .gallery-floating-search.gallery-condition-body {
+    right: 78px;
     bottom: calc(90px + env(safe-area-inset-bottom));
   }
 }
@@ -466,8 +518,8 @@ body:has(.gallery-floating-search input:focus) .gallery-workspace .gallery-main 
   padding-bottom: calc(100dvh + 72px + env(safe-area-inset-bottom)) !important;
 }
 
-/* 管理模式底部已有一条管理操作栏，隐藏悬浮搜索避免遮挡。 */
-body:has(.gallery-workspace .gallery-manage-bar) .gallery-floating-search {
+/* 管理模式底部已有一条管理操作栏，隐藏悬浮搜索图标/输入避免遮挡。 */
+body:has(.gallery-workspace .gallery-manage-bar) :is(.gallery-floating-search, .gallery-floating-search-trigger) {
   display: none;
 }
 

@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-describe('灵感库精简布局、常驻搜索与日历检索', () => {
-  it('移除顶部标题与子菜单，日历检索常驻在搜索面板之前，项目/存图工具保留在底部', () => {
+describe('灵感库精简布局、悬浮搜索与日历检索', () => {
+  it('移除顶部标题与子菜单，日历检索在搜索面板之前，底部存图目标与筛选模块已移除', () => {
     const page = source('./views/GalleryPage.vue')
     expect(page).not.toContain('gallery-intro')
     expect(page).not.toContain('gallery-subnav')
@@ -19,7 +19,9 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(page).toContain('<InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />')
     expect(page).toContain(':revision="libraryRevision"')
     expect(page.indexOf('<InspirationCalendarSearch')).toBeLessThan(page.indexOf('<GallerySearchPanel'))
-    expect(page.indexOf('<GallerySearchPanel')).toBeLessThan(page.indexOf('<InspirationLibraryTools'))
+    expect(page).not.toContain('InspirationLibraryTools')
+    expect(page).not.toContain('library-board')
+    expect(page).not.toContain('libraryTools')
     expect(page).toContain('v-model:month="calendarMonth"')
   })
 
@@ -35,19 +37,21 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(theme).toContain('padding-top: env(safe-area-inset-top) !important;')
   })
 
-  it('搜索面板移除独立文本条件页签，文本搜索通过 Teleport 常驻为悬浮层并与其他条件同时生效', () => {
+  it('搜索面板移除独立文本条件页签，文本搜索由加号旁的悬浮搜索图标展开并与其他条件同时生效', () => {
     const panel = source('./components/GallerySearchPanel.vue')
     expect(panel).not.toContain('conditionText')
     expect(panel).not.toContain("kind: 'text'")
     expect(panel).not.toContain('modelValue.kind === \'text\'')
-    // 搜索图标已移入常驻输入框前缀，不再作为工具栏展开按钮。
+    // 搜索图标默认悬浮在加号旁；点击后才展开输入框并触发输入法。
     expect(panel).toContain("import { CollectionTag, Operation, RefreshLeft, Search, User } from '@element-plus/icons-vue'")
     expect(panel).not.toContain('class="gallery-search-toggle"')
     expect(panel).not.toContain('searchExpanded')
     expect(panel).toContain('<Teleport v-if="!hideSearch" to="body" :disabled="!toolbar">')
-    expect(panel).toContain('<div class="gallery-condition-body text-condition" :class="{ \'gallery-floating-search\': toolbar }">')
-    expect(panel).toContain('@focus="emit(\'search-focus\')"')
-    expect(panel).toContain('@blur="emit(\'search-blur\')"')
+    expect(panel).toContain('class="gallery-floating-search-trigger"')
+    expect(panel).toContain('@click="openSearch"')
+    expect(panel).toContain('v-if="!toolbar || searchOpen" class="gallery-condition-body text-condition"')
+    expect(panel).toContain('@focus="handleSearchFocus"')
+    expect(panel).toContain('@blur="handleSearchBlur"')
     expect(panel).toContain('<template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>')
     expect(panel).toMatch(/<el-input[\s\S]*?<\/el-input>/)
     expect(panel).toContain('switchGallerySearchKind(props.modelValue, kind)')
@@ -129,34 +133,6 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(header).not.toContain('.mobile-list-menu-trigger::before')
   })
 
-  it('底部工具移除日历视图，仅保留存图目标、热力图与项目筛选', () => {
-    const tools = source('./components/InspirationLibraryTools.vue')
-    const template = tools.slice(tools.indexOf('<template>'), tools.lastIndexOf('</template>') + '</template>'.length)
-    expect(template).not.toContain('library-calendar')
-    expect(template).not.toContain('calendar-day')
-    expect(template).not.toContain('library-tabs')
-    expect(template).not.toContain('changeMonth')
-    expect(template).toContain('project-filter-title')
-    expect(template).toContain('gallery.library.projects')
-    expect(template).toContain('library-selection')
-    expect(template).toContain('activity-grid')
-    expect(template).toContain('@click="selectDay(day)"')
-    expect(tools).toContain("emit('update:month'")
-  })
-
-  it('热力图与顶部日历共用今天上限：年份不能超过今年，未来日期保留空位且不能筛选', () => {
-    const tools = source('./components/InspirationLibraryTools.vue')
-    expect(tools).toContain("import { galleryChinaDay, galleryDayAllowed, galleryMonthRangeUntil } from '../galleryCalendar'")
-    expect(tools).toContain('const today = ref(galleryChinaDay())')
-    expect(tools).toContain('const currentYear = computed(() => Number(today.value.slice(0, 4)))')
-    expect(tools).toContain(':max="currentYear"')
-    expect(tools).toContain('.map(day => (galleryDayAllowed(day, today.value) ? day : \'\'))')
-    expect(tools).toContain('const monthRange = computed(() => galleryMonthRangeUntil(props.month, today.value))')
-    expect(tools).toContain('if (!galleryDayAllowed(day, today.value)) return')
-    expect(tools).toContain('Math.min(restoredYear, currentYear.value)')
-    expect(tools).toContain('watch(currentYear, latest => { if (year.value > latest) year.value = latest })')
-  })
-
   it('移动端底栏改为贴底通栏图标栏，不再保留悬浮胶囊定位', () => {
     const theme = source('./swiftui-theme.css')
     expect(theme).toContain('bottom: 0 !important;')
@@ -168,16 +144,18 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(theme).not.toContain('border-radius: 32px !important;')
   })
 
-  it('图库快照与日历月份一起恢复，项目筛选跟随顶部月份', () => {
+  it('图库快照与日历月份一起恢复，不再保存底部工具状态', () => {
     const navigation = source('./context-menu/galleryNavigation.ts')
     expect(navigation).toContain('calendarMonth: string')
-    expect(navigation).toContain('tools: { year: number }')
+    expect(navigation).not.toContain('tools: { year: number }')
+    expect(navigation).not.toContain('toolsScroll')
     const page = source('./views/GalleryPage.vue')
     expect(page).toContain('calendarMonth: calendarMonth.value')
     expect(page).toContain('calendarMonth.value = galleryClampMonth(galleryMonthOf(saved.calendarMonth || today), today)')
     expect(page).toContain('galleryDayAllowed(restoredFilters.date_from, today)')
     expect(page).toContain('galleryDayAllowed(restoredFilters.date_to, today)')
-    expect(page).toContain('<InspirationLibraryTools ref="libraryTools" v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />')
+    expect(page).not.toContain('InspirationLibraryTools')
+    expect(page).not.toContain('libraryTools')
   })
 
   it('文本/条件防抖计时器触发后复位，切换色系不会沿用旧节流状态', () => {

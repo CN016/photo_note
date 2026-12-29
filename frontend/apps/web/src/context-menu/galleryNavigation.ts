@@ -8,9 +8,9 @@ export interface GallerySnapshot {
   searchKind: GallerySearchKind | null; searchColor: string; tagSource: GalleryTagSource
   peopleMode: GalleryPeopleMode; peopleMin: number; peopleMax: number
   filters: InspirationLibraryFilters; items: InspirationRecord[]; page: number; total: number
-  scroll: number; imageID: string; menuPage: number; menuScroll: number; toolsScroll: number
+  scroll: number; imageID: string; menuPage: number; menuScroll: number
   calendarMonth: string
-  tools: { year: number }; zoom: { scale: number; scroll: number }
+  zoom: { scale: number; scroll: number }
 }
 let snapshot: GallerySnapshot | null = null
 export function saveGallerySnapshot(value: GallerySnapshot) { snapshot = value }
