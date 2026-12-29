@@ -3,6 +3,8 @@
   "preferencesTitle": "Preferences",
   "eyebrow": "Account details",
   "title": "Profile",
+  "editProfile": "Edit profile",
+  "doneEditing": "Done",
   "subtitle": "Manage your avatar, nickname, and sign-in password.",
   "shortcutsLabel": "My services",
   "ledgerShortcut": "Income & expenses",

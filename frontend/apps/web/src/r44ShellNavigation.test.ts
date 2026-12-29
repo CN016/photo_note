@@ -108,10 +108,10 @@ describe('r44 移动底栏高亮与路由壳', () => {
     expect(app).toContain('<AppHeader v-if="auth.user && !route.meta.public && (!route.meta.standalone || route.name === \'delivery-tasks\')" />')
   })
 
-  it('“我的”作为列表路由在移动端复用悬浮菜单入口，并由主题样式恢复页面大标题', () => {
+  it('“我的”作为列表路由在移动端复用悬浮菜单入口，并恢复为与菜单同行的轻量居中标题', () => {
     // 列表路由统一使用左上悬浮菜单；旧工作台已移除，不再需要针对它的排除条件。
     expect(header).toContain('v-if="drawerListRoutes.has(String(route.name)) && !route.meta.standalone"')
-    expect(source('./swiftui-theme.css')).toContain('#app:has(.mobile-list-menu-trigger) .profile-heading { display: block !important; }')
+    expect(source('./swiftui-theme.css')).toContain('#app:has(.mobile-list-menu-trigger) :is(.gallery-page-heading, .projects-heading, .delivery-hub-heading, .profile-heading)')
   })
 
   it('路由表：/delivery 为交付汇总页非 standalone，/delivery/tasks 为独立列表，详情与策划总结消息各自登记', () => {

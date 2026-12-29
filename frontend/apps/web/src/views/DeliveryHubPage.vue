@@ -86,10 +86,13 @@ const { t } = useI18n()
 .delivery-hub-arrow { flex: 0 0 auto; color: var(--muted); font-size: 16px; }
 @media (max-width: 768px) {
   .delivery-hub-main { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
-  .delivery-hub-grid { grid-template-columns: 1fr; gap: 12px; }
-  .delivery-hub-card { min-height: 96px; padding: 16px; border-radius: 20px; }
-  .delivery-hub-icon { width: 44px; height: 44px; flex-basis: 44px; border-radius: 14px; font-size: 22px; }
-  .delivery-hub-copy strong { font-size: 16px; }
+  .delivery-hub-grid { grid-template-columns: 1fr; gap: 10px; }
+  .delivery-hub-card { min-height: 74px; gap: 12px; padding: 12px 14px; border-radius: 18px; }
+  .delivery-hub-icon { width: 38px; height: 38px; flex-basis: 38px; border-radius: 12px; font-size: 20px; }
+  .delivery-hub-copy { gap: 3px; }
+  .delivery-hub-copy strong { font-size: 14.5px; }
+  .delivery-hub-copy small { font-size: 11.5px; line-height: 1.45; }
+  .delivery-hub-arrow { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .delivery-hub-card { transition: none; }

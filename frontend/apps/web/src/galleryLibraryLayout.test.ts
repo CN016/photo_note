@@ -11,12 +11,26 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(page).not.toContain('gallery.listSection')
     expect(page).not.toContain('gallery.statisticsSection')
     expect(page).not.toContain('to="/scripts"')
-    expect(page).toContain('<h1 class="sr-only">{{ t(\'gallery.title\') }}</h1>')
+    // r55：移动端显示小号居中的“灵感库”标题；桌面端该标题仍只供读屏使用。
+    expect(page).toContain('<header class="gallery-page-heading"><h1>{{ t(\'gallery.title\') }}</h1></header>')
+    expect(page).not.toContain('<h1 class="sr-only">')
+    expect(page).toContain('.gallery-page-heading { position: absolute; width: 1px; height: 1px;')
+    expect(page).toContain('.gallery-page-heading { position: static; width: auto; height: 44px; margin: 0 0 8px;')
     expect(page).toContain('<InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />')
     expect(page).toContain(':revision="libraryRevision"')
     expect(page.indexOf('<InspirationCalendarSearch')).toBeLessThan(page.indexOf('<GallerySearchPanel'))
     expect(page.indexOf('<GallerySearchPanel')).toBeLessThan(page.indexOf('<InspirationLibraryTools'))
     expect(page).toContain('v-model:month="calendarMonth"')
+  })
+
+  it('r55：四个移动端列表页共用轻量标题栏，标题与悬浮菜单同一行', () => {
+    const theme = source('./swiftui-theme.css')
+    expect(theme).toContain('#app:has(.mobile-list-menu-trigger) :is(.gallery-page-heading, .projects-heading, .delivery-hub-heading, .profile-heading)')
+    expect(theme).toContain('font-size: 17px;')
+    expect(theme).toContain('font-weight: 600;')
+    expect(theme).toContain('text-align: center;')
+    expect(theme).toContain('#app:has(.mobile-list-menu-trigger) :is(.projects-main, .delivery-hub-main, .profile-main)')
+    expect(theme).toContain('padding-top: env(safe-area-inset-top) !important;')
   })
 
   it('搜索面板移除独立文本条件页签，文本搜索通过工具栏放大镜展开并与其他条件同时生效', () => {

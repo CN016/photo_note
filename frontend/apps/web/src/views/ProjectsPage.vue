@@ -464,8 +464,11 @@ onBeforeUnmount(() => {
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
 @media (max-width: 768px) {
   .projects-main { padding-top: 16px; padding-bottom: 108px; }
-  .projects-heading { align-items: center; margin-bottom: 14px; }
-  .projects-heading h1 { font-size: 32px; }
+  /* r55：标题与左上菜单同一行水平居中，右侧搜索/新建按钮固定占位，长标题省略而不挤压操作。 */
+  .projects-heading { position: relative; }
+  .projects-heading h1 { position: absolute; top: 50%; left: 50%; max-width: calc(100% - 112px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transform: translate(-50%, -50%); }
+  .projects-heading-actions { position: absolute; top: 50%; right: 0; gap: 0; transform: translateY(-50%); }
+  .projects-icon-button { width: 40px; height: 40px; font-size: 20px; }
   .projects-search { margin: 0 0 12px; }
   .projects-calendar { margin: 0 0 12px; }
   .project-date-filter { margin: 0 0 12px; }
@@ -473,11 +476,25 @@ onBeforeUnmount(() => {
   .project-status-filters { width: 100%; margin: 0 0 12px; }
   .project-status-filters button { flex: 1 1 0; min-height: 44px; padding: 0 6px; }
   .project-status-filters button:first-child { padding-left: 6px; }
-  .projects-grid { grid-template-columns: 1fr; gap: 10px; }
-  .project-card { padding: 10px 12px 8px 14px; }
-  .project-card-link strong { font-size: 16px; }
-  .project-card-menu { margin: -12px -8px -12px 0; }
+  /* 项目卡压缩为三行紧凑内容：内边距、标题/说明/底栏同步收小，菜单仍保留 44px 点击区。 */
+  .projects-grid { grid-template-columns: 1fr; gap: 8px; }
+  .project-card { padding: 8px 10px 6px 12px; border-radius: 16px; }
+  .project-card-head { min-height: 18px; gap: 2px; }
+  .project-card-link { gap: 6px; }
+  .project-card-link strong { font-size: 14px; line-height: 1.25; }
+  .project-card-content { max-width: 44%; padding-left: 6px; font-size: 10.5px; line-height: 1.3; }
+  .project-card-menu { margin: -13px -8px -13px 0; }
   .project-card-menu :deep(.el-button) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  .project-card-details { gap: 1px 8px; margin-top: 1px; font-size: 11px; line-height: 1.35; }
+  .project-card-detail { gap: 3px; }
+  .project-card-detail .el-icon { font-size: 12px; }
+  .project-card-footer { min-height: 28px; gap: 8px; margin-top: 4px; }
+  .project-progress-row { gap: 5px; }
+  .project-progress-count { font-size: 10px; }
+  .project-shot-status { min-height: 28px; gap: 4px; padding: 0 7px 0 6px; font-size: 10.5px; }
+  .project-shot-status .el-icon { font-size: 13px; }
+  .project-card-start { min-height: 28px; gap: 3px; font-size: 11px; }
+  .project-card-start .el-icon { font-size: 14px; }
 }
 @media (max-width: 380px) {
   .project-card-content { max-width: 40%; }

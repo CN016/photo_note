@@ -882,7 +882,7 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
 <template>
   <div ref="galleryRoot" class="workspace-page gallery-workspace" :style="{ '--gallery-thumbnail-radius': `${GALLERY_THUMBNAIL_RADIUS}px`, '--gallery-grid-gap': `${GALLERY_GRID_GAP}px`, '--gallery-mobile-grid-gap': `${GALLERY_MOBILE_GRID_GAP}px` }" @touchstart="touchStart" @touchmove="touchMove" @touchend="gesture.cancel(); galleryTouchEnd($event)" @touchcancel="gesture.cancel(); galleryTouchEnd($event)" @click.capture="interceptClick">
     <main id="main-content" class="gallery-main">
-      <h1 class="sr-only">{{ t('gallery.title') }}</h1>
+      <header class="gallery-page-heading"><h1>{{ t('gallery.title') }}</h1></header>
 
       <InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />
 
@@ -1001,6 +1001,7 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
 </template>
 <style scoped>
 /* 手机优先露出搜索与图片；桌面按可用区域增加列数，卡片本身不增加外框。 */
+.gallery-page-heading { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .gallery-main { padding-top: 14px; }
 .gallery-workspace { --gallery-grid-zoom: 1; }
 .gallery-grid-zoom { display: block; }
@@ -1064,6 +1065,7 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
 .inspiration-card:hover .gallery-image-frame, .inspiration-card:focus-within .gallery-image-frame { box-shadow: none !important; }
 .gallery-image-note { overflow: hidden; margin: 0; padding: 7px 2px 2px; color: var(--ink); font-size: 13px; line-height: 1.5; white-space: nowrap; text-overflow: ellipsis; }
 @media (max-width: 768px) {
+  .gallery-page-heading { position: static; width: auto; height: 44px; margin: 0 0 8px; padding: 0; overflow: visible; clip: auto; white-space: normal; }
   .gallery-main { width: calc(100% - 12px); padding: 4px 0 calc(112px + env(safe-area-inset-bottom)) !important; }
   .gallery-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
   .gallery-create-fab :deep(.create-fab) { bottom: calc(78px + env(safe-area-inset-bottom)); }

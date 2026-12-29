@@ -47,6 +47,11 @@ describe('交付汇总页', () => {
     expect(page).toContain('.delivery-hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));')
     expect(page).toContain('@media (max-width: 768px)')
     expect(page).toContain('padding-bottom: calc(112px + env(safe-area-inset-bottom))')
+    // r55：移动端两张入口卡同步缩小占位、图标与说明字号。
+    expect(page).toContain('.delivery-hub-card { min-height: 74px; gap: 12px; padding: 12px 14px; border-radius: 18px; }')
+    expect(page).toContain('.delivery-hub-icon { width: 38px; height: 38px; flex-basis: 38px; border-radius: 12px; font-size: 20px; }')
+    expect(page).toContain('.delivery-hub-copy strong { font-size: 14.5px; }')
+    expect(page).toContain('.delivery-hub-copy small { font-size: 11.5px; line-height: 1.45; }')
   })
 
   it('模板与脚本不硬编码中文文案，可见文字全部来自 deliveryHub 命名空间', () => {

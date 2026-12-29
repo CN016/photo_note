@@ -618,8 +618,6 @@ body .portfolio-card > .portfolio-cover-placeholder { border-radius: 0; }
     display: flex !important;
   }
 
-  #app:has(.mobile-list-menu-trigger) .profile-heading { display: block !important; }
-
   #app:has(.mobile-list-menu-trigger) .space-main > h1,
   #app:has(.mobile-list-menu-trigger) .portfolio-header h1,
   #app:has(.mobile-list-menu-trigger) .reviews-main > header h1 { display: block !important; }
@@ -631,6 +629,33 @@ body .portfolio-card > .portfolio-cover-placeholder { border-radius: 0; }
     margin-top: 0;
     font-weight: 700;
     letter-spacing: -.04em;
+  }
+}
+
+/* r55：灵感库、策划、交付与“我的”在移动端共用轻量标题栏；标题与左上菜单同一行、小号居中，内容不再为标题额外让出整行。 */
+@media (max-width: 768px) {
+  #app:has(.mobile-list-menu-trigger) :is(.gallery-page-heading, .projects-heading, .delivery-hub-heading, .profile-heading) {
+    position: relative;
+    display: flex !important;
+    height: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    margin: 0 0 8px;
+    padding: 0;
+  }
+
+  #app:has(.mobile-list-menu-trigger) :is(.gallery-page-heading, .projects-heading, .delivery-hub-heading, .profile-heading) h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0;
+    text-align: center;
+  }
+
+  #app:has(.mobile-list-menu-trigger) :is(.projects-main, .delivery-hub-main, .profile-main) {
+    padding-top: env(safe-area-inset-top) !important;
   }
 }
 

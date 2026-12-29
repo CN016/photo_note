@@ -22,7 +22,7 @@ const zh = json('../i18n/profile.zh-CN.json')
 const en = json('../i18n/profile.en-US.json')
 
 const PROFILE_KEYS = [
-  'feedbackTitle', 'preferencesTitle', 'eyebrow', 'title', 'subtitle', 'shortcutsLabel',
+  'feedbackTitle', 'preferencesTitle', 'eyebrow', 'title', 'editProfile', 'doneEditing', 'subtitle', 'shortcutsLabel',
   'ledgerShortcut', 'ledgerShortcutDescription', 'planningMessagesShortcut', 'planningMessagesShortcutDescription',
   'planningMessagesUnread', 'avatar', 'avatarChange', 'avatarHelp', 'nickname', 'nicknamePlaceholder', 'saveProfile',
   'profileSaved', 'passwordTitle', 'currentPassword', 'newPassword', 'confirmPassword', 'passwordPlaceholder',
@@ -53,7 +53,7 @@ describe('“我的”页面', () => {
   })
 
   it('保留原有四张 profile-card 资料卡片及其操作入口', () => {
-    expect(page.match(/<section class="profile-card[^"]*">/g)).toHaveLength(4)
+    expect(page.match(/<section class="profile-card[^"]*"[^>]*>/g)).toHaveLength(4)
     for (const key of ['eyebrow', 'passwordTitle', 'feedbackTitle', 'preferencesTitle']) {
       expect(page, key).toContain(`<h2>{{ t('profile.${key}') }}</h2>`)
     }
@@ -63,6 +63,30 @@ describe('“我的”页面', () => {
     expect(page).toContain('@click="feedback.openPanel"')
     expect(page).toContain('{{ t(\'common.theme\') }}')
     expect(page).toContain('{{ t(\'common.language\') }}')
+  })
+
+  it('r55：移动端使用身份栏、双列服务卡与按需展开的账户编辑面板', () => {
+    expect(page).toContain('const accountEditing = ref(false)')
+    expect(page).toContain('<section class="profile-card profile-account" :class="{ \'is-open\': accountEditing }" :aria-label="t(\'profile.eyebrow\')">')
+    expect(page).toContain('<div class="profile-identity">')
+    expect(page).toContain('<strong>{{ nickname || auth.user?.nickname || t(\'common.notSet\') }}</strong>')
+    expect(page).toContain('<small>{{ auth.user?.phone || t(\'common.notSet\') }}</small>')
+    expect(page).toContain(':aria-expanded="accountEditing" aria-controls="profile-account-panel" @click="accountEditing = !accountEditing"')
+    expect(page).toContain('{{ accountEditing ? t(\'profile.doneEditing\') : t(\'profile.editProfile\') }}')
+    expect(page).toContain('<div id="profile-account-panel" class="profile-account-panel">')
+    // 移动端双列服务卡共享一张表面，账户编辑表单默认收起，桌面端仍由基础样式完整展示。
+    expect(page).toContain('.profile-identity { display: none; }')
+    expect(page).toContain('<div class="profile-content">')
+    expect(page).toMatch(/\.profile-shortcuts \{\r?\n\s+order: 1;\r?\n\s+grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);\r?\n\s+gap: 0;/)
+    expect(page).toContain('.profile-content { display: flex; flex-direction: column; gap: 12px; }')
+    expect(page).toContain('.profile-grid { display: contents; }')
+    expect(page).toContain('.profile-grid > .profile-card:not(.profile-account) { order: 2; }')
+    expect(page).toContain('.profile-account { order: 0; padding: 0; overflow: hidden; }')
+    expect(page).toContain('order: 1;')
+    expect(page).toContain('.profile-shortcut-icon { width: 34px; height: 34px; flex-basis: 34px; border-radius: 11px; font-size: 18px; }')
+    expect(page).toContain('.profile-account-panel { display: none; padding: 0 14px 14px; border-top: 1px solid var(--line); }')
+    expect(page).toContain('.profile-account.is-open .profile-account-panel { display: block; }')
+    expect(page).toContain('.profile-feedback { min-height: 56px; flex-direction: row;')
   })
 
   it('未读角标只统计 delivery 消息，0 不显示、超过 99 显示 99+，并带无障碍未读标签', async () => {
@@ -99,6 +123,8 @@ describe('“我的”页面', () => {
     // r44：标题统一为“我的”/“Profile”，账户资料卡片标题改为“账户资料”/“Account details”。
     expect(zh.title).toBe('我的')
     expect(en.title).toBe('Profile')
+    expect(zh.editProfile).toBe('编辑资料')
+    expect(en.editProfile).toBe('Edit profile')
     expect(zh.eyebrow).toBe('账户资料')
     expect(en.eyebrow).toBe('Account details')
     expect(zh.ledgerShortcut).toBe('收支')

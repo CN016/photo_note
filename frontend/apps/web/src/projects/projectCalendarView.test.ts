@@ -210,4 +210,15 @@ describe('策划页拍摄日历接入', () => {
     // 英文数量文案保留单复数形式。
     expect(String(enCalendar.dayCount)).toContain('|')
   })
+
+  it('r55：移动端标题与筛选按钮同处 44px 顶栏，项目卡压缩内边距与三行字号并保留 44px 菜单点击区', () => {
+    expect(page).toContain('.projects-heading { position: relative; }')
+    expect(page).toContain('.projects-heading h1 { position: absolute; top: 50%; left: 50%; max-width: calc(100% - 112px);')
+    expect(page).toContain('.projects-heading-actions { position: absolute; top: 50%; right: 0; gap: 0; transform: translateY(-50%); }')
+    expect(page).toContain('.projects-grid { grid-template-columns: 1fr; gap: 8px; }')
+    expect(page).toContain('.project-card { padding: 8px 10px 6px 12px; border-radius: 16px; }')
+    expect(page).toContain('.project-card-link strong { font-size: 14px; line-height: 1.25; }')
+    expect(page).toContain('.project-card-menu { margin: -13px -8px -13px 0; }')
+    expect(page).toContain('.project-card-menu :deep(.el-button) { width: 44px; height: 44px;')
+  })
 })
