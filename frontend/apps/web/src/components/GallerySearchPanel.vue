@@ -377,7 +377,8 @@ watch(() => props.modelValue.color, color => {
         <span v-else class="color-filter-current">{{ t('gallery.noColorSelected') }}</span>
         <el-icon aria-hidden="true"><Operation /></el-icon>
       </button>
-      <button v-if="modelValue.color" type="button" class="color-filter-clear" @click="chooseColor('')">{{ t('gallery.clearCondition') }}</button>
+      <!-- 工具栏已有全局重置时不再在条件行重复清除；选择器等无工具栏场景保留单个局部入口。 -->
+      <button v-if="!toolbar && modelValue.color" type="button" class="color-filter-clear" @click="chooseColor('')">{{ t('gallery.clearCondition') }}</button>
     </div>
 
     <div v-if="modelValue.kind === 'color' && colorExpanded" class="gallery-condition-body color-condition">
@@ -434,7 +435,6 @@ watch(() => props.modelValue.color, color => {
           {{ wheelDisplayColor || t('gallery.noColorSelected') }}
         </strong>
         <small class="brightness-value"><span>{{ t('gallery.brightness') }}</span><span>{{ t('gallery.brightnessValue', { value: brightnessPercent }) }}</span></small>
-        <button v-if="modelValue.color" type="button" class="condition-clear" @click="chooseColor('')">{{ t('gallery.clearCondition') }}</button>
       </div>
     </div>
 
@@ -455,7 +455,8 @@ watch(() => props.modelValue.color, color => {
           <button type="button" role="radio" :aria-checked="modelValue.tagMatch === 'any'" :class="{ active: modelValue.tagMatch === 'any' }" @click="patch({ tagMatch: 'any' })">{{ t('gallery.matchAny') }}</button>
           <button type="button" role="radio" :aria-checked="modelValue.tagMatch === 'all'" :class="{ active: modelValue.tagMatch === 'all' }" @click="patch({ tagMatch: 'all' })">{{ t('gallery.matchAll') }}</button>
         </div>
-        <button v-if="modelValue.tagIds.length" type="button" class="condition-clear" @click="patch({ tagIds: [] })">{{ t('gallery.clearCondition') }}</button>
+        <!-- 首页工具栏已提供全局重置；只有无工具栏的选择器布局保留标签局部清除。 -->
+        <button v-if="!toolbar && modelValue.tagIds.length" type="button" class="condition-clear" @click="patch({ tagIds: [] })">{{ t('gallery.clearCondition') }}</button>
       </div>
     </div>
 

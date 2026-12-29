@@ -827,6 +827,28 @@ describe('r43 清除筛选样式：图标按钮与 320px 窄屏间距', () => {
   })
 })
 
+describe('r63 条件面板不重复渲染清除入口', () => {
+  it('首页工具栏已有全局重置时，颜色行、颜色展开面板和标签行都不再显示“清除条件”', () => {
+    // 颜色行与标签行仅在无工具栏布局保留局部清除；首页由固定重置图标统一负责。
+    expect(panel).toContain('<button v-if="!toolbar && modelValue.color" type="button" class="color-filter-clear" @click="chooseColor(\'\')">{{ t(\'gallery.clearCondition\') }}</button>')
+    expect(panel).toContain('<button v-if="!toolbar && modelValue.tagIds.length" type="button" class="condition-clear" @click="patch({ tagIds: [] })">{{ t(\'gallery.clearCondition\') }}</button>')
+    // 颜色展开面板内原本还有一个同义按钮，必须彻底移除，避免选择器场景同时出现两个颜色清除入口。
+    const colorCopy = sliceBetween(panel, 'class="color-condition-copy"', "modelValue.kind === 'tags'")
+    expect(colorCopy).not.toContain("t('gallery.clearCondition')")
+    // 条件内部只保留颜色行与标签行两个局部入口，且都带 !toolbar 条件。
+    expect(panel.match(/t\('gallery\.clearCondition'\)/g)).toHaveLength(2)
+    const row = sliceBetween(panel, 'class="gallery-search-row"', '<template v-if="!hideSearch && searchExpanded">')
+    expect(row.match(/class="gallery-filter-clear"/g)).toHaveLength(1)
+  })
+
+  it('无工具栏的选择器仍保留颜色与标签各一个局部清除入口，避免失去清除能力', () => {
+    const pickerTag = picker.match(/<GallerySearchPanel[^>]*\/>/)?.[0] ?? ''
+    expect(pickerTag).not.toMatch(/\btoolbar\b/)
+    expect(panel).toContain('!toolbar && modelValue.color')
+    expect(panel).toContain('!toolbar && modelValue.tagIds.length')
+  })
+})
+
 describe('r43 中英文文案：新增 clearFiltersShort', () => {
   const zhKeys = leafKeys(zh)
   const enKeys = leafKeys(en)
