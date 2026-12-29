@@ -24,7 +24,7 @@ import { api as baseApi } from '../api/client'
 import { ApiError, type InspirationImageMetadata, type InspirationRecord } from '../api/types'
 import { useAnchorDisplayStore } from '../stores/anchorDisplay'
 import { useAuthStore } from '../stores/auth'
-import { exportFile, FileExportError } from '../platform'
+import { exportFile, FileExportError, syncNativeDetailLayout } from '../platform'
 import {
   ANCHOR_DESCRIPTION_BASE_FONT_SIZE, ANCHOR_LABEL_MARKER_OFFSET, ANCHOR_TITLE_BASE_FONT_SIZE,
   anchorLabelMaxWidth, anchorNoteLongestLine, anchorNoteTitle, hasAnchorNoteContent, splitAnchorNote,
@@ -95,6 +95,18 @@ const api = {
 }
 const isExisting = computed(() => itemId.value.length > 0)
 const isEditing = ref(false)
+/**
+ * Android 只读详情把图片顶部延伸到状态栏后方，编辑页保持原系统栏避让。
+ * 路由名称变化时立即退出，避免下一页在离场动画期间短暂顶到状态栏。
+ */
+watch([isExisting, isEditing], ([existing, editing]) => {
+  void syncNativeDetailLayout(existing && !editing)
+}, { immediate: true })
+watch(() => route.name, name => {
+  if (!['edit-inspiration', 'organization-edit-inspiration', 'platform-edit-inspiration'].includes(String(name))) {
+    void syncNativeDetailLayout(false)
+  }
+})
 /** 从策划图片块进入时通过 returnTo 返回原策划；只接受站内 /projects/ 路径，其余继续回灵感库。 */
 const detailBackTarget = computed(() => {
   const returnTo = route.query.returnTo
@@ -2896,6 +2908,7 @@ onBeforeUnmount(() => {
   loadedImageKey.value = ''
   releaseCanvas(sourceCanvas.value)
   if (previewCanvas.value) { previewCanvas.value.width = 0; previewCanvas.value.height = 0 }
+  void syncNativeDetailLayout(false)
 })
 </script>
 
@@ -3646,7 +3659,7 @@ onBeforeUnmount(() => {
   .editor-page.is-detail .detail-stage-pager { min-height: min(58dvh, 560px); flex: 1 1 0; }
   .editor-page.is-detail .detail-stage-track { height: 100%; }
   .editor-page.is-detail .detail-stage-page { display: flex; height: 100%; flex-direction: column; }
-  .image-detail-header { position: absolute; inset: max(12px, env(safe-area-inset-top)) 12px auto; z-index: 4; margin: 0; pointer-events: none; }
+  .image-detail-header { position: absolute; inset: var(--detail-top-safe, max(12px, env(safe-area-inset-top))) 12px auto; z-index: 4; margin: 0; pointer-events: none; }
   .image-detail-header > * { pointer-events: auto; }
   .detail-back, .detail-more { width: 48px; height: 48px; border: 1px solid rgb(255 255 255 / 28%); background: linear-gradient(145deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 3%)), rgb(16 16 18 / 7%); color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / 38%); backdrop-filter: blur(26px) saturate(180%); -webkit-backdrop-filter: blur(26px) saturate(180%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 34%), 0 8px 26px rgb(0 0 0 / 11%); transition: transform 160ms ease, background-color 160ms ease; }
   .detail-more { --el-button-bg-color: transparent; --el-button-border-color: transparent; --el-button-hover-bg-color: rgb(255 255 255 / 16%); --el-button-hover-border-color: transparent; --el-button-active-bg-color: rgb(255 255 255 / 24%); --el-button-active-border-color: transparent; }
@@ -3755,7 +3768,7 @@ onBeforeUnmount(() => {
 .inspiration-zoom-anchor-title { position: absolute; bottom: 0; left: 0; display: block; width: max-content; max-width: 100%; color: #fff; font-size: calc(var(--anchor-title-font-size, 10px) * var(--anchor-label-scale, 1)); font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
 .inspiration-zoom-anchor-title::after { position: absolute; right: 0; bottom: -1px; left: 0; height: max(1px, calc(var(--anchor-title-font-size, 10px) * var(--anchor-label-scale, 1) * .10)); border-radius: 999px; background: #f3e600; box-shadow: 0 1px 3px rgb(0 0 0 / 28%); content: ''; }
 .inspiration-zoom-anchor-description { position: absolute; top: calc(var(--anchor-marker-dot-size) / 2 + var(--anchor-marker-description-gap)); left: 0; display: block; width: max-content; max-width: 100%; color: rgb(255 255 255 / 76%); font-size: calc(var(--anchor-desc-font-size, 9px) * var(--anchor-label-scale, 1)); line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
-.inspiration-zoom-close { position: absolute; z-index: 2; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; width: 48px; height: 48px; place-items: center; border: 1px solid rgb(255 255 255 / 30%); border-radius: 50%; background: rgb(255 255 255 / 12%); color: #fff; cursor: pointer; font-size: 22px; backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 34%), 0 8px 26px rgb(0 0 0 / 28%); }
+.inspiration-zoom-close { position: absolute; z-index: 2; top: var(--detail-top-safe, max(12px, env(safe-area-inset-top))); right: max(12px, env(safe-area-inset-right)); display: grid; width: 48px; height: 48px; place-items: center; border: 1px solid rgb(255 255 255 / 30%); border-radius: 50%; background: rgb(255 255 255 / 12%); color: #fff; cursor: pointer; font-size: 22px; backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 34%), 0 8px 26px rgb(0 0 0 / 28%); }
 .inspiration-zoom-close:active { transform: scale(.94); }
 .inspiration-zoom-close:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 :global(body.inspiration-zoom-open) { overflow: hidden !important; overscroll-behavior: none; }

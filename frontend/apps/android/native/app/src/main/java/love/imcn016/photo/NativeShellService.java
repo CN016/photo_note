@@ -7,7 +7,6 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
-import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -18,9 +17,7 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
-import androidx.core.view.WindowCompat;
 import org.json.JSONObject;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import java.util.concurrent.ExecutorService;
@@ -39,7 +36,7 @@ import java.nio.file.Files;
  * 使用 SAF 保存或只读 URI 分享。网页不能指定本地路径，本类也不记录用户内容或相册 URI。
  */
 public class NativeShellService {
-    private final AppCompatActivity activity;
+    private final MainActivity activity;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ActivityResultLauncher<Intent> saveLauncher;
     private Call saveCall;
@@ -70,7 +67,7 @@ public class NativeShellService {
     }
 
     /** 必须在 Activity STARTED 之前注册系统结果回调；实际文件读写使用专用串行线程。 */
-    public NativeShellService(AppCompatActivity activity) {
+    public NativeShellService(MainActivity activity) {
         this.activity = activity;
         notificationOpen = NotificationMonitorService.OPEN_MESSAGES.equals(activity.getIntent().getAction());
         NotificationMonitorService.channels(activity);
@@ -111,6 +108,8 @@ public class NativeShellService {
         if ("exportFile".equals(method)) exportFile(call);
         else if ("exportImageToAlbum".equals(method)) exportImageToAlbum(call);
         else if ("setTheme".equals(method)) setTheme(call);
+        else if ("getSafeAreaInsets".equals(method)) getSafeAreaInsets(call);
+        else if ("setDetailImmersive".equals(method)) setDetailImmersive(call);
         else if ("minimizeApp".equals(method)) { activity.moveTaskToBack(true); call.resolve(); }
         else if ("independentNotificationSessions".equals(method)) call.resolve();
         else if ("startNotificationMonitor".equals(method)) {
@@ -177,14 +176,32 @@ public class NativeShellService {
     public void setTheme(Call call) {
         boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
         activity.runOnUiThread(() -> {
-            int color = Color.parseColor(dark ? "#101318" : "#F3F7FE");
-            activity.getWindow().setStatusBarColor(color);
-            activity.getWindow().setNavigationBarColor(color);
-            activity.findViewById(android.R.id.content).setBackgroundColor(color);
-            var controller = WindowCompat.getInsetsController(activity.getWindow(), activity.getWindow().getDecorView());
-            controller.setAppearanceLightStatusBars(!dark);
-            controller.setAppearanceLightNavigationBars(!dark);
+            activity.applyWebTheme(dark);
             call.resolve();
+        });
+    }
+
+    /** 详情只读页仅申请顶部全宽；旧APK不认识此方法时由Web保持既有布局。 */
+    public void setDetailImmersive(Call call) {
+        boolean enabled = call.getBoolean("enabled", false);
+        activity.runOnUiThread(() -> {
+            int topInset = activity.setDetailImmersive(enabled);
+            try {
+                call.resolve(new JSONObject().put("topInset", topInset).put("enabled", enabled));
+            } catch (Exception ignored) {
+                call.reject("detail_immersive_failed");
+            }
+        });
+    }
+
+    /** 查询系统栏顶部高度（dp）；仅用于按钮避让，不改变当前页面布局。 */
+    public void getSafeAreaInsets(Call call) {
+        activity.runOnUiThread(() -> {
+            try {
+                call.resolve(new JSONObject().put("topInset", activity.safeAreaTopDp()));
+            } catch (Exception ignored) {
+                call.reject("safe_area_failed");
+            }
         });
     }
 

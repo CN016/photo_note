@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const nativeExport = vi.fn()
-import { MAX_NATIVE_EXPORT_BYTES, notifyNativePageReady, platformAdapter } from './index'
+import { MAX_NATIVE_EXPORT_BYTES, nativeShell, notifyNativePageReady, platformAdapter } from './index'
 const labels = { title: 'Export', save: 'Save', share: 'Share', cancel: 'Cancel' }
 
 describe('平台文件导出边界', () => {
@@ -73,5 +73,13 @@ describe('平台文件导出边界', () => {
       { channel: 'photo-nini-native-event', type: 'pageReady' },
       'http://127.0.0.1:4000',
     )
+  })
+
+  it('详情沉浸桥接透传安全区查询与开关，返回值保留给页面计算顶部避让', async () => {
+    nativeExport.mockResolvedValue({ topInset: 44 })
+    await expect(nativeShell.getSafeAreaInsets()).resolves.toEqual({ topInset: 44 })
+    await expect(nativeShell.setDetailImmersive({ enabled: true })).resolves.toEqual({ topInset: 44 })
+    expect(nativeExport).toHaveBeenNthCalledWith(1, 'photo_nini', { method: 'getSafeAreaInsets', options: {} })
+    expect(nativeExport).toHaveBeenNthCalledWith(2, 'photo_nini', { method: 'setDetailImmersive', options: { enabled: true } })
   })
 })

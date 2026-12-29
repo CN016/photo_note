@@ -24,6 +24,63 @@ export interface FileExportOptions {
   androidImageHandoff?: boolean
 }
 
+interface NativeDetailSafeArea { top: number | null; supported: boolean }
+let nativeDetailSafeArea: Promise<NativeDetailSafeArea> | undefined
+let detailLayoutSequence = 0
+
+/** 原生状态栏高度只接受有限非负数，避免异常响应把顶部按钮推出屏幕。 */
+function normalizedNativeTopInset(value: unknown): number | null {
+  const inset = Number(value)
+  return Number.isFinite(inset) && inset >= 0 ? Math.min(200, Math.round(inset)) : null
+}
+
+function applyNativeDetailSafeArea(top: number | null): void {
+  if (top === null) document.documentElement.style.removeProperty('--native-detail-safe-top')
+  else document.documentElement.style.setProperty('--native-detail-safe-top', `${top}px`)
+}
+
+/** 一次查询复用结果；旧 APK 没有新桥接时记录不支持，不能反复请求或误判为安全区为 0。 */
+function loadNativeDetailSafeArea(): Promise<NativeDetailSafeArea> {
+  if (!isAndroid()) return Promise.resolve({ top: null, supported: false })
+  if (!nativeDetailSafeArea) {
+    nativeDetailSafeArea = nativeShell.getSafeAreaInsets()
+      .then(result => ({ top: normalizedNativeTopInset(result?.topInset), supported: true }))
+      .catch(error => {
+        // 临时失败允许下次进入详情重试；明确不支持则保留降级状态。
+        if (!(error instanceof Error && error.message === 'unsupported_method')) nativeDetailSafeArea = undefined
+        return { top: null, supported: false }
+      })
+  }
+  return nativeDetailSafeArea
+}
+
+async function ensureNativeDetailSafeArea(): Promise<NativeDetailSafeArea> {
+  const area = await loadNativeDetailSafeArea()
+  applyNativeDetailSafeArea(area.supported ? area.top : null)
+  return area
+}
+
+/**
+ * 安卓灵感图只读详情把 Web 顶部延伸到状态栏后方；页面用原生高度继续让顶部按钮避开系统栏。
+ * 请求按序号落盘，快速进入/退出或切到编辑态时只保留最后一次的结果，旧 APK 保持原布局。
+ */
+export async function syncNativeDetailLayout(immersive: boolean): Promise<void> {
+  if (!isAndroid()) return
+  const sequence = ++detailLayoutSequence
+  if (immersive) {
+    const area = await ensureNativeDetailSafeArea()
+    if (sequence !== detailLayoutSequence || !area.supported) return
+  }
+  try {
+    const result = await nativeShell.setDetailImmersive({ enabled: immersive })
+    if (sequence !== detailLayoutSequence) return
+    if (immersive) applyNativeDetailSafeArea(normalizedNativeTopInset(result?.topInset))
+    else applyNativeDetailSafeArea(null)
+  } catch {
+    if (sequence === detailLayoutSequence && !immersive) applyNativeDetailSafeArea(null)
+  }
+}
+
 /** 导出状态覆盖整个系统面板生命周期，避免重复点击同时持有多份大文件。 */
 export async function exportFile(blob: Blob, filename: string, options: FileExportOptions = {}): Promise<ExportResult> {
   const t = i18n.global.t
@@ -75,6 +132,8 @@ export function initializePlatform(router: Router): void {
   const syncTheme = () => { void nativeShell.setTheme({ dark: document.documentElement.dataset.theme === 'dark' }).catch(() => {}) }
   syncTheme()
   new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  // 详情进入前先取得系统栏高度，顶部按钮能随图片上移同步调整，不等待首次拖动或切换。
+  void ensureNativeDetailSafeArea()
   subscribeNativeBack(() => {
     if (closeTopOverlay()) return
     const active = document.activeElement

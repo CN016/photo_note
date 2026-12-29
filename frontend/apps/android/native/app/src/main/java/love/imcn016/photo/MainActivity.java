@@ -1,6 +1,7 @@
 package love.imcn016.photo;
 
 import android.content.Intent;
+import android.graphics.Color;
 import android.net.Uri;
 import android.provider.OpenableColumns;
 import java.io.File;
@@ -8,6 +9,7 @@ import java.io.InputStream;
 import java.io.FileOutputStream;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -20,6 +22,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowCompat;
 import org.json.JSONObject;
 import org.mozilla.geckoview.*;
 import java.util.ArrayList;
@@ -31,6 +34,11 @@ public class MainActivity extends AppCompatActivity {
     private GeckoSession session;
     private GeckoView browserView;
     private NativeShellService shell;
+    private FrameLayout rootContent;
+    private Insets systemBars = Insets.of(0, 0, 0, 0);
+    private Insets imeInsets = Insets.of(0, 0, 0, 0);
+    private boolean detailImmersive;
+    private boolean darkTheme;
     private WebExtension.Port pagePort;
     private String extensionBase;
     private boolean canGoBack;
@@ -85,6 +93,46 @@ public class MainActivity extends AppCompatActivity {
     public GeckoSession getSession() { return session; }
     boolean hasNativePageConnection() { return pagePort != null; }
 
+    /** 只读详情临时移除顶部安全区，让图片延伸到状态栏后方；左右和底部仍避让系统栏。 */
+    public int setDetailImmersive(boolean enabled) {
+        detailImmersive = enabled;
+        applyContentInsets();
+        applyThemeToSystemBars();
+        return safeAreaTopDp();
+    }
+
+    /** 返回状态栏/刘海高度（dp），供页面在图片顶到状态栏后继续避让顶部按钮。 */
+    public int safeAreaTopDp() {
+        float density = getResources().getDisplayMetrics().density;
+        return Math.max(0, Math.round(systemBars.top / Math.max(1f, density)));
+    }
+
+    /** 主题由 Web 决定；详情沉浸只影响状态栏底色，退出后按当前主题恢复。 */
+    void applyWebTheme(boolean dark) {
+        darkTheme = dark;
+        applyThemeToSystemBars();
+    }
+
+    /** 顶部仅在详情沉浸时交给页面，底部继续避让导航栏与输入法。 */
+    private void applyContentInsets() {
+        if (rootContent == null) return;
+        rootContent.setPadding(systemBars.left, detailImmersive ? 0 : systemBars.top, systemBars.right, Math.max(systemBars.bottom, imeInsets.bottom));
+    }
+
+    /** 详情使用透明状态栏，非详情保持原主题色；内容与系统栏背景同步，避免深浅主题露出旧底色。 */
+    private void applyThemeToSystemBars() {
+        int color = Color.parseColor(darkTheme ? "#101318" : "#F3F7FE");
+        Window window = getWindow();
+        window.setStatusBarColor(detailImmersive ? Color.TRANSPARENT : color);
+        window.setNavigationBarColor(color);
+        View outerContent = findViewById(android.R.id.content);
+        if (outerContent != null) outerContent.setBackgroundColor(color);
+        if (rootContent != null) rootContent.setBackgroundColor(color);
+        var controller = WindowCompat.getInsetsController(window, window.getDecorView());
+        controller.setAppearanceLightStatusBars(!darkTheme);
+        controller.setAppearanceLightNavigationBars(!darkTheme);
+    }
+
     @Override public void onCreate(Bundle state) {
         SplashScreen.installSplashScreen(this);
         super.onCreate(state);
@@ -118,6 +166,7 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception error) { response.complete(prompt.dismiss()); }
         });
         FrameLayout content = new FrameLayout(this);
+        rootContent = content;
         content.setBackgroundColor(android.graphics.Color.rgb(243,247,254));
         browserView = new GeckoView(this);
         content.addView(browserView, new FrameLayout.LayoutParams(-1, -1));
@@ -151,9 +200,9 @@ public class MainActivity extends AppCompatActivity {
         setContentView(content);
         // 原生容器统一避让系统栏和输入法，不依赖老系统 WebView 的 safe-area 实现。
         ViewCompat.setOnApplyWindowInsetsListener(content, (view, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
-            view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+            systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
+            applyContentInsets();
             return WindowInsetsCompat.CONSUMED;
         });
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

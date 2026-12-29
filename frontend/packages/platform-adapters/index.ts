@@ -18,6 +18,8 @@ interface NativeShell {
   exportFile(options: ExportLabels & { data: string; filename: string; mime: string }): Promise<{ status: ExportResult }>
   exportImageToAlbum(options: ExportLabels & { data: string; filename: string; mime: string }): Promise<{ status: ExportResult }>
   setTheme(options: { dark: boolean }): Promise<void>
+  getSafeAreaInsets(): Promise<{ topInset: number }>
+  setDetailImmersive(options: { enabled: boolean }): Promise<{ topInset: number }>
   startNotificationMonitor(options: { identity: string; tokens: NotificationSessionTokens }): Promise<void>
   stopNotificationMonitor(options: { identity: string }): Promise<void>
 
@@ -47,6 +49,8 @@ export const nativeShell: NativeShell = {
   exportFile: options => invoke('exportFile', options),
   exportImageToAlbum: options => invoke('exportImageToAlbum', options),
   setTheme: options => invoke('setTheme', options),
+  getSafeAreaInsets: () => invoke('getSafeAreaInsets', {}),
+  setDetailImmersive: options => invoke('setDetailImmersive', options),
   startNotificationMonitor: options => invoke('startNotificationMonitor', options),
   stopNotificationMonitor: options => invoke('stopNotificationMonitor', options),
   consumeNotificationOpen: () => invoke('consumeNotificationOpen', {}),
