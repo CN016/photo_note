@@ -149,6 +149,8 @@
   "manualSummary": "Review",
   "allStatuses": "All",
   "filterStatus": "Filter by shooting completion",
+  "shootingMode": "Shooting mode",
+  "navigateToLocation": "Navigate to {location}",
   "calendar": {
     "label": "Shoot plan calendar",
     "previousMonth": "Previous month",
@@ -169,6 +171,7 @@
   "shotProgress": "Script photo completion",
   "card": {
     "contentPending": "Content not set",
+    "personPending": "Subject not set",
     "timePending": "Time not set",
     "locationPending": "Location not set"
   },
@@ -184,15 +187,37 @@
   },
   "shooting": {
     "title": "Shoot details",
+    "content": "Shoot type",
+    "contentPlaceholder": "e.g. family documentary, wedding, travel",
+    "contentPresetLabel": "Common types",
+    "contentPresets": {
+      "family": "Family documentary",
+      "wedding": "Wedding",
+      "travel": "Travel",
+      "portrait": "Portrait",
+      "event": "Event"
+    },
     "start": "Start (China standard time)",
     "end": "End (China standard time)",
     "location": "Location",
-    "person": "Subject name",
-    "kind": "Shoot type",
+    "locationPlaceholder": "Enter a place name or use your current location",
+    "locate": "Use my location",
+    "relocate": "Update location",
+    "locating": "Locating…",
+    "locationDenied": "Location permission was denied. Allow location access in your settings and try again.",
+    "locationTimeout": "Location request timed out. Try again or enter a place name.",
+    "locationFailed": "Couldn't get your current location. Try again or enter a place name.",
+    "locationUnsupported": "Location isn't available on this device. Enter a place name instead.",
+    "locateReady": "Location added",
+    "currentLocation": "Current location",
+    "openLocation": "View location",
+    "person": "Shoot subject",
+    "personPlaceholder": "e.g. the Smith family",
+    "kind": "Shoot format",
     "photo": "Photo",
     "video": "Video",
     "schedulePreview": "Automatic schedule",
-    "invalid": "Check the start and end times (up to 24 hours), location and subject name"
+    "invalid": "Check the start and end times (up to 24 hours), shoot type and subject"
   },
   "workflow": {
     "overview": "Plan progress",

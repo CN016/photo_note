@@ -76,3 +76,66 @@ func TestProjectManualSummaryCompatibility(t *testing.T) {
 	}
 }
 func summaryStringPointer(value string) *string { return &value }
+
+// projectShootingCompatibilityRepository 模拟旧客户端保存拍摄信息时与现有项目合并。
+type projectShootingCompatibilityRepository struct {
+	ProjectRepository
+	current model.Project
+	updates map[string]any
+}
+
+func (r *projectShootingCompatibilityRepository) FindProject(context.Context, uuid.UUID, uuid.UUID) (model.Project, error) {
+	return r.current, nil
+}
+
+func (r *projectShootingCompatibilityRepository) UpdateProject(_ context.Context, _, _ uuid.UUID, _ int64, updates map[string]any, _ []uuid.UUID, _ []model.ProjectAttachment) (model.Project, error) {
+	r.updates = updates
+	return model.Project{}, nil
+}
+
+// TestProjectShootingDetailsCompatibility 覆盖旧客户端保存时保留新字段，以及新客户端可以显式清空。
+func TestProjectShootingDetailsCompatibility(t *testing.T) {
+	lat, lng := 31.2304, 121.4737
+	document := json.RawMessage(`{"type":"doc","content":[{"type":"paragraph"}]}`)
+	for _, tc := range []struct {
+		name     string
+		version  int
+		content  string
+		wantKeep bool
+	}{
+		{name: "旧客户端省略新字段", version: 0, wantKeep: true},
+		{name: "新客户端显式清空", version: projectShootingSchemaVersion},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &projectShootingCompatibilityRepository{
+				current: model.Project{Shooting: model.ProjectShooting{
+					Content: "婚礼", LocationLat: &lat, LocationLng: &lng,
+				}},
+			}
+			service := NewProjectService(repo, nil, 1)
+			input := ProjectSave{
+				Title: "策划", CoverEmoji: "封面", DocumentSchemaVersion: 1, Document: document, Revision: 1,
+				ShootingSchemaVersion: tc.version,
+				Shooting: &model.ProjectShooting{
+					Location: "江边公园", Person: "新人", Kind: "photo", Content: tc.content,
+				},
+			}
+			if _, err := service.Update(context.Background(), uuid.New(), uuid.New(), input); err != nil {
+				t.Fatal(err)
+			}
+			if repo.updates["shoot_location"] != "江边公园" {
+				t.Fatalf("地点更新不符：%v", repo.updates["shoot_location"])
+			}
+			gotLat, _ := repo.updates["shoot_location_lat"].(*float64)
+			if tc.wantKeep {
+				if repo.updates["shoot_content"] != "婚礼" || gotLat == nil || *gotLat != lat {
+					t.Fatalf("旧客户端保存清空了新字段：content=%v lat=%v", repo.updates["shoot_content"], repo.updates["shoot_location_lat"])
+				}
+				return
+			}
+			if repo.updates["shoot_content"] != "" || repo.updates["shoot_location_lat"] != (*float64)(nil) {
+				t.Fatalf("新客户端无法清空补充字段：content=%v lat=%v", repo.updates["shoot_content"], repo.updates["shoot_location_lat"])
+			}
+		})
+	}
+}

@@ -4,15 +4,17 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, ArrowRight, Calendar, Camera, Check, Close, Delete, Document, Files, Location, More, Operation, Plus, Search, UploadFilled } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Calendar, Camera, Check, Close, Delete, Document, Files, Location, More, Operation, Plus, Search, UploadFilled, User, VideoCamera } from '@element-plus/icons-vue'
 import ProjectCalendarSearch from '../components/ProjectCalendarSearch.vue'
 import ProjectShootingFields from '../projects/views/ProjectShootingFields.vue'
 import { api } from '../api/client'
 import { ApiError, type PageResult, type ProjectSaveInput, type ProjectShooting, type ProjectShotStatus, type ProjectSummary } from '../api/types'
 import { galleryChinaDay, galleryMonthOf } from '../galleryCalendar'
 import { filterProjects, formatProjectDay, PROJECT_LOAD_MAX_PAGES, PROJECT_LOAD_PAGE_SIZE, projectCalendarCounts, projectShotStatusCounts } from '../projects/projectCalendar'
+import { defaultProjectTitle } from '../projects/projectDefaults'
+import { shootingNavigationUrl, shootingTimeRangeLabel } from '../projects/shootingPresentation'
 import { projectUploadLimit } from '../projects/projectUploadLimit'
-import { scheduleTitlePreview, shootingTimeLabel } from '../projects/workflowPresentation'
+import { scheduleTitlePreview } from '../projects/workflowPresentation'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const router = useRouter()
@@ -36,7 +38,7 @@ const failed = ref(false)
 const dialogOpen = ref(false)
 const saving = ref(false)
 const title = ref('')
-const shooting = ref<ProjectShooting>({ start_at: null, end_at: null, location: '', person: '', kind: '' })
+const shooting = ref<ProjectShooting>({ start_at: null, end_at: null, location: '', person: '', kind: '', content: '', location_lat: null, location_lng: null })
 const shootingError = ref('')
 const coverEmoji = ref('')
 const coverKey = ref('')
@@ -88,8 +90,8 @@ const emptyDocument = { type: 'doc', content: [{ type: 'paragraph' }] }
 
 /** 每次新建自动从精选 emoji 中选一项，用户上传封面后才清空该字段。 */
 function openCreate() {
-  title.value = ''
-  shooting.value = { start_at: null, end_at: null, location: '', person: '', kind: '' }
+  title.value = defaultProjectTitle(locale.value)
+  shooting.value = { start_at: null, end_at: null, location: '', person: '', kind: '', content: '', location_lat: null, location_lng: null }
   shootingError.value = ''
   coverEmoji.value = emojiPool[Math.floor(Math.random() * emojiPool.length)]
   coverKey.value = ''
@@ -132,7 +134,7 @@ async function createProject() {
   try {
     const input: ProjectSaveInput = {
       title: title.value.trim(), cover_emoji: coverEmoji.value, cover_image_key: coverKey.value,
-      cover_file_name: coverFileName.value, shooting: { ...shooting.value }, document_schema_version: 1, document: emptyDocument, revision: 1,
+      cover_file_name: coverFileName.value, shooting: { ...shooting.value }, shooting_schema_version: 2, document_schema_version: 1, document: emptyDocument, revision: 1,
     }
     const project = await api.createProject(input)
     dialogOpen.value = false
@@ -228,7 +230,7 @@ function clearProjectFilters() {
   if (hadQuery) void nextTick(() => loadProjects())
 }
 
-/** 项目卡片菜单只负责进入脚本浏览或删除；脚本浏览是只读页面，不改变项目编辑状态。 */
+/** 项目卡片菜单只负责进入拍摄模式或删除；拍摄模式复用只读预览页，不改变项目编辑状态。 */
 function handleProjectCommand(command: string | number | object, item: ProjectSummary) {
   const action = String(command)
   if (action === 'scripts') { void router.push({ name: 'project-preview', params: { id: item.business_id }, query: { mode: 'preview' } }); return }
@@ -254,20 +256,34 @@ function toggleSearch() {
   if (!searchOpen.value && query.value) query.value = ''
 }
 
-/** 卡片首行补充拍摄类型与人物称呼；为空时由模板显示“待补充”，保持每张卡片的信息结构稳定。 */
+/** 卡片第一行显示可自定义的拍摄内容；为空时由模板显示占位文案。 */
 function cardContent(record: ProjectSummary): string {
-  const kind = record.shooting.kind ? t(`projects.shooting.${record.shooting.kind}`) : ''
-  return [kind, record.shooting.person.trim()].filter(Boolean).join(' · ')
+  return record.shooting.content.trim()
 }
 
-/** 卡片第二行展示拍摄时段；格式化统一使用北京时间，空值由模板显示占位文案。 */
+/** 拍摄人物独立显示，不再与拍摄内容拼接，避免两类信息互相挤占省略。 */
+function cardPerson(record: ProjectSummary): string {
+  return record.shooting.person.trim()
+}
+
+/** 卡片只显示拍摄的具体时段（北京时间）；日期由日历上下文表达，空值显示“时间待定”。 */
 function cardTime(record: ProjectSummary): string {
-  return shootingTimeLabel(record.shooting, locale.value)
+  return shootingTimeRangeLabel(record.shooting, locale.value)
 }
 
 /** 卡片第二行展示拍摄地点；保留用户输入的原始文本，不做地址解析或缩写。 */
 function cardLocation(record: ProjectSummary): string {
   return record.shooting.location.trim()
+}
+
+/** 卡片地点可直接打开地图；精确坐标优先，没有坐标时按地点名称搜索。 */
+function cardLocationUrl(record: ProjectSummary): string {
+  return shootingNavigationUrl(record.shooting)
+}
+
+/** 只有坐标的旧数据也显示可读标签，保证地点链接不会成为空白可点击区域。 */
+function cardLocationLabel(record: ProjectSummary): string {
+  return cardLocation(record) || (cardLocationUrl(record) ? t('projects.shooting.currentLocation') : '')
 }
 
 /** 卡片进度直接来自脚本照片实际完成数；手动全部完成且没有照片时显示满进度便于识别。 */
@@ -353,16 +369,20 @@ onBeforeUnmount(() => {
         <div class="project-card-head">
           <RouterLink class="project-card-link" :data-shared-transition="record.business_id" :to="`/projects/${record.business_id}`">
             <strong>{{ record.title }}</strong>
-            <span class="project-card-content" :class="{ 'is-placeholder': !cardContent(record) }" :title="cardContent(record) || t('projects.card.contentPending')">{{ cardContent(record) || t('projects.card.contentPending') }}</span>
           </RouterLink>
           <el-dropdown class="project-card-menu" trigger="click" @command="handleProjectCommand($event, record)">
             <el-button text :loading="deletingID === record.business_id" :aria-label="t('projects.projectActions')"><el-icon><More /></el-icon></el-button>
-            <template #dropdown><el-dropdown-menu><el-dropdown-item command="scripts"><el-icon><Document /></el-icon>{{ t('common.scriptBrowser') }}</el-dropdown-item><el-dropdown-item command="delete"><el-icon><Delete /></el-icon>{{ t('projects.deleteProject') }}</el-dropdown-item></el-dropdown-menu></template>
+            <template #dropdown><el-dropdown-menu><el-dropdown-item command="scripts"><el-icon><VideoCamera /></el-icon>{{ t('projects.shootingMode') }}</el-dropdown-item><el-dropdown-item command="delete"><el-icon><Delete /></el-icon>{{ t('projects.deleteProject') }}</el-dropdown-item></el-dropdown-menu></template>
           </el-dropdown>
         </div>
-        <div class="project-card-details">
-          <span class="project-card-detail" :class="{ 'is-placeholder': !record.shooting.start_at }" :title="cardTime(record) || t('projects.card.timePending')"><el-icon aria-hidden="true"><Calendar /></el-icon><span>{{ cardTime(record) || t('projects.card.timePending') }}</span></span>
-          <span class="project-card-detail is-location" :class="{ 'is-placeholder': !cardLocation(record) }" :title="cardLocation(record) || t('projects.card.locationPending')"><el-icon aria-hidden="true"><Location /></el-icon><span>{{ cardLocation(record) || t('projects.card.locationPending') }}</span></span>
+        <div class="project-card-details project-card-shoot-meta">
+          <span class="project-card-detail is-content" :class="{ 'is-placeholder': !cardContent(record) }" :title="cardContent(record) || t('projects.card.contentPending')"><el-icon aria-hidden="true"><Camera /></el-icon><span>{{ cardContent(record) || t('projects.card.contentPending') }}</span></span>
+          <span class="project-card-detail is-person" :class="{ 'is-placeholder': !cardPerson(record) }" :title="cardPerson(record) || t('projects.card.personPending')"><el-icon aria-hidden="true"><User /></el-icon><span>{{ cardPerson(record) || t('projects.card.personPending') }}</span></span>
+        </div>
+        <div class="project-card-details project-card-schedule-meta">
+          <span class="project-card-detail is-time" :class="{ 'is-placeholder': !cardTime(record) }" :title="cardTime(record) || t('projects.card.timePending')"><el-icon aria-hidden="true"><Calendar /></el-icon><span>{{ cardTime(record) || t('projects.card.timePending') }}</span></span>
+          <a v-if="cardLocationUrl(record)" class="project-card-detail is-location is-link" :href="cardLocationUrl(record)" target="_blank" rel="noopener noreferrer" :title="cardLocationLabel(record)" :aria-label="t('projects.navigateToLocation', { location: cardLocationLabel(record) })"><el-icon aria-hidden="true"><Location /></el-icon><span>{{ cardLocationLabel(record) }}</span></a>
+          <span v-else class="project-card-detail is-location is-placeholder" :title="t('projects.card.locationPending')"><el-icon aria-hidden="true"><Location /></el-icon><span>{{ t('projects.card.locationPending') }}</span></span>
         </div>
         <div class="project-card-footer">
           <button type="button" class="project-shot-status" :class="`is-${record.shot_status}`" :aria-pressed="record.shot_status === 'completed'" :aria-label="t('projects.shotCompletionAction')" :title="t('projects.shotCompletionAction')" :disabled="Boolean(completionBusyID)" @click="toggleShotCompletion(record)">
@@ -376,7 +396,7 @@ onBeforeUnmount(() => {
             </div>
             <span class="project-progress-count">{{ record.shot_done }}/{{ record.shot_total }}</span>
           </div>
-          <RouterLink class="project-card-start" :to="{ name: 'project-preview', params: { id: record.business_id }, query: { mode: 'preview' } }" :aria-label="t('common.scriptBrowser')"><el-icon><Camera /></el-icon><span>{{ t('common.scriptBrowser') }}</span></RouterLink>
+          <RouterLink class="project-card-start" :to="{ name: 'project-preview', params: { id: record.business_id }, query: { mode: 'preview' } }" :aria-label="t('projects.shootingMode')"><el-icon><VideoCamera /></el-icon><span>{{ t('projects.shootingMode') }}</span></RouterLink>
         </div>
       </article>
     </section>
@@ -446,10 +466,9 @@ onBeforeUnmount(() => {
 .project-card { display: flex; min-width: 0; flex-direction: column; padding: 10px 12px 8px 14px; border: 0; border-radius: 18px; background: var(--surface); box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 6px 18px rgb(80 82 130 / 6%); transition: box-shadow .2s ease, transform .2s ease; }
 .project-card:hover { box-shadow: 0 2px 4px rgb(30 30 60 / 5%), 0 10px 26px rgb(80 82 130 / 10%); }
 .project-card-head { display: flex; min-width: 0; min-height: 20px; align-items: center; gap: 4px; }
-.project-card-link { display: flex; min-width: 0; flex: 1; align-items: baseline; gap: 8px; color: inherit; text-decoration: none; }
+.project-card-link { display: flex; min-width: 0; flex: 1; align-items: center; color: inherit; text-decoration: none; }
 .project-card-link strong { min-width: 0; overflow: hidden; color: var(--ink); font-size: 15.5px; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
-.project-card-content { flex: 0 1 auto; min-width: 0; max-width: 44%; overflow: hidden; padding-left: 8px; border-left: 1px solid var(--line); color: var(--muted); font-size: 11.5px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
-.project-card-content.is-placeholder, .project-card-detail.is-placeholder { color: color-mix(in srgb, var(--muted) 68%, transparent); }
+.project-card-detail.is-placeholder { color: color-mix(in srgb, var(--muted) 68%, transparent); }
 .project-card-menu { flex: 0 0 auto; align-self: center; margin: -10px -8px -10px 0; }
 .project-card-menu :deep(.el-button) { width: 40px; height: 40px; min-width: 40px; min-height: 40px; border-radius: 50%; color: var(--muted); }
 .project-card-menu :deep(.el-button:hover) { background: var(--surface-soft); color: var(--ink); }
@@ -457,7 +476,13 @@ onBeforeUnmount(() => {
 .project-card-detail { display: inline-flex; min-width: 0; align-items: center; gap: 4px; }
 .project-card-detail > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-card-detail .el-icon { flex: 0 0 auto; font-size: 13px; }
-.project-card-detail.is-location { flex: 0 1 auto; }
+.project-card-shoot-meta { margin-top: 4px; gap: 2px 14px; }
+.project-card-shoot-meta .project-card-detail { flex: 1 1 0; }
+.project-card-schedule-meta .is-time { flex: 0 0 auto; }
+.project-card-schedule-meta .is-location { flex: 0 1 auto; }
+.project-card-detail.is-link { color: var(--muted); text-decoration: none; transition: color .18s ease; }
+.project-card-detail.is-link:hover { color: var(--accent); }
+.project-card-detail.is-link:focus-visible { border-radius: 4px; outline: 2px solid var(--accent); outline-offset: 3px; }
 .project-card-footer { display: flex; min-height: 30px; align-items: center; gap: 10px; margin-top: 7px; }
 .project-progress-row { display: flex; min-width: 40px; flex: 1 1 48px; align-items: center; gap: 6px; margin: 0; }
 .project-progress-track { position: relative; height: 3px; flex: 1; overflow: hidden; border-radius: 999px; background: var(--surface-muted); }
@@ -503,16 +528,15 @@ onBeforeUnmount(() => {
   .project-status-filters { width: 100%; margin: 0 0 12px; }
   .project-status-filters button { flex: 1 1 0; min-height: 44px; padding: 0 6px; }
   .project-status-filters button:first-child { padding-left: 6px; }
-  /* 项目卡压缩为三行紧凑内容：内边距、标题/说明/底栏同步收小，菜单仍保留 44px 点击区。 */
+  /* 项目卡压缩为四行紧凑内容：标题、内容与人物、时间与地点、底栏；菜单仍保留 44px 点击区。 */
   .projects-grid { grid-template-columns: 1fr; gap: 8px; }
   .project-card { padding: 8px 10px 6px 12px; border-radius: 16px; }
   .project-card-head { min-height: 18px; gap: 2px; }
-  .project-card-link { gap: 6px; }
   .project-card-link strong { font-size: 14px; line-height: 1.25; }
-  .project-card-content { max-width: 44%; padding-left: 6px; font-size: 10.5px; line-height: 1.3; }
   .project-card-menu { margin: -13px -8px -13px 0; }
   .project-card-menu :deep(.el-button) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   .project-card-details { gap: 1px 8px; margin-top: 1px; font-size: 11px; line-height: 1.35; }
+  .project-card-shoot-meta { gap: 1px 8px; }
   .project-card-detail { gap: 3px; }
   .project-card-detail .el-icon { font-size: 12px; }
   .project-card-footer { min-height: 28px; gap: 8px; margin-top: 4px; }
@@ -524,7 +548,10 @@ onBeforeUnmount(() => {
   .project-card-start .el-icon { font-size: 14px; }
 }
 @media (max-width: 380px) {
-  .project-card-content { max-width: 40%; }
+  /* 320px 英文筛选标签较长，收紧字号、图标与内边距，保持四个状态在同一行且不重叠。 */
+  .project-status-filters button { gap: 4px; padding: 0 4px; font-size: 11px; }
+  .project-status-filters button:first-child { padding-left: 4px; }
+  .project-status-dot { width: 5px; height: 5px; }
   .project-card-details { gap: 2px 9px; font-size: 11.5px; }
   .project-card-footer { gap: 8px; }
 }

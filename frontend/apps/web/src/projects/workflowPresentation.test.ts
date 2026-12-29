@@ -15,6 +15,9 @@ const shooting: ProjectShooting = {
   location: ' 江边公园 ',
   person: ' 九九 ',
   kind: 'photo',
+  content: '家庭纪实',
+  location_lat: null,
+  location_lng: null,
 }
 
 describe('策划工作流展示', () => {

@@ -20,7 +20,7 @@ function record(): ShootPlanRecord {
   plan.lighting = { direction: '侧逆光', mood: '柔和', tips: ['避开顶光'] }
   plan.actions = [{ group: '亲子', ideas: ['牵手走'] }]
   return {
-    business_id: 'b', project_id: 'p', title: '<script>alert(1)</script>', shooting: { start_at: null, end_at: null, location: '海边', person: '一家人', kind: 'photo' },
+    business_id: 'b', project_id: 'p', title: '<script>alert(1)</script>', shooting: { start_at: null, end_at: null, location: '海边', person: '一家人', kind: 'photo', content: '家庭纪实', location_lat: null, location_lng: null },
     revision: 1, generated_by: 'rules', ai_fallback: false, questionnaire: { ...emptyShootPlanQuestionnaire(), people: '一家人', styles: ['documentary'] },
     questionnaire_status: 'submitted', questionnaire_shared: true, plan, tags: [{ name: '海边', category: 'scene', source: 'ai' }],
     references: [{ inspiration_id: 'i', reason: '<img onerror=1>', tag_names: ['海边'], image_key: 'key', file_name: 'ref.jpg' }], updated_at: '',

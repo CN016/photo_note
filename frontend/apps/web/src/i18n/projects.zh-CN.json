@@ -149,6 +149,8 @@
   "manualSummary": "总结复盘",
   "allStatuses": "全部",
   "filterStatus": "按拍摄完成状态筛选",
+  "shootingMode": "拍摄模式",
+  "navigateToLocation": "导航到：{location}",
   "calendar": {
     "label": "策划日历",
     "previousMonth": "上个月",
@@ -169,6 +171,7 @@
   "shotProgress": "脚本照片完成进度",
   "card": {
     "contentPending": "拍摄内容待补充",
+    "personPending": "拍摄人物待补充",
     "timePending": "时间待定",
     "locationPending": "地点待定"
   },
@@ -184,15 +187,37 @@
   },
   "shooting": {
     "title": "拍摄信息",
+    "content": "拍摄内容",
+    "contentPlaceholder": "例如：家庭纪实、婚礼、旅拍",
+    "contentPresetLabel": "常用类型",
+    "contentPresets": {
+      "family": "家庭纪实",
+      "wedding": "婚礼",
+      "travel": "旅拍",
+      "portrait": "个人写真",
+      "event": "活动跟拍"
+    },
     "start": "开始时间（北京时间）",
     "end": "结束时间（北京时间）",
     "location": "地点",
-    "person": "人物称呼",
-    "kind": "拍摄类型",
+    "locationPlaceholder": "输入地点名称，或获取当前定位",
+    "locate": "获取定位",
+    "relocate": "重新定位",
+    "locating": "定位中…",
+    "locationDenied": "未获得定位权限，请在系统设置中允许定位后重试。",
+    "locationTimeout": "定位超时，请重试或直接输入地点名称。",
+    "locationFailed": "无法获取当前位置，请重试或直接输入地点名称。",
+    "locationUnsupported": "当前设备不支持定位，请直接输入地点名称。",
+    "locateReady": "已添加定位",
+    "currentLocation": "当前位置",
+    "openLocation": "查看定位",
+    "person": "拍摄人物",
+    "personPlaceholder": "例如：九九一家",
+    "kind": "拍摄形式",
     "photo": "照片",
     "video": "视频",
     "schedulePreview": "自动档期",
-    "invalid": "请检查拍摄起止时间（最长 24 小时）、地点和人物称呼"
+    "invalid": "请检查拍摄起止时间（最长 24 小时）、拍摄内容和拍摄人物"
   },
   "workflow": {
     "overview": "策划进度",

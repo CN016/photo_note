@@ -65,6 +65,7 @@ const projectMeta = computed(() => {
   if (!project.value) return ''
   const shooting = project.value.shooting
   return [
+    shooting.content.trim(),
     shootingTimeLabel(shooting, locale.value),
     shooting.location.trim(),
     shooting.person.trim(),

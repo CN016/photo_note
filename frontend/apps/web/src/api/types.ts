@@ -312,6 +312,12 @@ export interface ProjectShooting {
   location: string
   person: string
   kind: '' | 'photo' | 'video'
+  /** 可自定义的拍摄内容/类型，例如家庭纪实、婚礼或旅拍。 */
+  content: string
+  /** 用户主动获取的 WGS84 纬度；未添加定位时为空。 */
+  location_lat: number | null
+  /** 用户主动获取的 WGS84 经度；与纬度同时存在或同时为空。 */
+  location_lng: number | null
 }
 export type ProjectStatus = 'unfinished' | 'executed' | 'completed'
 export type ProjectStatusCounts = Record<ProjectStatus, number>
@@ -374,6 +380,8 @@ export type ProjectSummary = Omit<ProjectRecord, 'document' | 'document_schema_v
 export interface ProjectSaveInput {
   manual_summary?: string
   shooting?: ProjectShooting
+  /** 2 表示提交拍摄内容与定位坐标；省略时服务端保留已有值以兼容旧客户端。 */
+  shooting_schema_version?: number
   ai_analysis?: string
   default_read_only?: boolean
   title: string

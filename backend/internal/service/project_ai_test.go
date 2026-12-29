@@ -124,12 +124,20 @@ func TestProjectShootingValidation(t *testing.T) {
 	start := time.Date(2026, 11, 5, 1, 0, 0, 0, time.UTC)
 	earlier := start.Add(-time.Hour)
 	later := start.Add(25 * time.Hour)
+	lat, lng := 31.2304, 121.4737
+	invalidLat, tooFarLng := 91.0, 181.0
 	for _, sample := range []struct {
 		name  string
 		shoot model.ProjectShooting
 		valid bool
 	}{
 		{"空草稿", model.ProjectShooting{}, true}, {"单个起点", model.ProjectShooting{StartAt: &start}, true}, {"倒置时间", model.ProjectShooting{StartAt: &start, EndAt: &earlier}, false}, {"超长区间", model.ProjectShooting{StartAt: &start, EndAt: &later}, false}, {"非法类型", model.ProjectShooting{Kind: "other"}, false},
+		{"自定义拍摄内容", model.ProjectShooting{Content: " 家庭纪实 "}, true},
+		{"拍摄内容超长", model.ProjectShooting{Content: strings.Repeat("拍", 121)}, false},
+		{"有效定位", model.ProjectShooting{LocationLat: &lat, LocationLng: &lng}, true},
+		{"仅纬度", model.ProjectShooting{LocationLat: &lat}, false},
+		{"纬度越界", model.ProjectShooting{LocationLat: &invalidLat, LocationLng: &lng}, false},
+		{"经度越界", model.ProjectShooting{LocationLat: &lat, LocationLng: &tooFarLng}, false},
 	} {
 		t.Run(sample.name, func(t *testing.T) {
 			if err := validateProjectShooting(&sample.shoot); (err == nil) != sample.valid {

@@ -16,7 +16,11 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-const projectDocumentSchemaVersion = 1
+const (
+	projectDocumentSchemaVersion = 1
+	// projectShootingSchemaVersion 2 表示客户端会提交拍摄内容与定位坐标；旧客户端省略时保留已有值。
+	projectShootingSchemaVersion = 2
+)
 
 // ProjectRepository 封装项目 CRUD、短中文全文检索和两个项目资源关联表的事务同步。
 type ProjectRepository interface {
@@ -56,6 +60,7 @@ type ProjectSave struct {
 	// 未传复盘时保留现值，以兼容旧客户端。
 	ManualSummary         *string                `json:"manual_summary"`
 	Shooting              *model.ProjectShooting `json:"shooting"`
+	ShootingSchemaVersion int                    `json:"shooting_schema_version"`
 	AIAnalysis            *string                `json:"ai_analysis"`
 	Title                 string                 `json:"title"`
 	CoverEmoji            string                 `json:"cover_emoji"`
@@ -179,6 +184,16 @@ func (service *ProjectService) Update(ctx context.Context, userID, projectID uui
 	if input.Revision < 1 {
 		return ProjectView{}, fault.InvalidField("revision", "拍摄策划修订号无效")
 	}
+	// 旧客户端只认识时间、地点、人物和照片/视频类型；保留新版卡片字段，避免自动保存回退时误清空。
+	if input.Shooting != nil && input.ShootingSchemaVersion < projectShootingSchemaVersion {
+		current, err := service.repository.FindProject(ctx, userID, projectID)
+		if err != nil {
+			return ProjectView{}, err
+		}
+		input.Shooting.Content = current.Shooting.Content
+		input.Shooting.LocationLat = current.Shooting.LocationLat
+		input.Shooting.LocationLng = current.Shooting.LocationLng
+	}
 	project, inspirations, attachments, err := service.prepare(ctx, userID, input)
 	if err != nil {
 		return ProjectView{}, err
@@ -195,6 +210,8 @@ func (service *ProjectService) Update(ctx context.Context, userID, projectID uui
 	if input.Shooting != nil {
 		updates["shoot_start_at"], updates["shoot_end_at"] = input.Shooting.StartAt, input.Shooting.EndAt
 		updates["shoot_location"], updates["shoot_person"], updates["shoot_kind"] = input.Shooting.Location, input.Shooting.Person, input.Shooting.Kind
+		updates["shoot_content"] = input.Shooting.Content
+		updates["shoot_location_lat"], updates["shoot_location_lng"] = input.Shooting.LocationLat, input.Shooting.LocationLng
 	}
 	if input.AIAnalysis != nil {
 		updates["ai_analysis"] = *input.AIAnalysis

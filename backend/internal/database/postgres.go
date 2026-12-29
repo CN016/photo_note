@@ -164,6 +164,11 @@ func checkSchema(ctx context.Context, connection *gorm.DB) error {
 					return fmt.Errorf("PostgreSQL schema 缺少策划流程字段，请先执行 backend/migrations/000028_project_workflow.sql")
 				}
 			}
+			for _, column := range []string{"shoot_content", "shoot_location_lat", "shoot_location_lng"} {
+				if !connection.WithContext(ctx).Migrator().HasColumn(table, column) {
+					return fmt.Errorf("PostgreSQL schema 缺少策划卡片补充字段，请先执行 backend/migrations/000037_project_shooting_card.sql")
+				}
+			}
 		}
 		// 新表可能只执行了部分迁移；缺列时立即拒绝启动，避免生成接口运行到一半才失败。
 		if name == "project_shoot_plans" {

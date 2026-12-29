@@ -28,7 +28,7 @@ const project = ref<ProjectRecord | null>(null)
 const title = ref('')
 const manualSummary = ref('')
 const aiAnalysis = ref('')
-const shooting = ref<ProjectShooting>({ start_at: null, end_at: null, location: '', person: '', kind: '' })
+const shooting = ref<ProjectShooting>({ start_at: null, end_at: null, location: '', person: '', kind: '', content: '', location_lat: null, location_lng: null })
 const workflowBusy = ref(false)
 const shootingError = ref('')
 const workflowInputFocused = ref(false)
@@ -36,6 +36,7 @@ const projectHeaderMeta = computed(() => {
   const source = project.value?.shooting
   if (!source) return ''
   return [
+    source.content.trim(),
     shootingTimeLabel(source, locale.value),
     source.location.trim(),
     source.person.trim(),
@@ -76,7 +77,7 @@ function editorReady(instance: Editor) {
 function saveInput(): ProjectSaveInput {
   return {
     default_read_only: route.query.from === 'gallery' && readOnly.value && !modeChanged ? project.value?.default_read_only : readOnly.value, title: title.value.trim(), cover_emoji: coverEmoji.value, cover_image_key: coverImageKey.value,
-    cover_file_name: coverFileName.value, manual_summary: manualSummary.value, ai_analysis: aiAnalysis.value, shooting: { ...shooting.value }, document_schema_version: 1,
+    cover_file_name: coverFileName.value, manual_summary: manualSummary.value, ai_analysis: aiAnalysis.value, shooting: { ...shooting.value }, shooting_schema_version: 2, document_schema_version: 1,
     document: editor.value?.getJSON() ?? { type: 'doc', content: [{ type: 'paragraph' }] },
     revision: project.value?.revision ?? 1,
   }
@@ -129,7 +130,7 @@ async function loadProject() {
     title.value = result.title
     manualSummary.value = result.manual_summary ?? ''
     aiAnalysis.value = result.ai_analysis ?? ''
-    shooting.value = result.shooting ? { ...result.shooting } : { start_at: null, end_at: null, location: '', person: '', kind: '' }
+    shooting.value = result.shooting ? { ...result.shooting } : { start_at: null, end_at: null, location: '', person: '', kind: '', content: '', location_lat: null, location_lng: null }
     coverEmoji.value = result.cover_emoji
     coverImageKey.value = result.cover_image_key
     coverFileName.value = result.cover_file_name

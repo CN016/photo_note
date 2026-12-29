@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -13,9 +14,21 @@ import (
 
 // validateProjectShooting 允许未完成的草稿；已填写的时刻必须有效，完整区间遵守既有档期上限。
 func validateProjectShooting(s *model.ProjectShooting) error {
-	s.Location, s.Person = strings.TrimSpace(s.Location), strings.TrimSpace(s.Person)
+	s.Location, s.Person, s.Content = strings.TrimSpace(s.Location), strings.TrimSpace(s.Person), strings.TrimSpace(s.Content)
 	if utf8.RuneCountInString(s.Location) > 240 || utf8.RuneCountInString(s.Person) > 120 {
-		return fault.InvalidField("shooting", "地点最多 240 个字符，人物称呼最多 120 个字符")
+		return fault.InvalidField("shooting", "地点最多 240 个字符，拍摄人物最多 120 个字符")
+	}
+	if utf8.RuneCountInString(s.Content) > 120 {
+		return fault.InvalidField("shooting.content", "拍摄内容最多 120 个字符")
+	}
+	if (s.LocationLat == nil) != (s.LocationLng == nil) {
+		return fault.InvalidField("shooting.location", "纬度和经度必须同时提供")
+	}
+	if s.LocationLat != nil && s.LocationLng != nil {
+		if math.IsNaN(*s.LocationLat) || math.IsInf(*s.LocationLat, 0) || *s.LocationLat < -90 || *s.LocationLat > 90 ||
+			math.IsNaN(*s.LocationLng) || math.IsInf(*s.LocationLng, 0) || *s.LocationLng < -180 || *s.LocationLng > 180 {
+			return fault.InvalidField("shooting.location", "定位坐标超出有效范围")
+		}
 	}
 	if s.Kind != "" && s.Kind != "photo" && s.Kind != "video" {
 		return fault.InvalidField("shooting.kind", "拍摄类型只能为照片或视频")

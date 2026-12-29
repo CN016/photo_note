@@ -21,7 +21,7 @@ func projectListBase(tx *gorm.DB, user uuid.UUID, query string) *gorm.DB {
 }
 
 // projectListSelectColumns 只选择列表卡片、旧工作流状态和新拍摄完成态需要的列，不加载正文与人工总结。
-const projectListSelectColumns = "business_id, title, cover_emoji, cover_image_key, cover_file_name, revision, created_at, updated_at, default_read_only, status, shot_override, shot_status, shot_total, shot_done, shoot_start_at, shoot_end_at, shoot_location, shoot_person, shoot_kind"
+const projectListSelectColumns = "business_id, title, cover_emoji, cover_image_key, cover_file_name, revision, created_at, updated_at, default_read_only, status, shot_override, shot_status, shot_total, shot_done, shoot_start_at, shoot_end_at, shoot_location, shoot_person, shoot_kind, shoot_content, shoot_location_lat, shoot_location_lng"
 
 // ListProjectsFiltered 在一致只读快照内计算旧策划执行状态计数并分页，仅选择卡片所需小字段。
 // 正文和人工总结不会在列表查询中被加载；组织及创建者边界由可信上下文共同限定。

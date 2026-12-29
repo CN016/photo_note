@@ -123,7 +123,7 @@ func (s *PostgresStore) FindPublicShootPlanQuestionnaire(ctx context.Context, to
 	}
 	scoped := tenant.WithScope(ctx, tenant.Scope{OrgID: plan.OrgID, UserID: plan.UserID})
 	var project model.Project
-	err := s.db.WithContext(scoped).Select("business_id", "title", "shoot_start_at", "shoot_end_at", "shoot_location", "shoot_person", "shoot_kind").Where("user_id = ? AND business_id = ? AND deleted_at IS NULL", plan.UserID, plan.ProjectID).First(&project).Error
+	err := s.db.WithContext(scoped).Select("business_id", "title", "shoot_start_at", "shoot_end_at", "shoot_location", "shoot_person", "shoot_kind", "shoot_content", "shoot_location_lat", "shoot_location_lng").Where("user_id = ? AND business_id = ? AND deleted_at IS NULL", plan.UserID, plan.ProjectID).First(&project).Error
 	if err != nil {
 		return model.ProjectShootPlan{}, model.Project{}, persistenceError(err)
 	}
