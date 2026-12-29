@@ -25,6 +25,7 @@
   "androidTest": "Android test build",
   "androidHeading": "Keep creating on Android.",
   "androidMinimum": "Android 9 or later",
+  "androidStorageNote": "Before installing, make sure at least 1 GB of free storage is available (2 GB recommended). When storage is low, the system may only show “Install failed”.",
   "recommended": "Recommended",
   "downloadApk": "Download APK",
   "checksum": "View SHA-256",

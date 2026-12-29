@@ -25,6 +25,7 @@
   "androidTest": "安卓测试版",
   "androidHeading": "在安卓上继续你的创作日常。",
   "androidMinimum": "Android 9 及以上",
+  "androidStorageNote": "安装前请确保可用存储空间不少于 1GB（建议预留 2GB）；空间不足时系统可能只提示“安装失败”。",
   "recommended": "推荐",
   "downloadApk": "下载 APK",
   "checksum": "查看 SHA-256",

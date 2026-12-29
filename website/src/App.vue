@@ -336,6 +336,7 @@ if (siteConfig.siteUrl) {
         <article v-if="androidDownload.variants.length" id="android" class="android-download">
           <div class="android-heading"><Iphone class="platform-icon" /><div><span class="status">{{ t('download.androidTest') }}</span><h2>{{ t('download.androidHeading') }}</h2></div></div>
           <p class="android-version">{{ t('download.version') }} {{ androidDownload.version }} · {{ t('download.androidMinimum') }}</p>
+          <p class="android-storage-note">{{ t('download.androidStorageNote') }}</p>
           <div class="android-packages">
             <section v-for="item in androidPackages" :key="item.abi" class="android-package">
               <h3>{{ t(`download.abi.${item.abi}`) }} <span v-if="item.abi === androidRecommendation" class="status">{{ t('download.recommended') }}</span></h3>
