@@ -41,9 +41,7 @@ const rememberedSaturation = ref(1)
 const peopleAdvanced = ref(false)
 // 颜色条件被恢复（例如从灵感图详情返回选择器）时直接展开色环，避免选中色系却看不到已选颜色。
 const colorExpanded = ref(props.modelValue.kind === 'color')
-const searchOpen = ref(false)
 const searchInput = ref<{ focus: () => void } | null>(null)
-const searchToggle = ref<HTMLButtonElement | null>(null)
 let wheelPointerID: number | null = null
 let brightnessPointerID: number | null = null
 
@@ -71,8 +69,6 @@ const visibleTags = computed(() => props.tags.filter(tag => {
   return tag.source === 'ai' || tag.source === 'mixed'
 }))
 const conditionHasValue = computed(() => galleryConditionHasValue(props.modelValue))
-/** 工具栏布局下搜索框只在用户展开或已有搜索词时出现；普通布局保持常驻。 */
-const searchExpanded = computed(() => !props.toolbar || searchOpen.value || Boolean(props.modelValue.query))
 const quickPeoplePreset = computed(() => galleryPeoplePreset(props.modelValue))
 const wheelDisplayColor = computed(() => wheelSelecting.value || brightnessSelecting.value ? wheelPreviewColor.value : props.modelValue.color)
 const wheelDisplayHsv = computed(() => galleryHexToHsv(wheelDisplayColor.value || '#ff3b30'))
@@ -97,27 +93,11 @@ function setQuery(value: string) {
   patch({ query: value })
 }
 
-/** 放大镜按钮：展开并聚焦搜索框；已有搜索词时保留搜索框供继续编辑，清空后再点可收起。 */
-function toggleSearch() {
-  if (!props.toolbar || props.hideSearch) return
-  if (!props.modelValue.query) searchOpen.value = !searchOpen.value
-  else searchOpen.value = true
-  if (searchOpen.value) void nextTick(() => searchInput.value?.focus())
-}
-
-/** 供首页“清除筛选”等重置入口收起搜索输入，避免清空条件后仍遗留一个空搜索框。 */
-function collapseSearch() {
-  searchOpen.value = false
-}
-defineExpose({ collapseSearch })
-
-/** 工具栏“清除筛选”：交由首页执行完整重置；按钮随后会随筛选状态隐藏，因此把焦点交还给放大镜入口。 */
+/** 工具栏“清除筛选”：交由首页执行完整重置；搜索框常驻，重置后把焦点移到搜索输入，避免焦点丢失。 */
 function clearFilters() {
   emit('clear')
-  void nextTick(() => searchToggle.value?.focus({ preventScroll: true }))
+  void nextTick(() => searchInput.value?.focus())
 }
-
-watch(() => props.modelValue.query, query => { if (query) searchOpen.value = true })
 
 function setPeopleMin(value: number | undefined) {
   patch({ peopleMin: Number(value || 0) })
@@ -313,20 +293,6 @@ watch(() => props.modelValue.color, color => {
 <template>
   <section class="gallery-search-panel" :class="{ 'is-toolbar': toolbar }" :aria-label="t('gallery.searchConditions')">
     <div class="gallery-search-row" :class="{ 'is-toolbar': toolbar }">
-      <!-- 首页工具栏默认只保留放大镜图标；点击后展开搜索输入，避免常驻的大搜索框占据视觉。 -->
-      <button
-        v-if="toolbar && !hideSearch"
-        ref="searchToggle"
-        type="button"
-        class="gallery-search-toggle"
-        :class="{ active: searchExpanded }"
-        :aria-label="t('gallery.searchPlaceholder')"
-        :title="t('gallery.searchPlaceholder')"
-        :aria-expanded="searchExpanded"
-        @click="toggleSearch"
-      >
-        <el-icon aria-hidden="true"><Search /></el-icon>
-      </button>
       <nav class="gallery-condition-tabs" :class="{ 'is-toolbar': toolbar }" role="group" :aria-label="t('gallery.searchConditions')">
         <template v-for="option in conditionOptions" :key="option.kind">
           <button
@@ -357,7 +323,7 @@ watch(() => props.modelValue.color, color => {
       </button>
     </div>
 
-    <template v-if="!hideSearch && searchExpanded">
+    <template v-if="!hideSearch">
       <div class="gallery-condition-body text-condition">
         <el-input
           ref="searchInput"
@@ -366,7 +332,9 @@ watch(() => props.modelValue.color, color => {
           :aria-label="t('gallery.searchPlaceholder')"
           clearable
           @update:model-value="setQuery"
-        />
+        >
+          <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
+        </el-input>
       </div>
     </template>
 

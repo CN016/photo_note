@@ -657,6 +657,11 @@ body .portfolio-card > .portfolio-cover-placeholder { border-radius: 0; }
     text-align: center;
   }
 
+  /* 灵感库标题栏不再在下方附加留白，日历卡片紧贴标题行上移；其他列表页保持原间距。 */
+  #app:has(.gallery-workspace) .gallery-page-heading {
+    margin-bottom: 0;
+  }
+
   #app:has(.mobile-list-menu-trigger) :is(.projects-main, .delivery-hub-main, .profile-main) {
     padding-top: env(safe-area-inset-top) !important;
   }

@@ -99,7 +99,6 @@ onActivated(() => {
   })
 })
 const galleryRoot = ref<HTMLElement>()
-const searchPanelRef = ref<InstanceType<typeof GallerySearchPanel> | null>(null)
 useGallerySectionSwipe(galleryRoot, 'list')
 const libraryTools = ref<InstanceType<typeof InspirationLibraryTools>>()
 const contentZoom = ref<InstanceType<typeof ContentZoom>>()
@@ -706,7 +705,6 @@ function resetFilters() {
   libraryFilters.value = {}
   gallerySearch.value = createGallerySearchState()
   sort.value = 'created_desc'
-  searchPanelRef.value?.collapseSearch()
 }
 
 /** 将双指距离吸附到有限列数档位，并短暂显示位置滑块反馈缩放手势。 */
@@ -829,7 +827,7 @@ function chooseSort(value: string): void {
 /** 重试只提交当前图片任务，等待后端确认后刷新列表，防止重复点击。 */
 
 watch(() => [auth.orgid, auth.user?.business_id, auth.sessionVersion], () => {
-  openVersion += 1; menuVersion += 1; openingID.value = ''; clearGallerySnapshot(); clearGalleryDetailSequence(); appliedRequest = null; requestVersion += 1; items.value = []; total.value = 0; libraryFilters.value = {}; gallerySearch.value = createGallerySearchState(); searchPanelRef.value?.collapseSearch(); tags.value = []
+  openVersion += 1; menuVersion += 1; openingID.value = ''; clearGallerySnapshot(); clearGalleryDetailSequence(); appliedRequest = null; requestVersion += 1; items.value = []; total.value = 0; libraryFilters.value = {}; gallerySearch.value = createGallerySearchState(); tags.value = []
   if (active.value && route.name === 'gallery') { void loadPage(); void loadTags() }
 })
 
@@ -902,7 +900,7 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
 
       <InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />
 
-      <GallerySearchPanel ref="searchPanelRef" v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="filtersActive" toolbar @clear="resetFilters" />
+      <GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="filtersActive" toolbar @clear="resetFilters" />
 
       <div v-if="items.length" class="gallery-meta">
         <div class="gallery-result-summary"><span>{{ filtersActive ? t('gallery.foundCount', { count: total }) : t('gallery.count', { count: total }) }}</span></div>
@@ -1081,7 +1079,7 @@ onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspiration
 .inspiration-card:hover .gallery-image-frame, .inspiration-card:focus-within .gallery-image-frame { box-shadow: none !important; }
 .gallery-image-note { overflow: hidden; margin: 0; padding: 7px 2px 2px; color: var(--ink); font-size: 13px; line-height: 1.5; white-space: nowrap; text-overflow: ellipsis; }
 @media (max-width: 768px) {
-  .gallery-page-heading { position: static; width: auto; height: 44px; margin: 0 0 8px; padding: 0; overflow: visible; clip: auto; white-space: normal; }
+  .gallery-page-heading { position: static; width: auto; height: 44px; margin: 0; padding: 0; overflow: visible; clip: auto; white-space: normal; }
   .gallery-main { width: calc(100% - 12px); padding: 4px 0 calc(112px + env(safe-area-inset-bottom)) !important; }
   .gallery-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
   .gallery-create-fab :deep(.create-fab) { bottom: calc(78px + env(safe-area-inset-bottom)); }

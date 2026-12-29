@@ -94,15 +94,15 @@ describe('选择器复用灵感库色系/标签/人数筛选', () => {
     expect(picker).toContain('const search = ref<GallerySearchState>(createGallerySearchState())')
     expect(picker).toContain("const query = computed({ get: () => search.value.query, set: value => { search.value = { ...search.value, query: value } } })")
     expect(searchPanel).toContain('hideSearch?: boolean')
-    // r42：文本搜索同时受工具栏展开状态控制；选择器传 hide-search 时既不渲染放大镜也不渲染搜索框。
+    // 文本搜索已改为条件行下方常驻输入；选择器传 hide-search 时只隐藏组件自带搜索框，保留自己的搜索框。
     expect(searchPanel).toContain('toolbar?: boolean')
-    expect(searchPanel).toContain('<template v-if="!hideSearch && searchExpanded">')
+    expect(searchPanel).toContain('<template v-if="!hideSearch">')
     expect(searchPanel).toContain('<div class="gallery-condition-body text-condition">')
     // 灵感库首页改为传 toolbar 使用紧凑工具栏；选择器仍只传 hide-search，不传 toolbar。
     expect(pickerTemplate).toMatch(/<GallerySearchPanel[^>]*hide-search[^>]*\/>/)
     expect(pickerTemplate).not.toMatch(/<GallerySearchPanel[^>]*\btoolbar\b[^>]*\/>/)
-    // r56：首页工具栏只要筛选生效就传入清除入口（含空结果）；标签顺序为 ref → v-model → tags → tags-loading → show-clear → toolbar → clear。
-    expect(galleryPage).toContain('<GallerySearchPanel ref="searchPanelRef" v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="filtersActive" toolbar @clear="resetFilters" />')
+    // 搜索框常驻后不再需要面板 ref；首页工具栏筛选生效即传入清除入口（含空结果）。
+    expect(galleryPage).toContain('<GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="filtersActive" toolbar @clear="resetFilters" />')
     expect(galleryPage).not.toContain('<GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" hide-search />')
     expect(galleryPage).not.toMatch(/<GallerySearchPanel[^>]*hide-search[^>]*\/>/)
     // 清除筛选入口只挂在首页工具栏上；选择器不传 show-clear，也没有清除按钮。

@@ -291,12 +291,12 @@ describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
 })
 
 describe('r42 首页搜索工具栏', () => {
-  it('GallerySearchPanel 新增 toolbar prop；首页传 toolbar 与 ref，选择器仍只传 hide-search', () => {
+  it('GallerySearchPanel 新增 toolbar prop；首页传 toolbar，选择器仍只传 hide-search', () => {
     expect(panel).toContain('toolbar?: boolean')
     expect(panel).toContain('hideSearch?: boolean')
     // r43 起 :show-clear 表达式内含 `>`，旧 `[^>]*` 正则会被截断；改为提取完整开标签后校验 ref 与 toolbar。
     const homeTag = pageSearchPanelTag(page)
-    expect(homeTag).toContain('ref="searchPanelRef"')
+    expect(homeTag).not.toContain('searchPanelRef')
     expect(homeTag).toMatch(/\stoolbar\b/)
     expect(homeTag).not.toContain('hide-search')
     expect(page).not.toMatch(/<GallerySearchPanel[^>]*hide-search[^>]*\/>/)
@@ -306,59 +306,45 @@ describe('r42 首页搜索工具栏', () => {
     expect(pickerTag).not.toMatch(/\btoolbar\b/)
   })
 
-  it('首页默认只渲染放大镜按钮，点击展开搜索框并自动聚焦；输入框无 placeholder，仅保留 aria-label', () => {
-    const toggleStart = panel.indexOf('class="gallery-search-toggle"')
-    expect(toggleStart).toBeGreaterThan(-1)
-    const toggle = panel.slice(panel.lastIndexOf('<button', toggleStart), panel.indexOf('</button>', toggleStart) + '</button>'.length)
-    expect(toggle).toContain('v-if="toolbar && !hideSearch"')
-    expect(toggle).toContain('type="button"')
-    expect(toggle).toContain(':class="{ active: searchExpanded }"')
-    expect(toggle).toContain(':aria-label="t(\'gallery.searchPlaceholder\')"')
-    expect(toggle).toContain(':title="t(\'gallery.searchPlaceholder\')"')
-    expect(toggle).toContain(':aria-expanded="searchExpanded"')
-    expect(toggle).toContain('@click="toggleSearch"')
-    expect(toggle).toContain('<el-icon aria-hidden="true"><Search /></el-icon>')
+  it('首页搜索框常驻在条件行下方，输入框无 placeholder，仅保留 aria-label 与搜索前缀图标', () => {
+    // 工具栏不再渲染放大镜展开按钮；搜索输入只由 hide-search 控制隐藏。
+    expect(panel).not.toContain('class="gallery-search-toggle"')
+    expect(panel).not.toContain('searchExpanded')
+    expect(panel).not.toContain('toggleSearch')
+    expect(panel).not.toContain('searchOpen')
+    expect(panel).toContain('<template v-if="!hideSearch">')
+    expect(panel).not.toContain('<template v-if="!hideSearch && searchExpanded">')
+    const rowStart = panel.indexOf('class="gallery-search-row"')
+    const searchStart = panel.indexOf('<template v-if="!hideSearch">')
+    const conditionStart = panel.indexOf('<div v-if="modelValue.kind === \'color\'"')
+    expect(rowStart).toBeGreaterThan(-1)
+    expect(searchStart).toBeGreaterThan(rowStart)
+    expect(conditionStart).toBeGreaterThan(searchStart)
 
-    // 展开条件：非工具栏常驻；工具栏下由放大镜或已有查询词决定。
-    expect(panel).toContain('const searchOpen = ref(false)')
-    expect(panel).toContain('const searchExpanded = computed(() => !props.toolbar || searchOpen.value || Boolean(props.modelValue.query))')
-    // 已有关键词时放大镜只负责展开/聚焦，不收起；清空后再点可切换收起。
-    const toggleBody = sliceBetween(panel, 'function toggleSearch()', 'function collapseSearch()')
-    expect(toggleBody).toContain('if (!props.toolbar || props.hideSearch) return')
-    expect(toggleBody).toContain('if (!props.modelValue.query) searchOpen.value = !searchOpen.value')
-    expect(toggleBody).toContain('else searchOpen.value = true')
-    expect(toggleBody).toContain('if (searchOpen.value) void nextTick(() => searchInput.value?.focus())')
-    expect(toggleBody).not.toContain('searchOpen.value = false')
-    expect(panel).toContain('watch(() => props.modelValue.query, query => { if (query) searchOpen.value = true })')
-
-    // 搜索面板只在非 hide-search 且处于展开状态时渲染。
-    expect(panel).toContain('<template v-if="!hideSearch && searchExpanded">')
     const inputStart = panel.indexOf('<el-input', panel.indexOf('class="gallery-condition-body text-condition"'))
     expect(inputStart).toBeGreaterThan(-1)
-    const inputTag = panel.slice(inputStart, panel.indexOf('/>', inputStart) + 2)
+    const inputTag = panel.slice(inputStart, panel.indexOf('>', inputStart) + 1)
     expect(inputTag).toContain('ref="searchInput"')
     expect(inputTag).toContain(':aria-label="t(\'gallery.searchPlaceholder\')"')
     expect(inputTag).toContain('clearable')
     expect(inputTag).not.toContain('placeholder=')
+    expect(panel).toContain('<template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>')
     expect(panel).not.toContain('searchDescriptionPlaceholder')
   })
 
-  it('清除筛选与认证重置通过 defineExpose 的 collapseSearch 收起搜索框，避免残留空搜索框', () => {
-    const collapseBody = sliceBetween(panel, 'function collapseSearch()', 'defineExpose')
-    expect(collapseBody).toContain('searchOpen.value = false')
-    expect(panel).toContain('defineExpose({ collapseSearch })')
-    // 首页给面板加 ref，重置入口才能调用暴露的收起方法。
-    expect(page).toContain('const searchPanelRef = ref<InstanceType<typeof GallerySearchPanel> | null>(null)')
-    expect(pageSearchPanelTag(page)).toContain('ref="searchPanelRef"')
+  it('搜索框常驻后不再需要 collapseSearch，首页重置与认证重置只需恢复查询状态', () => {
+    expect(panel).not.toContain('collapseSearch')
+    expect(panel).not.toContain('defineExpose')
+    expect(page).not.toContain('searchPanelRef')
     const resetBody = sliceBetween(page, 'function resetFilters()', '/** 将双指距离吸附')
     expect(resetBody).toContain('libraryFilters.value = {}')
     expect(resetBody).toContain('gallerySearch.value = createGallerySearchState()')
     expect(resetBody).toContain("sort.value = 'created_desc'")
-    expect(resetBody).toContain('searchPanelRef.value?.collapseSearch()')
-    // 账号/空间切换导致查询状态重置时同样收起，避免空搜索框残留。
+    expect(resetBody).not.toContain('collapseSearch')
+    // 账号/空间切换导致查询状态重置时不再需要收起搜索框。
     const authBody = sliceBetween(page, 'watch(() => [auth.orgid', '/** 只在当前页有未完成任务')
     expect(authBody).toContain('gallerySearch.value = createGallerySearchState()')
-    expect(authBody).toContain('searchPanelRef.value?.collapseSearch()')
+    expect(authBody).not.toContain('collapseSearch')
   })
 
   it('颜色/标签/人数按钮只显示图标，不再渲染文字标签，完整 aria-label/title 保留', () => {
@@ -384,30 +370,29 @@ describe('r42 首页搜索工具栏', () => {
     expect(panel).toContain('v-if="!toolbar && modelValue.kind === option.kind && conditionHasValue"')
   })
 
-  it('.is-toolbar 样式：40px 放大镜、三列等宽 40px 筛选、40px 搜索框，面板与行间距收紧', () => {
+  it('.is-toolbar 样式：三列等宽筛选、40px 筛选按钮、36px 紧凑常驻搜索框', () => {
     const panelRule = cssRule(refined, '.gallery-search-panel.is-toolbar')
     expect(panelRule).toContain('max-width: 480px;')
     expect(panelRule).toContain('margin-top: 2px;')
     expect(panelRule).toContain('gap: 6px;')
     const rowRule = cssRule(refined, '.gallery-search-row.is-toolbar')
     expect(rowRule).toContain('display: grid;')
-    expect(rowRule).toContain('grid-template-columns: 40px minmax(0, 1fr) 40px;')
+    expect(rowRule).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);')
     expect(rowRule).toContain('align-items: center;')
     expect(rowRule).toContain('gap: 6px;')
     // 搜索行本身是 flex 单行；旧布局的纵向大搜索框不再成立。
     expect(cssRule(panel, '.gallery-search-row')).toContain('display: flex;')
     expect(cssRule(panel, '.gallery-search-row')).toContain('align-items: center;')
-    const toggleRule = cssRule(refined, '.gallery-search-toggle')
-    expect(toggleRule).toContain('display: grid;')
-    expect(toggleRule).toContain('width: 40px;')
-    expect(toggleRule).toContain('height: 40px;')
-    expect(toggleRule).toContain('flex: 0 0 40px;')
-    expect(cssRule(refined, '.gallery-search-toggle .el-icon')).toContain('font-size: 18px;')
+    expect(refined).not.toContain('.gallery-search-toggle')
     const tabsRule = cssRule(refined, '.gallery-condition-tabs.is-toolbar')
     expect(tabsRule).toContain('display: grid;')
     expect(tabsRule).toContain('width: max-content;')
     expect(tabsRule).toContain('justify-self: center;')
+    expect(tabsRule).toContain('grid-column: 2;')
     expect(tabsRule).toContain('grid-template-columns: repeat(3, 40px);')
+    const clearRule = cssRule(refined, '.gallery-filter-clear')
+    expect(clearRule).toContain('grid-column: 3;')
+    expect(clearRule).toContain('justify-self: end;')
     const tabRule = cssRule(refined, '.gallery-condition-tabs.is-toolbar .gallery-condition-tab')
     expect(tabRule).toContain('display: grid;')
     expect(tabRule).toContain('width: 40px;')
@@ -415,11 +400,21 @@ describe('r42 首页搜索工具栏', () => {
     expect(tabRule).toContain('place-items: center;')
     expect(tabRule).toContain('padding: 0;')
     expect(refined).not.toContain('condition-tab-label')
-    // 工具栏下文本条件面板去掉多余边框与内边距，搜索框保持 40px 高。
+    // 工具栏下文本条件面板去掉多余边框与内边距，搜索框保持紧凑常驻。
     const bodyRule = cssRule(refined, '.gallery-search-panel.is-toolbar .gallery-condition-body.text-condition')
     expect(bodyRule).toContain('padding: 0;')
     expect(bodyRule).toContain('border: 0;')
-    expect(cssRule(refined, '.gallery-search-panel.is-toolbar .gallery-text-search .el-input__wrapper')).toContain('min-height: 40px;')
+    const searchBoxRule = cssRule(refined, '.gallery-search-panel.is-toolbar .gallery-text-search')
+    expect(searchBoxRule).toContain('width: min(100%, 260px);')
+    expect(searchBoxRule).toContain('justify-self: center;')
+    const wrapperRule = cssRule(refined, '.gallery-search-panel.is-toolbar .gallery-text-search .el-input__wrapper')
+    expect(wrapperRule).toContain('min-height: 36px;')
+    expect(wrapperRule).toContain('padding-inline: 10px;')
+    expect(wrapperRule).toContain('border-radius: 11px;')
+    expect(cssRule(refined, '.gallery-search-panel.is-toolbar .gallery-text-search .el-input__inner')).toContain('font-size: 12px;')
+    const prefixRule = cssRule(refined, '.gallery-search-panel.is-toolbar .gallery-text-search .el-input__prefix')
+    expect(prefixRule).toContain('color: var(--muted);')
+    expect(prefixRule).toContain('font-size: 14px;')
   })
 })
 
@@ -669,7 +664,7 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
     expect(panel).not.toContain("'has-clear'")
     const rowStart = panel.indexOf('class="gallery-search-row"')
     expect(rowStart).toBeGreaterThan(-1)
-    const row = panel.slice(rowStart, panel.indexOf('<template v-if="!hideSearch && searchExpanded">', rowStart))
+    const row = panel.slice(rowStart, panel.indexOf('<template v-if="!hideSearch">', rowStart))
     const navStart = row.indexOf('class="gallery-condition-tabs"')
     const navEnd = row.indexOf('</nav>')
     expect(navStart).toBeGreaterThan(-1)
@@ -702,34 +697,30 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
     expect(row).not.toContain('role="tab"')
     expect(row).toContain(':aria-pressed="modelValue.kind === option.kind"')
     expect(row).not.toContain(':aria-selected=')
+    expect(row).not.toContain('gallery-search-toggle')
   })
 
-  it('放大镜绑定 searchToggle ref；clearFilters 发出 clear 后在下一帧把焦点还给放大镜入口', () => {
-    const toggleStart = panel.indexOf('class="gallery-search-toggle"')
-    const toggle = panel.slice(panel.lastIndexOf('<button', toggleStart), panel.indexOf('</button>', toggleStart) + '</button>'.length)
-    expect(toggle).toContain('ref="searchToggle"')
-    expect(toggle).toContain('v-if="toolbar && !hideSearch"')
-    expect(panel).toContain('const searchToggle = ref<HTMLButtonElement | null>(null)')
-    const clearBody = sliceBetween(panel, 'function clearFilters()', 'watch(() => props.modelValue.query')
+  it('clearFilters 发出 clear 后在下一帧把焦点还给常驻搜索输入，避免焦点丢失', () => {
+    expect(panel).toContain('const searchInput = ref<{ focus: () => void } | null>(null)')
+    expect(panel).not.toContain('searchToggle')
+    const clearBody = sliceBetween(panel, 'function clearFilters()', 'function setPeopleMin')
     expect(clearBody.indexOf("emit('clear')")).toBeGreaterThan(-1)
-    expect(clearBody).toContain('void nextTick(() => searchToggle.value?.focus({ preventScroll: true }))')
+    expect(clearBody).toContain('void nextTick(() => searchInput.value?.focus())')
     // 先通知首页重置，再在清除按钮随条件隐藏后的下一帧还焦点，避免焦点丢失。
     expect(clearBody.indexOf("emit('clear')")).toBeLessThan(clearBody.indexOf('nextTick'))
-    expect(clearBody).toContain('preventScroll: true')
   })
 
   it('首页以 filtersActive 控制清除入口（含空结果），并通过 @clear="resetFilters" 接入完整重置', () => {
     const pageTag = pageSearchPanelTag(page)
-    expect(pageTag).toContain('ref="searchPanelRef"')
+    expect(pageTag).not.toContain('searchPanelRef')
     expect(pageTag).toContain('v-model="gallerySearch"')
     expect(pageTag).toContain(':tags="tags"')
     expect(pageTag).toContain(':tags-loading="tagsLoading"')
     expect(pageTag).toContain(':show-clear="filtersActive"')
     expect(pageTag).toContain('@clear="resetFilters"')
-    // 属性顺序：ref → v-model → tags → tags-loading → show-clear → toolbar → clear。
+    // 属性顺序：v-model → tags → tags-loading → show-clear → toolbar → clear。
     let cursor = 0
     for (const attribute of [
-      'ref="searchPanelRef"',
       'v-model="gallerySearch"',
       ':tags="tags"',
       ':tags-loading="tagsLoading"',
@@ -747,12 +738,12 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
     expect(summary).toContain('galleryFilterSummary(gallerySearch.value, libraryFilters.value)')
     expect(page).toContain('const filtersActive = computed(() => activeFilterSummary.value.active)')
     expect(page).not.toContain('const hasAnyFilters')
-    // 清除筛选复用首页完整重置：清空日期/搜索条件、恢复默认排序并收起搜索框。
+    // 清除筛选复用首页完整重置：清空日期/搜索条件、恢复默认排序；搜索框保持常驻。
     const resetBody = sliceBetween(page, 'function resetFilters()', '/** 将双指距离吸附')
     expect(resetBody).toContain('libraryFilters.value = {}')
     expect(resetBody).toContain('gallerySearch.value = createGallerySearchState()')
     expect(resetBody).toContain("sort.value = 'created_desc'")
-    expect(resetBody).toContain('searchPanelRef.value?.collapseSearch()')
+    expect(resetBody).not.toContain('collapseSearch')
   })
 
   it('结果行不再有清除按钮与旧样式；空态 el-button 清除筛选仍保留', () => {
@@ -814,12 +805,17 @@ describe('r43 清除筛选样式：图标按钮与 320px 窄屏间距', () => {
     expect(refined).toContain('@media (max-width: 340px) {')
   })
 
-  it('r60 行网格固定为搜索、筛选组、清除三列；筛选组保持颜色→标签→人数，清除不在组内重排', () => {
+  it('条件行固定为左侧留白、筛选组居中、清除居右；搜索框在行下方常驻', () => {
     const row = cssRule(refined, '.gallery-search-row.is-toolbar')
-    expect(row).toContain('grid-template-columns: 40px minmax(0, 1fr) 40px;')
+    expect(row).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);')
     const tabs = cssRule(refined, '.gallery-condition-tabs.is-toolbar')
     expect(tabs).toContain('grid-template-columns: repeat(3, 40px);')
     expect(tabs).toContain('justify-self: center;')
+    expect(tabs).toContain('grid-column: 2;')
+    const clear = cssRule(refined, '.gallery-filter-clear')
+    expect(clear).toContain('grid-column: 3;')
+    expect(clear).toContain('justify-self: end;')
+    expect(panel).toContain('<template v-if="!hideSearch">')
     expect(refined).not.toContain('.gallery-search-row.is-toolbar.has-clear')
     expect(panel).toContain('v-if="toolbar && showClear"')
     expect(panel).not.toContain("'has-clear'")
@@ -837,7 +833,7 @@ describe('r63 条件面板不重复渲染清除入口', () => {
     expect(colorCopy).not.toContain("t('gallery.clearCondition')")
     // 条件内部只保留颜色行与标签行两个局部入口，且都带 !toolbar 条件。
     expect(panel.match(/t\('gallery\.clearCondition'\)/g)).toHaveLength(2)
-    const row = sliceBetween(panel, 'class="gallery-search-row"', '<template v-if="!hideSearch && searchExpanded">')
+    const row = sliceBetween(panel, 'class="gallery-search-row"', '<template v-if="!hideSearch">')
     expect(row.match(/class="gallery-filter-clear"/g)).toHaveLength(1)
   })
 

@@ -15,7 +15,7 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(page).toContain('<header class="gallery-page-heading"><h1>{{ t(\'gallery.title\') }}</h1></header>')
     expect(page).not.toContain('<h1 class="sr-only">')
     expect(page).toContain('.gallery-page-heading { position: absolute; width: 1px; height: 1px;')
-    expect(page).toContain('.gallery-page-heading { position: static; width: auto; height: 44px; margin: 0 0 8px;')
+    expect(page).toContain('.gallery-page-heading { position: static; width: auto; height: 44px; margin: 0;')
     expect(page).toContain('<InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />')
     expect(page).toContain(':revision="libraryRevision"')
     expect(page.indexOf('<InspirationCalendarSearch')).toBeLessThan(page.indexOf('<GallerySearchPanel'))
@@ -29,20 +29,23 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(theme).toContain('font-size: 17px;')
     expect(theme).toContain('font-weight: 600;')
     expect(theme).toContain('text-align: center;')
+    expect(theme).toContain('#app:has(.gallery-workspace) .gallery-page-heading')
+    expect(theme).toContain('margin-bottom: 0;')
     expect(theme).toContain('#app:has(.mobile-list-menu-trigger) :is(.projects-main, .delivery-hub-main, .profile-main)')
     expect(theme).toContain('padding-top: env(safe-area-inset-top) !important;')
   })
 
-  it('搜索面板移除独立文本条件页签，文本搜索通过工具栏放大镜展开并与其他条件同时生效', () => {
+  it('搜索面板移除独立文本条件页签，文本搜索改为条件行下方常驻输入并与其他条件同时生效', () => {
     const panel = source('./components/GallerySearchPanel.vue')
     expect(panel).not.toContain('conditionText')
     expect(panel).not.toContain("kind: 'text'")
     expect(panel).not.toContain('modelValue.kind === \'text\'')
-    // r42：Search 图标改为首页工具栏的放大镜按钮图标，不再是常驻的文本条件页签图标。
+    // 搜索图标已移入常驻输入框前缀，不再作为工具栏展开按钮。
     expect(panel).toContain("import { CollectionTag, Operation, RefreshLeft, Search, User } from '@element-plus/icons-vue'")
-    expect(panel).toContain('class="gallery-search-toggle"')
-    expect(panel).toMatch(/<el-icon aria-hidden="true"><Search \/><\/el-icon>/)
-    expect(panel).toContain('<template v-if="!hideSearch && searchExpanded">')
+    expect(panel).not.toContain('class="gallery-search-toggle"')
+    expect(panel).not.toContain('searchExpanded')
+    expect(panel).toContain('<template v-if="!hideSearch">')
+    expect(panel).toContain('<template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>')
     expect(panel).toMatch(/<div class="gallery-condition-body text-condition">\s*<el-input/)
     expect(panel).toContain('switchGallerySearchKind(props.modelValue, kind)')
     expect(panel).toContain('repeat(3, 40px)')
