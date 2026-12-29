@@ -131,13 +131,13 @@ describe('存图目标融进日历', () => {
   })
 
   it('320px 窄屏只保留目标环，桌面显示本月说明，减少动态效果时关闭过渡', () => {
-    expect(calendar).toContain('.calendar-search-heading { display: flex; flex: 0 0 28px; align-items: center; justify-content: center; position: relative;')
-    expect(calendar).toContain('.calendar-goal-trigger { position: absolute; top: 50%; right: 0; display: inline-flex; height: 28px;')
+    expect(calendar).toContain('.calendar-search-heading { display: flex; flex: 0 0 var(--calendar-heading); align-items: center; justify-content: center; position: relative;')
+    expect(calendar).toContain('.calendar-goal-trigger { position: absolute; top: 50%; right: 0; display: inline-flex; height: 24px;')
     const tiny = sliceBetween(calendar, '@media (max-width: 360px) {', '/* 年月日跳转面板')
-    expect(tiny).toContain('.calendar-goal-trigger { width: 28px; max-width: 28px; justify-content: center; padding: 0; }')
+    expect(tiny).toContain('.calendar-goal-trigger { width: 24px; max-width: 24px; justify-content: center; padding: 0; }')
     expect(tiny).toContain('.calendar-goal-value, .calendar-goal-caption { display: none; }')
-    const desktop = sliceBetween(calendar, '@media (min-width: 701px) {', '/* 361～420 窄屏')
-    expect(desktop).toContain('.calendar-goal-trigger { height: 30px; max-width: 154px;')
+    const desktop = sliceBetween(calendar, '@media (min-width: 701px) {', '/* ≤360 小屏')
+    expect(desktop).toContain('.calendar-goal-trigger { height: 28px; max-width: 154px;')
     expect(desktop).toContain('.calendar-goal-caption { display: inline; }')
     expect(calendar).toContain('.calendar-search-day, .calendar-search-nav, .calendar-search-track, .calendar-goal-trigger { transition: none; }')
   })

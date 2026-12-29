@@ -28,6 +28,7 @@ import { api } from '../api/client'
 import { ApiError, type InspirationRecord, type TagRecord } from '../api/types'
 import { createGallerySearchState, galleryEmptyReason, galleryFilterSummary, gallerySearchKind, galleryTagIDsFromQuery, inspirationRequestOptions, type GalleryEmptyReason, type GallerySort, type GallerySearchState } from '../gallerySearch'
 import { galleryChinaDay, galleryClampMonth, galleryDayAllowed, galleryMonthOf } from '../galleryCalendar'
+import { GALLERY_KEYBOARD_ACTIVE_CLASS, GALLERY_KEYBOARD_BOTTOM_VAR, galleryKeyboardInset, galleryKeyboardOpen } from '../galleryKeyboard'
 import {
   DEFAULT_GALLERY_COLUMNS, GALLERY_GRID_GAP, GALLERY_MOBILE_GRID_GAP, GALLERY_THUMBNAIL_RADIUS,
   nearestGalleryColumnCount,
@@ -46,9 +47,11 @@ onBeforeRouteLeave(to => {
   // 离开图库去非详情页面时清理详情滑动序列；进入详情时保留，供详情页与返回图库使用。
   if (to.name !== 'edit-inspiration') clearGalleryDetailSequence()
 })
-onDeactivated(() => { active.value = false; openVersion += 1; menuVersion += 1; openingID.value = ''; gesture.cancel(); sortMenuOpen.value = false; if (!managementBusy.value) exitManagement() })
+onDeactivated(() => { active.value = false; openVersion += 1; menuVersion += 1; openingID.value = ''; gesture.cancel(); sortMenuOpen.value = false; clearGalleryKeyboard(); if (!managementBusy.value) exitManagement() })
 onActivated(() => {
   active.value = true
+  galleryKeyboardBaseline = window.innerHeight
+  updateGalleryKeyboardViewport()
   window.scrollTo({ top: savedScroll, behavior: 'instant' as ScrollBehavior })
   // 拍摄策划标签通过查询参数进入图库时优先应用标签筛选，不恢复旧列表快照。
   if (applyRouteTagFilter()) { void loadPage(); return }
@@ -727,6 +730,9 @@ function resetFilters() {
 let searchResultScrollTimer: number | undefined
 let searchResultScrollFrame: number | undefined
 let searchResultScrollUntil = 0
+let searchInputFocused = false
+let galleryKeyboardFrame: number | undefined
+let galleryKeyboardBaseline = 0
 
 /** 搜索结果区节点：有图时取网格，空结果时取空态，保证实时结果滚动后仍有明确落点。 */
 function searchResultTarget(): HTMLElement | undefined {
@@ -746,8 +752,39 @@ function scrollSearchResultsToTop(): void {
   })
 }
 
+/**
+ * 按可视视口计算输入法遮挡高度并写入 CSS 变量。
+ * 兼容两类手机：可视视口单独缩放、或 Android 壳把布局视口整体缩减；
+ * 搜索输入聚焦时，导航底栏隐藏，搜索框与加号分别停在输入法上方 18px / 10px，并保持中心对齐。
+ */
+function updateGalleryKeyboardViewport(): void {
+  if (galleryKeyboardFrame !== undefined) cancelAnimationFrame(galleryKeyboardFrame)
+  galleryKeyboardFrame = requestAnimationFrame(() => {
+    galleryKeyboardFrame = undefined
+    const innerHeight = window.innerHeight
+    const inset = galleryKeyboardInset(innerHeight, window.visualViewport)
+    const keyboardOpen = galleryKeyboardOpen(innerHeight, inset, galleryKeyboardBaseline, searchInputFocused)
+    document.documentElement.classList.toggle(GALLERY_KEYBOARD_ACTIVE_CLASS, keyboardOpen)
+    document.documentElement.style.setProperty(GALLERY_KEYBOARD_BOTTOM_VAR, `${keyboardOpen ? inset : 0}px`)
+    if (!searchInputFocused) galleryKeyboardBaseline = innerHeight
+  })
+}
+
+/** 离开图库或组件卸载时立即恢复底栏与悬浮控件，避免输入法态残留到其他页面。 */
+function clearGalleryKeyboard(): void {
+  searchInputFocused = false
+  if (galleryKeyboardFrame !== undefined) {
+    cancelAnimationFrame(galleryKeyboardFrame)
+    galleryKeyboardFrame = undefined
+  }
+  document.documentElement.classList.remove(GALLERY_KEYBOARD_ACTIVE_CLASS)
+  document.documentElement.style.setProperty(GALLERY_KEYBOARD_BOTTOM_VAR, '0px')
+}
+
 /** 搜索框聚焦后立即滚动，并在输入法改变视口高度后再校正一次，避免键盘弹出中断滚动。 */
 function handleSearchFocus(): void {
+  searchInputFocused = true
+  updateGalleryKeyboardViewport()
   searchResultScrollUntil = performance.now() + 1200
   window.clearTimeout(searchResultScrollTimer)
   scrollSearchResultsToTop()
@@ -758,6 +795,8 @@ function handleSearchFocus(): void {
 }
 
 function handleSearchBlur(): void {
+  searchInputFocused = false
+  updateGalleryKeyboardViewport()
   searchResultScrollUntil = 0
   if (searchResultScrollTimer !== undefined) {
     window.clearTimeout(searchResultScrollTimer)
@@ -905,9 +944,14 @@ onMounted(async () => {
     gesture.cancel(); showImageMenu(item, card, event.clientX, event.clientY); return true
   })
   resizeGrid()
+  galleryKeyboardBaseline = window.innerHeight
   window.addEventListener('resize', resizeGrid, { passive: true })
   window.addEventListener('resize', handleSearchViewportResize)
   window.visualViewport?.addEventListener('resize', handleSearchViewportResize)
+  window.addEventListener('resize', updateGalleryKeyboardViewport, { passive: true })
+  window.visualViewport?.addEventListener('resize', updateGalleryKeyboardViewport)
+  window.visualViewport?.addEventListener('scroll', updateGalleryKeyboardViewport)
+  updateGalleryKeyboardViewport()
   window.addEventListener('scroll', gesture.cancel, true)
   window.addEventListener('scroll', updateGridNavigation, { passive: true })
   window.addEventListener('scroll', maybeLoadMore, { passive: true })
@@ -953,7 +997,13 @@ onMounted(async () => {
   const item = items.value.find(item => item.business_id === saved.imageID)
   if (item && card) showImageMenu(item, card, saved.x, saved.y, saved.menuScroll)
 })
-onBeforeUnmount(() => { alive = false; clearGalleryDetailSequence(); inspirationDetails.clear(); openVersion += 1; menuVersion += 1; disposeMenu?.(); gesture.cancel(); manageMode.value = false; selectedImageIDs.value = []; window.removeEventListener('resize', resizeGrid); window.removeEventListener('resize', handleSearchViewportResize); window.visualViewport?.removeEventListener('resize', handleSearchViewportResize); window.removeEventListener('scroll', gesture.cancel, true); window.removeEventListener('scroll', updateGridNavigation); window.removeEventListener('scroll', maybeLoadMore); window.clearTimeout(gridNavFrame); window.clearTimeout(gridFocusFrame); tagsVersion += 1; window.clearInterval(processingTimer); if (searchTimer !== undefined) window.clearTimeout(searchTimer); if (searchResultScrollTimer !== undefined) window.clearTimeout(searchResultScrollTimer); if (searchResultScrollFrame !== undefined) cancelAnimationFrame(searchResultScrollFrame); requestVersion += 1 })
+onBeforeUnmount(() => {
+  alive = false; clearGalleryDetailSequence(); inspirationDetails.clear(); openVersion += 1; menuVersion += 1; disposeMenu?.(); gesture.cancel(); manageMode.value = false; selectedImageIDs.value = []
+  window.removeEventListener('resize', resizeGrid); window.removeEventListener('resize', handleSearchViewportResize); window.visualViewport?.removeEventListener('resize', handleSearchViewportResize)
+  window.removeEventListener('resize', updateGalleryKeyboardViewport); window.visualViewport?.removeEventListener('resize', updateGalleryKeyboardViewport); window.visualViewport?.removeEventListener('scroll', updateGalleryKeyboardViewport)
+  clearGalleryKeyboard(); document.documentElement.style.removeProperty(GALLERY_KEYBOARD_BOTTOM_VAR)
+  window.removeEventListener('scroll', gesture.cancel, true); window.removeEventListener('scroll', updateGridNavigation); window.removeEventListener('scroll', maybeLoadMore); window.clearTimeout(gridNavFrame); window.clearTimeout(gridFocusFrame); tagsVersion += 1; window.clearInterval(processingTimer); if (searchTimer !== undefined) window.clearTimeout(searchTimer); if (searchResultScrollTimer !== undefined) window.clearTimeout(searchResultScrollTimer); if (searchResultScrollFrame !== undefined) cancelAnimationFrame(searchResultScrollFrame); requestVersion += 1
+})
 </script>
 
 <template>

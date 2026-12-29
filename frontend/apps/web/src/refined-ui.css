@@ -511,6 +511,22 @@ body .gallery-floating-search .gallery-text-search .el-input__prefix {
     right: 78px;
     bottom: calc(90px + env(safe-area-inset-bottom));
   }
+
+  /*
+   * 搜索输入法状态：隐藏底部导航，搜索框与加号按可视视口实际键盘高度上移，
+   * 分别保留 18px / 10px 间距并保持中心对齐；该变量由 GalleryPage 随 visualViewport 更新。
+   */
+  html.gallery-keyboard-active .mobile-navigation-bar {
+    display: none !important;
+  }
+
+  html.gallery-keyboard-active .gallery-floating-search.gallery-condition-body {
+    bottom: calc(var(--gallery-keyboard-bottom, 0px) + 18px) !important;
+  }
+
+  html.gallery-keyboard-active .create-fab.gallery-create-fab {
+    bottom: calc(var(--gallery-keyboard-bottom, 0px) + 10px) !important;
+  }
 }
 
 /* 搜索聚焦时给结果区预留一个视口高度的底部空间，少结果或无结果也能把结果顶部滚到最上方。 */

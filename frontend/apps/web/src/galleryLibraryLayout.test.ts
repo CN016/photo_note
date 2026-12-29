@@ -62,7 +62,7 @@ describe('灵感库精简布局、悬浮搜索与日历检索', () => {
     expect(panel).toContain("kind: 'people' as const")
   })
 
-  it('顶部日历固定整体高度并按实际周数铺满，保留月份切换、每日数量和点击筛选', () => {
+  it('顶部日历与拍摄策划日历同尺寸、按实际周数铺满，保留月份切换、每日数量和点击筛选', () => {
     const calendar = source('./components/InspirationCalendarSearch.vue')
     expect(calendar).toContain('galleryCalendarDaysUntil')
     expect(calendar).toContain('galleryCalendarWeekCount')
@@ -70,8 +70,10 @@ describe('灵感库精简布局、悬浮搜索与日历检索', () => {
     expect(calendar).toContain('api.inspirationBrowseSummary')
     expect(calendar).toContain('grid-template-rows: repeat(var(--calendar-weeks, 6), minmax(0, 1fr))')
     expect(calendar).not.toContain('grid-template-rows: repeat(6, var(--calendar-row))')
-    expect(calendar).toContain('height: 272px;')
-    expect(calendar).toContain('height: 348px;')
+    expect(calendar).toContain('--calendar-row: 28px;')
+    expect(calendar).toContain('--calendar-row: 34px;')
+    expect(calendar).toContain('height: calc(var(--calendar-heading) + var(--calendar-week) + var(--calendar-row) * var(--calendar-weeks, 6) + var(--calendar-pad-y) * 2 + 4px);')
+    expect(calendar).toContain(":style=\"{ '--calendar-weeks': calendarWeeks }\"")
     expect(calendar).toContain('dayCount(day, page.key)')
     expect(calendar).toContain('selectedDate === day')
     expect(calendar).toContain('emit(\'update:filters\', { ...props.filters, date_from: value, date_to: value })')
@@ -99,7 +101,7 @@ describe('灵感库精简布局、悬浮搜索与日历检索', () => {
     expect(styles).toContain('top: calc(env(safe-area-inset-top) + 4px);')
     expect(styles).not.toContain('#app:has(.mobile-list-menu-trigger) .calendar-search-heading')
     expect(styles).not.toContain('padding-left: 44px;')
-    expect(calendar).toContain('.calendar-search-heading { display: flex; flex: 0 0 28px; align-items: center; justify-content: center;')
+    expect(calendar).toContain('.calendar-search-heading { display: flex; flex: 0 0 var(--calendar-heading); align-items: center; justify-content: center;')
     // 日历：5 周月份不再渲染第 6 行；4～6 行等分固定高度，卡片底边与搜索面板间距收紧。
     expect(calendar).toContain('flex: 1 1 0')
     expect(calendar).toContain('margin: 0 0 4px;')
