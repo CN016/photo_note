@@ -201,6 +201,7 @@
     "end": "End (China standard time)",
     "location": "Location",
     "locationPlaceholder": "Enter a place name or use your current location",
+    "locationNamePlaceholder": "Enter a place name",
     "locate": "Use my location",
     "relocate": "Update location",
     "locating": "Locating…",

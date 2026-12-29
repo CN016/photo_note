@@ -9,8 +9,10 @@ import ProjectCalendarSearch from '../components/ProjectCalendarSearch.vue'
 import ProjectShootingFields from '../projects/views/ProjectShootingFields.vue'
 import { api } from '../api/client'
 import { ApiError, type PageResult, type ProjectSaveInput, type ProjectShooting, type ProjectShotStatus, type ProjectSummary } from '../api/types'
+import { backendHealthState } from '../backendHealth'
 import { galleryChinaDay, galleryMonthOf } from '../galleryCalendar'
 import { filterProjects, formatProjectDay, PROJECT_LOAD_MAX_PAGES, PROJECT_LOAD_PAGE_SIZE, projectCalendarCounts, projectShotStatusCounts } from '../projects/projectCalendar'
+import { backendSupportsProjectCardDetails, projectShootingSavePayload } from '../projects/projectBackendCompatibility'
 import { defaultProjectTitle } from '../projects/projectDefaults'
 import { shootingNavigationUrl, shootingTimeRangeLabel } from '../projects/shootingPresentation'
 import { projectUploadLimit } from '../projects/projectUploadLimit'
@@ -85,6 +87,8 @@ const schedulePreview = computed(() => scheduleTitlePreview(
   locale.value,
   shooting.value.kind ? t(`projects.shooting.${shooting.value.kind}`) : '',
 ))
+/** 旧后端不支持新增字段时隐藏新控件并剥离未知载荷；升级后端后自动恢复完整能力。 */
+const supportsProjectCardDetails = computed(() => backendSupportsProjectCardDetails(backendHealthState.version))
 
 const emptyDocument = { type: 'doc', content: [{ type: 'paragraph' }] }
 
@@ -132,9 +136,12 @@ async function createProject() {
   if (!title.value.trim() || saving.value) return
   saving.value = true
   try {
+    const supportsCardDetails = supportsProjectCardDetails.value
     const input: ProjectSaveInput = {
       title: title.value.trim(), cover_emoji: coverEmoji.value, cover_image_key: coverKey.value,
-      cover_file_name: coverFileName.value, shooting: { ...shooting.value }, shooting_schema_version: 2, document_schema_version: 1, document: emptyDocument, revision: 1,
+      cover_file_name: coverFileName.value, shooting: projectShootingSavePayload(shooting.value, supportsCardDetails),
+      ...(supportsCardDetails ? { shooting_schema_version: 2 } : {}),
+      document_schema_version: 1, document: emptyDocument, revision: 1,
     }
     const project = await api.createProject(input)
     dialogOpen.value = false
@@ -258,7 +265,7 @@ function toggleSearch() {
 
 /** 卡片第一行显示可自定义的拍摄内容；为空时由模板显示占位文案。 */
 function cardContent(record: ProjectSummary): string {
-  return record.shooting.content.trim()
+  return (record.shooting.content ?? '').trim()
 }
 
 /** 拍摄人物独立显示，不再与拍摄内容拼接，避免两类信息互相挤占省略。 */
@@ -413,7 +420,7 @@ onBeforeUnmount(() => {
   <el-dialog v-model="dialogOpen" class="project-create-dialog" top="5vh" width="min(680px, calc(100vw - 24px))" :title="t('projects.createTitle')" destroy-on-close>
     <el-form label-position="top" @submit.prevent="createProject">
       <el-form-item :label="t('projects.titleLabel')" required><el-input v-model="title" maxlength="120" show-word-limit autofocus :placeholder="t('projects.titlePlaceholder')" @keyup.enter="createProject" /></el-form-item>
-      <ProjectShootingFields v-model="shooting" :read-only="saving" :error="shootingError" compact />
+      <ProjectShootingFields v-model="shooting" :read-only="saving" :error="shootingError" :supports-card-details="supportsProjectCardDetails" compact />
       <p v-if="schedulePreview" class="auto-schedule-preview"><el-icon><Calendar /></el-icon><span>{{ t('projects.shooting.schedulePreview') }}</span><strong>{{ schedulePreview }}</strong></p>
       <el-form-item><template #label><span>{{ t('projects.coverLabel') }}</span><small class="project-cover-optional">{{ t('projects.coverOptional') }}</small></template>
         <div class="project-cover-select">

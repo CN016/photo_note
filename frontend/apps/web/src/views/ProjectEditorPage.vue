@@ -16,6 +16,8 @@ import { api, getSessionInfo } from '../api/client'
 import { addUploadPlaceholders, hasUploadPlaceholder, removeUploadPlaceholder, replaceUploadPlaceholder } from '../projects/uploadPlaceholders'
 import { ApiError, type InspirationRecord, type ProjectRecord, type ProjectSaveInput, type ProjectShooting } from '../api/types'
 import { createProjectInspiration } from '../projects/createProjectInspiration'
+import { backendHealthState } from '../backendHealth'
+import { backendSupportsProjectCardDetails, projectShootingSavePayload } from '../projects/projectBackendCompatibility'
 import { fallbackProjectUploadLimit, projectUploadLimit } from '../projects/projectUploadLimit'
 import { shootingTimeLabel } from '../projects/workflowPresentation'
 
@@ -32,11 +34,13 @@ const shooting = ref<ProjectShooting>({ start_at: null, end_at: null, location: 
 const workflowBusy = ref(false)
 const shootingError = ref('')
 const workflowInputFocused = ref(false)
+/** 与列表页一致，旧后端只提交其认识的传统拍摄字段，避免新增字段被拒绝。 */
+const supportsProjectCardDetails = computed(() => backendSupportsProjectCardDetails(backendHealthState.version))
 const projectHeaderMeta = computed(() => {
   const source = project.value?.shooting
   if (!source) return ''
   return [
-    source.content.trim(),
+    (source.content ?? '').trim(),
     shootingTimeLabel(source, locale.value),
     source.location.trim(),
     source.person.trim(),
@@ -75,9 +79,13 @@ function editorReady(instance: Editor) {
 }
 
 function saveInput(): ProjectSaveInput {
+  const supportsCardDetails = supportsProjectCardDetails.value
   return {
     default_read_only: route.query.from === 'gallery' && readOnly.value && !modeChanged ? project.value?.default_read_only : readOnly.value, title: title.value.trim(), cover_emoji: coverEmoji.value, cover_image_key: coverImageKey.value,
-    cover_file_name: coverFileName.value, manual_summary: manualSummary.value, ai_analysis: aiAnalysis.value, shooting: { ...shooting.value }, shooting_schema_version: 2, document_schema_version: 1,
+    cover_file_name: coverFileName.value, manual_summary: manualSummary.value, ai_analysis: aiAnalysis.value,
+    shooting: projectShootingSavePayload(shooting.value, supportsCardDetails),
+    ...(supportsCardDetails ? { shooting_schema_version: 2 } : {}),
+    document_schema_version: 1,
     document: editor.value?.getJSON() ?? { type: 'doc', content: [{ type: 'paragraph' }] },
     revision: project.value?.revision ?? 1,
   }
@@ -361,7 +369,7 @@ onBeforeRouteLeave(async () => {
         <span class="project-execution-status" :class="`status-${project.status}`">{{ t(`projects.status.${project.status}`) }}</span>
       </header>
 
-      <ProjectShootingFields v-model="shooting" :read-only="readOnly || documentIncompatible" :error="shootingError" />
+      <ProjectShootingFields v-model="shooting" :read-only="readOnly || documentIncompatible" :error="shootingError" :supports-card-details="supportsProjectCardDetails" />
       <ProjectDocumentEditor
         :key="projectID"
         :document="initialDocument"

@@ -312,12 +312,12 @@ export interface ProjectShooting {
   location: string
   person: string
   kind: '' | 'photo' | 'video'
-  /** 可自定义的拍摄内容/类型，例如家庭纪实、婚礼或旅拍。 */
-  content: string
-  /** 用户主动获取的 WGS84 纬度；未添加定位时为空。 */
-  location_lat: number | null
-  /** 用户主动获取的 WGS84 经度；与纬度同时存在或同时为空。 */
-  location_lng: number | null
+  /** 可自定义的拍摄内容/类型；旧版后端不返回该字段，读取时必须按空值兼容。 */
+  content?: string
+  /** 用户主动获取的 WGS84 纬度；旧版后端可能不返回，未添加定位时为空。 */
+  location_lat?: number | null
+  /** 用户主动获取的 WGS84 经度；旧版后端可能不返回，与纬度同时存在或同时为空。 */
+  location_lng?: number | null
 }
 export type ProjectStatus = 'unfinished' | 'executed' | 'completed'
 export type ProjectStatusCounts = Record<ProjectStatus, number>

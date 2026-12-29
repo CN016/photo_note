@@ -6,6 +6,7 @@ import { ElMessage } from 'element-plus'
 import { ArrowLeft, Calendar, EditPen, Picture, Plus, Upload, View } from '@element-plus/icons-vue'
 import { api } from '../api/client'
 import type { InspirationRecord, ProjectRecord, ProjectSaveInput } from '../api/types'
+import { backendHealthState } from '../backendHealth'
 import ProjectScriptPager from '../components/ProjectScriptPager.vue'
 import ScriptPhotoLightbox from '../components/ScriptPhotoLightbox.vue'
 import HeartBurst from '../components/HeartBurst.vue'
@@ -14,6 +15,7 @@ import { restoreInspirationPickerAfterMount, type InspirationPickerRestore } fro
 import { loadProjectScriptImages, type ProjectScriptImage } from '../scripts/projectScriptData'
 import { shootingTimeLabel } from '../projects/workflowPresentation'
 import { createProjectInspiration } from '../projects/createProjectInspiration'
+import { backendSupportsProjectCardDetails, projectShootingSavePayload } from '../projects/projectBackendCompatibility'
 import { fallbackProjectUploadLimit, projectUploadLimit } from '../projects/projectUploadLimit'
 import { ensureProjectScriptTemplate, richHtmlToPlainText } from '../projects/richText'
 
@@ -65,7 +67,7 @@ const projectMeta = computed(() => {
   if (!project.value) return ''
   const shooting = project.value.shooting
   return [
-    shooting.content.trim(),
+    (shooting.content ?? '').trim(),
     shootingTimeLabel(shooting, locale.value),
     shooting.location.trim(),
     shooting.person.trim(),
@@ -348,6 +350,7 @@ function cloneDocument(): Record<string, unknown> {
 async function appendInspirationImages(ids: string[]): Promise<void> {
   const current = project.value
   if (!current || !ids.length) return
+  const supportsCardDetails = backendSupportsProjectCardDetails(backendHealthState.version)
   const document = cloneDocument()
   const content = Array.isArray(document.content) ? [...document.content] : []
   for (const id of ids) {
@@ -361,7 +364,7 @@ async function appendInspirationImages(ids: string[]): Promise<void> {
     cover_file_name: current.cover_file_name,
     manual_summary: current.manual_summary,
     ai_analysis: current.ai_analysis,
-    shooting: { ...current.shooting },
+    shooting: projectShootingSavePayload(current.shooting, supportsCardDetails),
     default_read_only: current.default_read_only,
     document_schema_version: 1,
     document,

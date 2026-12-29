@@ -7,7 +7,7 @@ import type { ProjectShooting } from '../../api/types'
 import { chinaDateTimeInput, toChinaTimestamp } from '../../schedule/scheduleUtils'
 import { hasShootingCoordinates, shootingNavigationUrl } from '../shootingPresentation'
 
-const props = defineProps<{ modelValue: ProjectShooting; readOnly: boolean; error?: string; compact?: boolean }>()
+const props = withDefaults(defineProps<{ modelValue: ProjectShooting; readOnly: boolean; error?: string; compact?: boolean; supportsCardDetails?: boolean }>(), { supportsCardDetails: true })
 const emit = defineEmits<{ 'update:modelValue': [value: ProjectShooting] }>()
 const { t } = useI18n()
 const locating = ref(false)
@@ -17,7 +17,7 @@ const contentPresets = computed(() => contentPresetKeys.map(key => ({
   key,
   label: t(`projects.shooting.contentPresets.${key}`),
 })))
-const hasCoordinates = computed(() => hasShootingCoordinates(props.modelValue))
+const hasCoordinates = computed(() => props.supportsCardDetails && hasShootingCoordinates(props.modelValue))
 const locationMapUrl = computed(() => shootingNavigationUrl(props.modelValue))
 
 /** 字段更新生成小对象快照，交给策划现有修订保存管线；不直接写接口或更改资源归属。 */
@@ -38,7 +38,7 @@ function selectContent(value: string) {
 }
 /** 仅在用户点击时请求浏览器定位；取消、拒绝或超时都以明确文案反馈，不影响手动输入。 */
 function locateCurrent() {
-  if (props.readOnly || locating.value) return
+  if (props.readOnly || locating.value || !props.supportsCardDetails) return
   if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
     ElMessage.error(t('projects.shooting.locationUnsupported'))
     return
@@ -71,7 +71,7 @@ function locateCurrent() {
   <section class="shooting-details" :class="{ 'is-compact': compact }" :aria-label="t('projects.shooting.title')">
     <h2>{{ t('projects.shooting.title') }}</h2>
     <div class="shooting-fields">
-      <div class="shoot-content">
+      <div v-if="supportsCardDetails" class="shoot-content">
         <label for="shoot-content">{{ t('projects.shooting.content') }}</label>
         <el-input id="shoot-content" :model-value="modelValue.content" maxlength="120" show-word-limit :disabled="readOnly" :placeholder="t('projects.shooting.contentPlaceholder')" @update:model-value="update('content', $event)" />
         <div class="shoot-content-presets" role="group" :aria-label="t('projects.shooting.contentPresetLabel')">
@@ -84,8 +84,8 @@ function locateCurrent() {
       <div class="shoot-location">
         <label for="shoot-location">{{ t('projects.shooting.location') }}</label>
         <div class="shooting-location-row">
-          <el-input id="shoot-location" :model-value="modelValue.location" maxlength="240" :disabled="readOnly" :placeholder="t('projects.shooting.locationPlaceholder')" @update:model-value="updateLocation" />
-          <el-button :icon="Location" :loading="locating" :disabled="readOnly" @click="locateCurrent">{{ t(locating ? 'projects.shooting.locating' : hasCoordinates ? 'projects.shooting.relocate' : 'projects.shooting.locate') }}</el-button>
+          <el-input id="shoot-location" :model-value="modelValue.location" maxlength="240" :disabled="readOnly" :placeholder="t(supportsCardDetails ? 'projects.shooting.locationPlaceholder' : 'projects.shooting.locationNamePlaceholder')" @update:model-value="updateLocation" />
+          <el-button v-if="supportsCardDetails" :icon="Location" :loading="locating" :disabled="readOnly" @click="locateCurrent">{{ t(locating ? 'projects.shooting.locating' : hasCoordinates ? 'projects.shooting.relocate' : 'projects.shooting.locate') }}</el-button>
         </div>
         <div v-if="locationMapUrl" class="shooting-location-meta">
           <span v-if="hasCoordinates">{{ t('projects.shooting.locateReady') }}</span>
