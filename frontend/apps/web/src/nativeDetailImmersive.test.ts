@@ -13,7 +13,7 @@ describe('灵感图详情顶部图片填充', () => {
   it('r58：Android 只读详情由原生让出顶部安全区，Web 用原生高度继续避让顶部按钮', () => {
     // 原生仅在详情态移除顶部 inset，左右和底部仍避让系统栏，状态栏透明覆盖图片。
     expect(activity).toContain('rootContent.setPadding(systemBars.left, detailImmersive ? 0 : systemBars.top, systemBars.right, Math.max(systemBars.bottom, imeInsets.bottom));')
-    expect(activity).toContain('window.setStatusBarColor(detailImmersive ? Color.TRANSPARENT : color);')
+    expect(activity).toContain('window.setStatusBarColor(detailImmersive ? Color.TRANSPARENT : topColor);')
     expect(activity).toContain('public int setDetailImmersive(boolean enabled)')
     expect(shell).toContain('else if ("setDetailImmersive".equals(method)) setDetailImmersive(call);')
     expect(shell).toContain('else if ("getSafeAreaInsets".equals(method)) getSafeAreaInsets(call);')

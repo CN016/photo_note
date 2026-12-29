@@ -82,4 +82,12 @@ describe('平台文件导出边界', () => {
     expect(nativeExport).toHaveBeenNthCalledWith(1, 'photo_nini', { method: 'getSafeAreaInsets', options: {} })
     expect(nativeExport).toHaveBeenNthCalledWith(2, 'photo_nini', { method: 'setDetailImmersive', options: { enabled: true } })
   })
+
+  it('主题桥接保留深色标记并可携带当前头部颜色；旧APK只读取 dark 不影响兼容', async () => {
+    nativeExport.mockResolvedValue({})
+    await expect(nativeShell.setTheme({ dark: false, statusBarColor: '#f3f7fe' })).resolves.toEqual({})
+    await expect(nativeShell.setTheme({ dark: true })).resolves.toEqual({})
+    expect(nativeExport).toHaveBeenNthCalledWith(1, 'photo_nini', { method: 'setTheme', options: { dark: false, statusBarColor: '#f3f7fe' } })
+    expect(nativeExport).toHaveBeenNthCalledWith(2, 'photo_nini', { method: 'setTheme', options: { dark: true } })
+  })
 })

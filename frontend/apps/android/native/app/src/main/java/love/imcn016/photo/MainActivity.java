@@ -18,6 +18,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
@@ -39,6 +40,8 @@ public class MainActivity extends AppCompatActivity {
     private Insets imeInsets = Insets.of(0, 0, 0, 0);
     private boolean detailImmersive;
     private boolean darkTheme;
+    private Integer webHeaderColor;
+    private View topChrome;
     private WebExtension.Port pagePort;
     private String extensionBase;
     private boolean canGoBack;
@@ -107,10 +110,25 @@ public class MainActivity extends AppCompatActivity {
         return Math.max(0, Math.round(systemBars.top / Math.max(1f, density)));
     }
 
-    /** 主题由 Web 决定；详情沉浸只影响状态栏底色，退出后按当前主题恢复。 */
-    void applyWebTheme(boolean dark) {
+    /** 主题与当前头部主色由 Web 决定；缺失或非法色值回退到原有主题色。 */
+    void applyWebTheme(boolean dark, String statusBarColor) {
         darkTheme = dark;
+        webHeaderColor = parseHeaderColor(statusBarColor);
         applyThemeToSystemBars();
+    }
+
+    /** 原生只接受 Web 传入的 #rrggbb 纯色，避免网页控制任意窗口属性。 */
+    private static Integer parseHeaderColor(String value) {
+        if (value == null) return null;
+        String color = value.trim();
+        if (!color.matches("#[0-9a-fA-F]{6}")) return null;
+        try { return Color.parseColor(color); }
+        catch (IllegalArgumentException ignored) { return null; }
+    }
+
+    /** 新 Web 传当前头部主色；旧 Web 仍沿用原浅色/深色底色。 */
+    private int headerColor() {
+        return webHeaderColor != null ? webHeaderColor : Color.parseColor(darkTheme ? "#101318" : "#F3F7FE");
     }
 
     /** 顶部仅在详情沉浸时交给页面，底部继续避让导航栏与输入法。 */
@@ -119,18 +137,49 @@ public class MainActivity extends AppCompatActivity {
         rootContent.setPadding(systemBars.left, detailImmersive ? 0 : systemBars.top, systemBars.right, Math.max(systemBars.bottom, imeInsets.bottom));
     }
 
-    /** 详情使用透明状态栏，非详情保持原主题色；内容与系统栏背景同步，避免深浅主题露出旧底色。 */
+    /**
+     * 原生在根内容上方补一条与 Web 头部同色的状态栏底带，兼容 Android 15 对
+     * setStatusBarColor 的忽略；详情全宽图片时隐藏该底带，继续用透明状态栏。
+     */
+    private void applyTopChrome() {
+        if (topChrome == null) return;
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) topChrome.getLayoutParams();
+        int height = detailImmersive ? 0 : systemBars.top;
+        if (params.height != height) {
+            params.height = height;
+            topChrome.setLayoutParams(params);
+        }
+        topChrome.setVisibility(detailImmersive ? View.GONE : View.VISIBLE);
+        topChrome.setBackgroundColor(headerColor());
+    }
+
+    private void installTopChrome() {
+        View parent = findViewById(android.R.id.content);
+        if (!(parent instanceof android.view.ViewGroup)) return;
+        View chrome = new View(this);
+        chrome.setClickable(false);
+        chrome.setFocusable(false);
+        chrome.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, android.view.Gravity.TOP);
+        ((android.view.ViewGroup) parent).addView(chrome, params);
+        topChrome = chrome;
+        applyTopChrome();
+    }
+
+    /** 详情使用透明状态栏，普通页面状态栏跟随 Web 头部色；导航栏保持主题底色。 */
     private void applyThemeToSystemBars() {
-        int color = Color.parseColor(darkTheme ? "#101318" : "#F3F7FE");
+        int bottomColor = Color.parseColor(darkTheme ? "#101318" : "#F3F7FE");
+        int topColor = headerColor();
         Window window = getWindow();
-        window.setStatusBarColor(detailImmersive ? Color.TRANSPARENT : color);
-        window.setNavigationBarColor(color);
+        window.setStatusBarColor(detailImmersive ? Color.TRANSPARENT : topColor);
+        window.setNavigationBarColor(bottomColor);
         View outerContent = findViewById(android.R.id.content);
-        if (outerContent != null) outerContent.setBackgroundColor(color);
-        if (rootContent != null) rootContent.setBackgroundColor(color);
+        if (outerContent != null) outerContent.setBackgroundColor(bottomColor);
+        if (rootContent != null) rootContent.setBackgroundColor(bottomColor);
         var controller = WindowCompat.getInsetsController(window, window.getDecorView());
-        controller.setAppearanceLightStatusBars(!darkTheme);
+        controller.setAppearanceLightStatusBars(ColorUtils.calculateLuminance(topColor) >= 0.5);
         controller.setAppearanceLightNavigationBars(!darkTheme);
+        applyTopChrome();
     }
 
     @Override public void onCreate(Bundle state) {
@@ -198,11 +247,13 @@ public class MainActivity extends AppCompatActivity {
         updatePage = updating;
         content.addView(updatePage, new FrameLayout.LayoutParams(-1, -1));
         setContentView(content);
+        installTopChrome();
         // 原生容器统一避让系统栏和输入法，不依赖老系统 WebView 的 safe-area 实现。
         ViewCompat.setOnApplyWindowInsetsListener(content, (view, insets) -> {
             systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
             applyContentInsets();
+            applyTopChrome();
             return WindowInsetsCompat.CONSUMED;
         });
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

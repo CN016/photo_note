@@ -175,8 +175,9 @@ public class NativeShellService {
     /** 状态栏、导航栏跟随 Web 主题；不依赖用户设备的系统主题设置。 */
     public void setTheme(Call call) {
         boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
+        String statusBarColor = call.getString("statusBarColor");
         activity.runOnUiThread(() -> {
-            activity.applyWebTheme(dark);
+            activity.applyWebTheme(dark, statusBarColor);
             call.resolve();
         });
     }

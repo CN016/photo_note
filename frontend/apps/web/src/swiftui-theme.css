@@ -19,6 +19,8 @@
   --iris-soft: #c6ccfa;
   --iris-deep: #6e7de3;
   --page: #f3f2f8;
+  /* 状态栏/浏览器主题条的纯色取页面顶部实际主色；页面主体仍保留渐变。 */
+  --app-header-color: #f3f7fe;
   --page-gradient:
     radial-gradient(92% 54% at 50% -10%, rgb(199 203 246 / 52%) 0%, transparent 60%),
     linear-gradient(180deg, #f7f6fb 0%, #f3f2f8 40%, #f1f0f6 100%);
@@ -98,6 +100,7 @@
   --iris-soft: #4a4d80;
   --iris-deep: #7d88e8;
   --page: #0b0a12;
+  --app-header-color: #0f1217;
   --page-gradient:
     radial-gradient(96% 54% at 50% -10%, rgb(85 101 223 / 28%) 0%, transparent 60%),
     linear-gradient(180deg, #100f1b 0%, #0b0a12 40%, #07070c 100%);

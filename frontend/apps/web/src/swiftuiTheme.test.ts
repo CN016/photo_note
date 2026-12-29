@@ -27,6 +27,8 @@ describe('全站 SwiftUI / 参考图二靛蓝主题层', () => {
       '--font-editorial:',
       '--iris: #8e9bee',
       '--page: #f3f2f8',
+      '--app-header-color: #f3f7fe',
+      '--app-header-color: #0f1217',
       '--accent: #5565DF',
       '--accent-hover: #4858CC',
       '--accent-pressed: #3D4BB8',

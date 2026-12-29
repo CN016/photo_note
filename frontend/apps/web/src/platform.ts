@@ -28,6 +28,12 @@ interface NativeDetailSafeArea { top: number | null; supported: boolean }
 let nativeDetailSafeArea: Promise<NativeDetailSafeArea> | undefined
 let detailLayoutSequence = 0
 
+/** 读取当前主题下页面顶部主色；原生状态栏只接受 #rrggbb 纯色。 */
+function currentHeaderColor(): string | undefined {
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--app-header-color').trim()
+  return /^#[0-9a-f]{6}$/i.test(color) ? color : undefined
+}
+
 /** 原生状态栏高度只接受有限非负数，避免异常响应把顶部按钮推出屏幕。 */
 function normalizedNativeTopInset(value: unknown): number | null {
   const inset = Number(value)
@@ -129,9 +135,14 @@ export function initializePlatform(router: Router): void {
   }
   subscribeNativeNotificationOpen(openMessages)
   void router.isReady().then(openMessages)
-  const syncTheme = () => { void nativeShell.setTheme({ dark: document.documentElement.dataset.theme === 'dark' }).catch(() => {}) }
+  const syncTheme = () => {
+    const dark = document.documentElement.dataset.theme === 'dark'
+    const statusBarColor = currentHeaderColor()
+    // 旧 APK 只读取 dark 并忽略额外字段；新 APK 用头部主色替换写死的状态栏颜色。
+    void nativeShell.setTheme(statusBarColor ? { dark, statusBarColor } : { dark }).catch(() => {})
+  }
   syncTheme()
-  new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] })
   // 详情进入前先取得系统栏高度，顶部按钮能随图片上移同步调整，不等待首次拖动或切换。
   void ensureNativeDetailSafeArea()
   subscribeNativeBack(() => {

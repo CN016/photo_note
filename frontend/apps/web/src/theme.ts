@@ -39,7 +39,8 @@ function applyTheme(theme: ColorTheme): void {
   root.classList.toggle('dark', theme === 'dark')
   selectedTheme.value = theme
   const pageColor = getComputedStyle(root).getPropertyValue('--page').trim()
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', pageColor)
+  const headerColor = getComputedStyle(root).getPropertyValue('--app-header-color').trim()
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', headerColor || pageColor)
 }
 
 /** 读取根节点当前主题，供共享控件初始化显示状态。 */

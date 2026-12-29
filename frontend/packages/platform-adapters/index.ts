@@ -17,7 +17,7 @@ export interface PlatformAdapter {
 interface NativeShell {
   exportFile(options: ExportLabels & { data: string; filename: string; mime: string }): Promise<{ status: ExportResult }>
   exportImageToAlbum(options: ExportLabels & { data: string; filename: string; mime: string }): Promise<{ status: ExportResult }>
-  setTheme(options: { dark: boolean }): Promise<void>
+  setTheme(options: { dark: boolean; statusBarColor?: string }): Promise<void>
   getSafeAreaInsets(): Promise<{ topInset: number }>
   setDetailImmersive(options: { enabled: boolean }): Promise<{ topInset: number }>
   startNotificationMonitor(options: { identity: string; tokens: NotificationSessionTokens }): Promise<void>
