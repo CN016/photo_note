@@ -288,17 +288,17 @@ async function removeProject(item: ProjectSummary) {
   finally { deletingID.value = '' }
 }
 
-/** 卡片第一行显示可自定义的拍摄内容；空值由模板整项省略，不展示额外解释。 */
+/** 卡片始终显示拍摄内容字段名；有值时追加自定义内容，不再显示“待补充”解释。 */
 function cardContent(record: ProjectSummary): string {
   return (record.shooting.content ?? '').trim()
 }
 
-/** 拍摄人物独立显示，不再与拍摄内容拼接，避免两类信息互相挤占省略。 */
+/** 拍摄人物独立显示；为空时仍保留字段名，不以“待补充”替代。 */
 function cardPerson(record: ProjectSummary): string {
   return record.shooting.person.trim()
 }
 
-/** 卡片只显示拍摄的具体时段（北京时间）；日期由日历上下文表达，空值整项省略。 */
+/** 卡片时间只显示具体时段（北京时间）；为空时保留“时间”字段名，不显示“待定”。 */
 function cardTime(record: ProjectSummary): string {
   return shootingTimeRangeLabel(record.shooting, locale.value)
 }
@@ -406,13 +406,14 @@ onBeforeUnmount(() => {
             <template #dropdown><el-dropdown-menu><el-dropdown-item command="delete"><el-icon><Delete /></el-icon>{{ t('projects.deleteProject') }}</el-dropdown-item></el-dropdown-menu></template>
           </el-dropdown>
         </div>
-        <div v-if="cardContent(record) || cardPerson(record)" class="project-card-details project-card-shoot-meta">
-          <span v-if="cardContent(record)" class="project-card-detail is-content" :title="cardContent(record)"><el-icon aria-hidden="true"><Camera /></el-icon><span>{{ cardContent(record) }}</span></span>
-          <span v-if="cardPerson(record)" class="project-card-detail is-person" :title="cardPerson(record)"><el-icon aria-hidden="true"><User /></el-icon><span>{{ cardPerson(record) }}</span></span>
+        <div class="project-card-details project-card-shoot-meta">
+          <span class="project-card-detail is-content" :title="[t('projects.card.content'), cardContent(record)].filter(Boolean).join(' ')"><el-icon aria-hidden="true"><Camera /></el-icon><span class="project-card-detail-label">{{ t('projects.card.content') }}</span><span v-if="cardContent(record)" class="project-card-detail-value">{{ cardContent(record) }}</span></span>
+          <span class="project-card-detail is-person" :title="[t('projects.card.person'), cardPerson(record)].filter(Boolean).join(' ')"><el-icon aria-hidden="true"><User /></el-icon><span class="project-card-detail-label">{{ t('projects.card.person') }}</span><span v-if="cardPerson(record)" class="project-card-detail-value">{{ cardPerson(record) }}</span></span>
         </div>
-        <div v-if="cardTime(record) || cardLocationLabel(record)" class="project-card-details project-card-schedule-meta">
-          <span v-if="cardTime(record)" class="project-card-detail is-time" :title="cardTime(record)"><el-icon aria-hidden="true"><Calendar /></el-icon><span>{{ cardTime(record) }}</span></span>
-          <a v-if="cardLocationLabel(record)" class="project-card-detail is-location is-link" :href="cardLocationUrl(record)" target="_blank" rel="noopener noreferrer" :title="cardLocationLabel(record)" :aria-label="t('projects.navigateToLocation', { location: cardLocationLabel(record) })"><el-icon aria-hidden="true"><Location /></el-icon><span>{{ cardLocationLabel(record) }}</span></a>
+        <div class="project-card-details project-card-schedule-meta">
+          <span class="project-card-detail is-time" :title="[t('projects.card.time'), cardTime(record)].filter(Boolean).join(' ')"><el-icon aria-hidden="true"><Calendar /></el-icon><span class="project-card-detail-label">{{ t('projects.card.time') }}</span><span v-if="cardTime(record)" class="project-card-detail-value">{{ cardTime(record) }}</span></span>
+          <a v-if="cardLocationLabel(record)" class="project-card-detail is-location is-link" :href="cardLocationUrl(record)" target="_blank" rel="noopener noreferrer" :title="cardLocationLabel(record)" :aria-label="t('projects.navigateToLocation', { location: cardLocationLabel(record) })"><el-icon aria-hidden="true"><Location /></el-icon><span class="project-card-detail-label">{{ t('projects.card.location') }}</span><span class="project-card-detail-value">{{ cardLocationLabel(record) }}</span></a>
+          <span v-else class="project-card-detail is-location" :title="t('projects.card.location')"><el-icon aria-hidden="true"><Location /></el-icon><span class="project-card-detail-label">{{ t('projects.card.location') }}</span></span>
         </div>
         <div class="project-card-footer">
           <button type="button" class="project-shot-status" :class="`is-${record.shot_status}`" :aria-pressed="record.shot_status === 'completed'" :aria-label="t('projects.shotCompletionAction')" :title="t('projects.shotCompletionAction')" :disabled="Boolean(completionBusyID)" @click="toggleShotCompletion(record)">
@@ -502,6 +503,8 @@ onBeforeUnmount(() => {
 .project-card-details { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 1px 8px; margin-top: 1px; color: var(--muted); font-size: 11px; line-height: 1.25; }
 .project-card-detail { display: inline-flex; min-width: 0; align-items: center; gap: 4px; }
 .project-card-detail > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-card-detail-label { flex: 0 0 auto; overflow: visible; color: color-mix(in srgb, var(--muted) 86%, var(--ink)); text-overflow: clip; }
+.project-card-detail-value { flex: 0 1 auto; color: var(--ink-soft); }
 .project-card-detail .el-icon { flex: 0 0 auto; font-size: 12px; }
 .project-card-shoot-meta { gap: 1px 10px; }
 .project-card-shoot-meta .project-card-detail { flex: 1 1 0; }

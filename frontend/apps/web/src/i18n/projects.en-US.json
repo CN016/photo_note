@@ -169,6 +169,12 @@
   "shotCompletionAction": "Mark all script photos complete or clear manual completion",
   "shotConflict": "Progress changed elsewhere. Refresh and try again.",
   "shotProgress": "Script photo completion",
+  "card": {
+    "content": "Shoot type",
+    "person": "Person",
+    "time": "Time",
+    "location": "Location"
+  },
   "status": {
     "unfinished": "Unfinished",
     "executed": "Executed",

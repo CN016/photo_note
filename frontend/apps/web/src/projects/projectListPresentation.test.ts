@@ -43,9 +43,15 @@ describe('项目列表紧凑信息卡与轻量状态筛选', () => {
     expect(page).toContain('<el-icon aria-hidden="true"><User /></el-icon>')
     expect(page).toContain('<el-icon aria-hidden="true"><Calendar /></el-icon>')
     expect(page).toContain('<el-icon aria-hidden="true"><Location /></el-icon>')
-    expect(page).not.toContain('projects.card.')
-    expect(page).toContain('v-if="cardContent(record) || cardPerson(record)"')
-    expect(page).toContain('v-if="cardTime(record) || cardLocationLabel(record)"')
+    for (const key of ['content', 'person', 'time', 'location']) {
+      expect(page).toContain(`projects.card.${key}`)
+    }
+    expect((page.match(/class="project-card-detail-label"/g) ?? []).length).toBe(5)
+    expect(page).toContain('v-if="cardContent(record)" class="project-card-detail-value"')
+    expect(page).toContain('v-if="cardPerson(record)" class="project-card-detail-value"')
+    expect(page).toContain('v-if="cardTime(record)" class="project-card-detail-value"')
+    expect(page).not.toContain('v-if="cardContent(record) || cardPerson(record)"')
+    expect(page).not.toContain('v-if="cardTime(record) || cardLocationLabel(record)"')
     expect(page).toContain("return (record.shooting.content ?? '').trim()")
     expect(page).toContain('return record.shooting.person.trim()')
     expect(page).toContain('return shootingTimeRangeLabel(record.shooting, locale.value)')
@@ -103,10 +109,17 @@ describe('项目列表紧凑信息卡与轻量状态筛选', () => {
     expect(page).toContain('-webkit-touch-callout: none;')
   })
 
-  it('待补充和待定占位文案已从语言包和模板移除，避免卡片出现额外解释', () => {
+  it('四个字段行始终保留字段名，待补充和待定解释不再出现', () => {
     for (const locale of [zh, en]) {
-      expect(locale.card).toBeUndefined()
+      const card = locale.card as Record<string, string>
+      expect(Object.keys(card).sort()).toEqual(['content', 'location', 'person', 'time'])
+      for (const value of Object.values(card)) expect(value.trim()).not.toBe('')
     }
+    expect((zh.card as Record<string, string>).content).toBe('拍摄内容')
+    expect((zh.card as Record<string, string>).person).toBe('拍摄人物')
+    expect((zh.card as Record<string, string>).time).toBe('时间')
+    expect((zh.card as Record<string, string>).location).toBe('地点')
+    expect((en.card as Record<string, string>).content).toBe('Shoot type')
     expect(JSON.stringify(zh)).not.toContain('待补充')
     expect(JSON.stringify(zh)).not.toContain('待定')
     expect(JSON.stringify(en)).not.toContain('not set')

@@ -169,6 +169,12 @@
   "shotCompletionAction": "标记全部照片为已完成或取消手动完成",
   "shotConflict": "项目进度已在其他位置更新，请刷新后重试",
   "shotProgress": "脚本照片完成进度",
+  "card": {
+    "content": "拍摄内容",
+    "person": "拍摄人物",
+    "time": "时间",
+    "location": "地点"
+  },
   "status": {
     "unfinished": "未完成",
     "executed": "已执行",
