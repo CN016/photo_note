@@ -373,6 +373,8 @@ const DETAIL_PAGE_TRANSITION_MS = 320
 const DETAIL_SWIPE_MIN_START = 10
 const DETAIL_SWIPE_THRESHOLD_RATIO = 0.18
 const DETAIL_SWIPE_VELOCITY = 0.38
+/** 详情背景向外扩展的像素；CSS 与画布裁切必须共用这一数值，避免当前页和相邻预览裁切比例不同。 */
+const DETAIL_BACKDROP_INSET = 44
 const detailStageViewport = ref<HTMLElement | null>(null)
 const detailPageWidth = ref(0)
 /** 仅在拖动/过渡/交接期间展开轨道并挂载相邻图片预览；静止时 DOM 仍只有当前这张图。 */
@@ -1580,21 +1582,24 @@ function scheduleRender(): void {
       if (backdrop) {
         const stageWidth = Math.max(1, fitBox.value.width || target.width)
         const stageHeight = Math.max(1, fitBox.value.height || target.height)
-        const stageRatio = stageWidth / stageHeight
+        // 相邻预览用 object-fit: cover 铺满 stage+88px 的背景框；画布按同一外扩框比例裁切，切换前后颜色与裁取区域一致。
+        const backdropWidth = stageWidth + DETAIL_BACKDROP_INSET * 2
+        const backdropHeight = stageHeight + DETAIL_BACKDROP_INSET * 2
+        const backdropRatio = backdropWidth / backdropHeight
         const targetRatio = target.width / target.height
         let sourceX = 0
         let sourceY = 0
         let sourceWidth = target.width
         let sourceHeight = target.height
-        if (targetRatio > stageRatio) {
-          sourceWidth = target.height * stageRatio
+        if (targetRatio > backdropRatio) {
+          sourceWidth = target.height * backdropRatio
           sourceX = (target.width - sourceWidth) / 2
         } else {
-          sourceHeight = target.width / stageRatio
+          sourceHeight = target.width / backdropRatio
           sourceY = (target.height - sourceHeight) / 2
         }
-        backdrop.width = Math.max(1, Math.min(480, Math.round(stageWidth)))
-        backdrop.height = Math.max(1, Math.round(backdrop.width / stageRatio))
+        backdrop.width = Math.max(1, Math.min(480, Math.round(backdropWidth)))
+        backdrop.height = Math.max(1, Math.round(backdrop.width / backdropRatio))
         backdrop.getContext('2d')?.drawImage(
           target,
           sourceX,
@@ -3533,7 +3538,11 @@ onBeforeUnmount(() => {
 .detail-stage-preview-image { position: relative; z-index: 1; display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
 .detail-preview-frame { position: relative; z-index: 1; flex: 0 0 auto; }
 .detail-preview-frame .detail-stage-preview-image { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: fill; }
-.detail-stage-preview-backdrop { position: absolute; z-index: 0; inset: -44px; width: calc(100% + 88px); height: calc(100% + 88px); max-width: none; max-height: none; object-fit: cover; filter: blur(34px) saturate(1.18); opacity: .58; transform: scale(1.04); pointer-events: none; }
+/* 当前画布与相邻预览必须共用同一背景框、裁切比例和滤镜；否则切换时外扩背景会长宽变化并出现亮暗跳变。 */
+.detail-stage-preview-backdrop,
+.canvas-backdrop { position: absolute; inset: -44px; width: calc(100% + 88px); height: calc(100% + 88px); max-width: none; max-height: none; filter: blur(34px) saturate(1.18); opacity: .58; transform: scale(1.04); pointer-events: none; }
+.detail-stage-preview-backdrop { z-index: 0; object-fit: cover; }
+.canvas-backdrop { z-index: -1; }
 .detail-stage-preview-placeholder { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, rgb(255 255 255 / 6%), transparent 62%), #09090b; }
 .detail-caption-viewport { overflow: hidden; margin-top: 12px; }
 .detail-caption-track { display: flex; gap: 12px; will-change: transform; transition: transform .3s cubic-bezier(.22, .61, .36, 1); }
@@ -3543,8 +3552,7 @@ onBeforeUnmount(() => {
 .editor-page.is-pager-dragging .detail-caption,
 .editor-page.is-pager-turning .detail-caption { pointer-events: none; }
 .canvas-stage { height: calc(100dvh - 228px); min-height: 280px; max-height: none; background-image: none; border: 0; background-color: var(--surface-soft); isolation: isolate; }
-.is-detail .canvas-stage { background-color: #0c0c0e; }
-.canvas-backdrop { position: absolute; z-index: -1; inset: -36px; width: calc(100% + 72px); height: calc(100% + 72px); filter: blur(28px) saturate(1.15); opacity: .62; transform: scale(1.035); }
+.is-detail .canvas-stage { background-color: #09090b; }
 .is-detail .editor-canvas-wrap { box-shadow: none; }
 .image-edit-dock { position: fixed; z-index: 45; bottom: 20px; left: calc(50% + 112px); transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; max-width: calc(100% - 290px); padding: 8px; border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); border-radius: 24px; background: radial-gradient(150% 180% at 8% 0%, color-mix(in srgb, var(--detail-ambient, var(--accent)) 20%, transparent), transparent 58%), linear-gradient(180deg, rgb(255 255 255 / 24%), rgb(255 255 255 / 5%)), color-mix(in srgb, var(--ink) 7%, transparent); box-shadow: inset 0 1px 0 rgb(255 255 255 / 50%), inset 0 -1px 0 rgb(0 0 0 / 8%), 0 12px 34px rgb(0 0 0 / 15%); backdrop-filter: blur(30px) saturate(190%); -webkit-backdrop-filter: blur(30px) saturate(190%); }
 .detail-image-actions-layer { position: fixed; z-index: 2600; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 16px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: rgb(8 12 10 / 18%); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
@@ -3567,6 +3575,8 @@ onBeforeUnmount(() => {
 .detail-caption p { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .detail-note-editor { min-height: 0; }
 .detail-note-trigger { display: flex; width: 100%; min-height: 32px; align-items: flex-start; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: text; font: inherit; font-size: 13px; line-height: 1.55; text-align: left; overflow-wrap: anywhere; touch-action: manipulation; }
+.detail-note-trigger, .detail-note-readonly { font-size: 13px; line-height: 1.55; letter-spacing: 0; }
+.detail-note-readonly { min-height: 32px; }
 .detail-note-trigger > span { width: 100%; }
 .detail-note-lines, .detail-note-readonly { display: grid; width: 100%; gap: 2px; color: var(--ink-soft); }
 .detail-note-lines > span, .detail-note-readonly > span { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -3577,7 +3587,7 @@ onBeforeUnmount(() => {
 .detail-note-editor :deep(.el-textarea__inner:focus) { box-shadow: none; }
 .detail-tag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .detail-tag-row.has-note { padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
-.detail-tag-pill, .detail-tag-more { position: relative; display: inline-flex; min-height: 30px; align-items: center; justify-content: center; gap: 4px; overflow: hidden; padding: 5px 10px; border: 1px solid transparent; border-radius: 999px; background: var(--surface-soft); color: var(--ink-soft); cursor: pointer; font: inherit; font-size: 11.5px; line-height: 1; white-space: nowrap; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
+.detail-tag-pill, .detail-tag-more { position: relative; display: inline-flex; min-height: 30px; align-items: center; justify-content: center; gap: 4px; overflow: hidden; padding: 5px 10px; border: 1px solid transparent; border-radius: 999px; background: var(--surface-soft); color: var(--ink-soft); cursor: pointer; font: inherit; font-size: 11.5px; letter-spacing: 0; line-height: 1; white-space: nowrap; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
 .detail-tag-pill:hover, .detail-tag-more:hover { border-color: color-mix(in srgb, var(--ink) 18%, transparent); color: var(--ink); }
 .detail-tag-pill:focus-visible, .detail-tag-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .detail-tag-pill.is-pressing { border-color: color-mix(in srgb, var(--accent) 46%, transparent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--ink); transform: scale(.97); }
@@ -3645,9 +3655,10 @@ onBeforeUnmount(() => {
   .editor-page.is-detail .canvas-stage { height: auto; min-height: 0; max-height: none; flex: 1 1 auto; aspect-ratio: auto; background-color: #09090b; }
   .detail-stage-preview { height: auto; min-height: 0; flex: 1 1 auto; aspect-ratio: auto; }
   .detail-stage-preview.is-handoff { flex: none; aspect-ratio: auto; }
-  .editor-page.is-detail .canvas-stage::after { position: absolute; z-index: 0; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 9%), transparent 18%, transparent 82%, rgb(0 0 0 / 6%)); content: ''; pointer-events: none; }
+  /* 相邻预览与当前画布共用同一层上下渐隐，避免背景外扩层从亮变暗。 */
+  .editor-page.is-detail .canvas-stage::after,
+  .editor-page.is-detail .detail-stage-preview::after { position: absolute; z-index: 0; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 9%), transparent 18%, transparent 82%, rgb(0 0 0 / 6%)); content: ''; pointer-events: none; }
   .editor-page.is-detail .editor-canvas-wrap { z-index: 1; box-shadow: none; }
-  .editor-page.is-detail .canvas-backdrop { inset: -44px; width: calc(100% + 88px); height: calc(100% + 88px); filter: blur(34px) saturate(1.18); opacity: .58; transform: scale(1.04); }
   .preview-ready .editor-canvas { cursor: crosshair; -webkit-touch-callout: none; }
   .editor-page.is-editing .canvas-stage { height: calc(100dvh - 280px); }
   /* 固定说明区高度，翻页时相邻备注长短不同也不会挤压图片舞台；长备注在卡片内部滚动。 */
@@ -3656,7 +3667,9 @@ onBeforeUnmount(() => {
   .detail-caption-page { display: flex; min-height: 0; }
   .detail-caption { gap: 8px; margin: 0 12px; padding: 10px 12px; border-radius: 18px; flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .detail-caption::-webkit-scrollbar { display: none; }
-  .detail-note-trigger { min-height: 30px; padding: 0; font-size: 13px; letter-spacing: -.004em; line-height: 1.55; }
+  .detail-note-trigger, .detail-note-readonly { letter-spacing: -.004em; }
+  .detail-note-trigger { min-height: 30px; padding: 0; font-size: 13px; line-height: 1.55; }
+  .detail-note-readonly { min-height: 30px; }
   .detail-note-editor :deep(.el-textarea__inner) { min-height: 28px !important; padding: 0; font-size: 13.5px; letter-spacing: -.006em; line-height: 1.55; }
   .detail-tag-row { flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding: 0 0 2px; scrollbar-width: none; overscroll-behavior-inline: contain; }
   .detail-tag-row.has-note { padding-top: 8px; }

@@ -170,6 +170,29 @@ describe('灵感图详情左右滑动', () => {
     expect(editor).toContain('flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;')
   })
 
+  it('r57：相邻预览与当前画布共用背景框裁切、渐变遮罩和说明文字度量，避免换页时背景亮暗与字号跳变', () => {
+    // 背景画布按 stage+88px 的外扩框比例裁切，和相邻预览 object-fit: cover 的取景一致。
+    expect(editor).toContain('const DETAIL_BACKDROP_INSET = 44')
+    expect(editor).toContain('const backdropWidth = stageWidth + DETAIL_BACKDROP_INSET * 2')
+    expect(editor).toContain('const backdropHeight = stageHeight + DETAIL_BACKDROP_INSET * 2')
+    expect(editor).toContain('const backdropRatio = backdropWidth / backdropHeight')
+    expect(editor).toContain('backdrop.width = Math.max(1, Math.min(480, Math.round(backdropWidth)))')
+    // 当前画布和相邻预览共用 44px 外扩、同一模糊/饱和/透明度/缩放，并共用移动端上下渐隐。
+    expect(editor).toContain('.canvas-backdrop { position: absolute; inset: -44px; width: calc(100% + 88px); height: calc(100% + 88px); max-width: none; max-height: none; filter: blur(34px) saturate(1.18); opacity: .58; transform: scale(1.04); pointer-events: none; }')
+    expect(editor).toContain('.detail-stage-preview-backdrop { z-index: 0; object-fit: cover; }')
+    expect(editor).toContain('.canvas-backdrop { z-index: -1; }')
+    expect(editor).not.toContain('.canvas-backdrop { position: absolute; z-index: -1; inset: -36px;')
+    expect(editor).toContain('.is-detail .canvas-stage { background-color: #09090b; }')
+    expect(editor).toContain('.editor-page.is-detail .detail-stage-preview::after { position: absolute; z-index: 0; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 9%), transparent 18%, transparent 82%, rgb(0 0 0 / 6%)); content: \'\'; pointer-events: none; }')
+    // 相邻预览的只读备注与当前可点击备注共用 13px 字号、1.55 行高、30px 最小高度和移动端字距。
+    expect(editor).toContain('.detail-note-trigger, .detail-note-readonly { font-size: 13px; line-height: 1.55; letter-spacing: 0; }')
+    expect(editor).toContain('.detail-note-readonly { min-height: 32px; }')
+    expect(editor).toContain('.detail-note-trigger, .detail-note-readonly { letter-spacing: -.004em; }')
+    expect(editor).toContain('.detail-note-readonly { min-height: 30px; }')
+    // 标签 pill 在当前页是 button、预览是 span；显式字距为 0，避免按钮默认字距与继承值形成宽度差。
+    expect(editor).toContain('font-size: 11.5px; letter-spacing: 0; line-height: 1; white-space: nowrap;')
+  })
+
   it('删除照片防重入；图片操作层与其余图片入口不提供复制图片', () => {
     expect(editor).toContain('const deletingDetailImage = ref(false)')
     expect(editor).toContain('if (!imageID || deletingDetailImage.value) return')
