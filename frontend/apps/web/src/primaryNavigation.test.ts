@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   PRIMARY_NAVIGATION,
+  primarySectionForNavigationPath,
   primarySectionForRouteName,
   primarySwipeDestination,
   primarySwipeTarget,
@@ -12,6 +13,8 @@ const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'u
 describe('一级栏目左右滑动导航', () => {
   it('底栏顺序固定为灵感库、策划、交付、我的，左右滑只切换相邻栏目且首尾不循环', () => {
     expect(PRIMARY_NAVIGATION.map(item => item.path)).toEqual(['/inspirations', '/projects', '/delivery', '/profile'])
+    expect(primarySectionForNavigationPath('/projects')).toBe('projects')
+    expect(primarySectionForNavigationPath('/unknown')).toBeUndefined()
     expect(primarySwipeTarget('inspirations', 1)).toBe('/projects')
     expect(primarySwipeTarget('projects', 1)).toBe('/delivery')
     expect(primarySwipeTarget('delivery', 1)).toBe('/profile')
@@ -49,25 +52,39 @@ describe('一级栏目左右滑动导航', () => {
     expect(primarySwipeDestination('schedule', { x: 280, y: 300 }, { x: 150, y: 305 }, 430)).toBeUndefined()
   })
 
-  it('横向位移至少 64px 或屏宽 16%，纵向超过 48px 或斜向比例不足都不触发', () => {
-    // 430px：阈值 max(64, 68.8)=68.8px。
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 212, y: 300 }, 430)).toBeUndefined()
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 211, y: 300 }, 430)).toBe('/projects')
-    // 320px：阈值 64px，正好达到即可切换。
-    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 196, y: 300 }, 320)).toBe('/projects')
-    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 197, y: 300 }, 320)).toBeUndefined()
+  it('距离阈值收紧到屏宽 10%（36～56px），纵向超过 44px 或斜向比例不足都不触发', () => {
+    // 430px：阈值 max(36, 43)=43px。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 238, y: 300 }, 430)).toBeUndefined()
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 237, y: 300 }, 430)).toBe('/projects')
+    // 320px：阈值 max(36, 32)=36px，正好达到即可切换。
+    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 224, y: 300 }, 320)).toBe('/projects')
+    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 225, y: 300 }, 320)).toBeUndefined()
     // 纵向滚动或斜向拖拽不抢页面滚动。
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 150, y: 349 }, 430)).toBeUndefined()
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 200, y: 350 }, 430)).toBeUndefined()
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 150, y: 345 }, 430)).toBeUndefined()
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 230, y: 344 }, 430)).toBeUndefined()
+  })
+
+  it('短促快速轻扫也能识别，慢速短拖与未到速度的轻扫仍回弹', () => {
+    // 24px / 60ms = 0.4px/ms，虽不到 43px 距离阈值仍触发。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 256, y: 301 }, 430, 60)).toBe('/projects')
+    // 24px / 100ms 速度不足，距离也没到阈值，不触发。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 256, y: 301 }, 430, 100)).toBeUndefined()
+    // 慢速短拖即使超过 240ms 窗口也不触发。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 250, y: 301 }, 430, 500)).toBeUndefined()
+    // 20px 极快轻扫达到 0.4px/ms 也触发。
+    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 260, y: 301 }, 430, 45)).toBe('/delivery')
   })
 })
 
 describe('整屏滑动接入与手势避让', () => {
   it('App.vue 只在一级栏目底栏可见时启用，公开分享、独立页与图片详情不接管', () => {
     const app = source('./App.vue')
-    expect(app).toContain("import { usePrimarySectionSwipe } from './usePrimarySectionSwipe'")
+    expect(app).toContain("import { primarySwipePreview, usePrimarySectionSwipe } from './usePrimarySectionSwipe'")
     expect(app).toContain("const primarySwipeEnabled = computed(() => Boolean(auth.user) && !route.meta.public && !route.meta.standalone && !imageDetailRoute.value)")
     expect(app).toContain('usePrimarySectionSwipe(primarySwipeEnabled)')
+    expect(app).toContain('class="primary-swipe-preview"')
+    expect(app).toContain("primarySwipePreview.active")
+    expect(app).toContain("projects: 'common.projects'")
   })
 
   it('全局手势监听单指起止点，跳过输入、弹层、日历、图表横滚与已缩放画布，并在滑动后抑制一次点击', () => {
@@ -84,13 +101,20 @@ describe('整屏滑动接入与手势避让', () => {
     expect(swipe).toContain("const surface = target.closest<HTMLElement>('.content-zoom-surface')")
     expect(swipe).toContain("Number(surface.style.zoom || 1) > 1")
     expect(swipe).toContain("node.scrollWidth > node.clientWidth + 2")
-    expect(swipe).toContain("Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)")
+    expect(swipe).toContain('const DIRECTION_LOCK_DISTANCE = 8')
+    expect(swipe).toContain('const VERTICAL_CANCEL_DISTANCE = 10')
+    expect(swipe).toContain("Math.abs(dy) > VERTICAL_CANCEL_DISTANCE && Math.abs(dy) > Math.abs(dx) * DIRECTION_RATIO")
+    expect(swipe).toContain('export const primarySwipePreview = reactive')
+    expect(swipe).toContain('frame.style.transform = `translate3d(${offset}px, 0, 0)`')
+    expect(swipe).toContain('showPreview(direction, target)')
+    expect(swipe).toContain('restoreFrame(current)')
+    expect(swipe).toContain('RESTORE_DURATION_MS = 190')
     expect(swipe).toContain("if (event.cancelable) event.preventDefault()")
     expect(swipe).toContain('armClickSuppression()')
     expect(swipe).toContain('navigationDrawer.progress > 0 || navigationDrawer.dragging')
     expect(swipe).toContain('void router.push(target)')
-    expect(swipe).toContain('queueRouteSwipe(touch.clientX < gesture.x ? 1 : -1)')
-    expect(swipe).toContain("window.addEventListener('resize', cancel)")
+    expect(swipe).toContain('queueRouteSwipe(direction, current.frame ? offset : 0)')
+    expect(swipe).toContain("window.addEventListener('resize', onResize)")
   })
 
   it('图库左滑不再进入拍摄统计；抽屉只在左边缘右滑打开，拍摄统计保留抽屉入口', () => {
@@ -115,10 +139,13 @@ describe('整屏滑动接入与手势避让', () => {
     const planning = source('./motion/routeMotion.ts')
     expect(motion).toContain("import { planRouteMotion, type MotionRoute, type RouteMotion, type SharedOrigin } from './routeMotion'")
     expect(motion).toContain("let queuedSwipeDirection: -1 | 0 | 1 = 0")
-    expect(motion).toContain('export function queueRouteSwipe(direction: -1 | 1): void')
+    expect(motion).toContain('export function queueRouteSwipe(direction: -1 | 1, offset = 0): void')
     expect(motion).toContain('const swipeDirection = queuedSwipeDirection')
     expect(motion).toContain("function runSwipeEnter(element: HTMLElement, done: () => void, kind: 'slide-next' | 'slide-prev')")
-    expect(motion).toContain("pendingMotion.kind === 'slide-next' ? 28 : -28")
+    expect(motion).toContain('const startX = pendingSwipeOffset + direction * window.innerWidth')
+    expect(motion).toContain('duration: 0.32')
+    expect(motion).toContain("ease: 'expo.out'")
+    expect(motion).toContain('let queuedSwipeOffset = 0')
     expect(planning).toContain("| { kind: 'slide-next' }")
     expect(planning).toContain('swipeDirection: -1 | 0 | 1 = 0')
     expect(planning).toContain("if (swipeDirection === 1) return { kind: 'slide-next' }")

@@ -52,6 +52,11 @@ export function primarySwipeTarget(section: PrimarySection, direction: -1 | 1): 
   return target?.path
 }
 
+/** 按底栏目标路径反查栏目，供滑动预览显示目标栏目名称与图标。 */
+export function primarySectionForNavigationPath(path: string): PrimarySection | undefined {
+  return PRIMARY_NAVIGATION.find(item => item.path === path)?.section
+}
+
 /** 触摸起点与终点；只取位置即可验证阈值与方向，不依赖具体 DOM 事件。 */
 export interface PrimarySwipePoint {
   x: number
@@ -62,8 +67,9 @@ export interface PrimarySwipePoint {
  * 将一次完整横向滑动解析为目标一级路径。
  *
  * - 向左滑（dx 为负）切换到下一个栏目，向右滑切换到上一个栏目；首尾不循环。
- * - 位移至少为“64px 与屏宽 16% 的较大值”，纵向位移不超过 48px，且横向位移至少为纵向的 1.4 倍；
- *   纵向滚动、轻微抖动与斜向手势一律不触发。
+ * - 距离阈值随屏宽自适应为 36～56px；达到阈值即切换，不到阈值时快速轻扫（18px 以上、
+ *   220ms 内、速度至少 0.4px/ms）也会切换，避免短促滑动没有反应。
+ * - 纵向位移不超过 44px，且横向位移至少为纵向的 1.2 倍；纵向滚动、慢速短拖与斜向手势不触发。
  * - 只接收单指触摸的起止点；多指、输入框、弹层与横向滚动容器由调用方在开始前排除。
  */
 export function primarySwipeDestination(
@@ -71,12 +77,20 @@ export function primarySwipeDestination(
   start: PrimarySwipePoint,
   end: PrimarySwipePoint,
   viewportWidth: number,
+  durationMs = 1000,
 ): string | undefined {
   const section = primarySectionForRouteName(routeName)
   if (!section) return undefined
   const dx = end.x - start.x
   const dy = end.y - start.y
-  const threshold = Math.max(64, (Number.isFinite(viewportWidth) ? viewportWidth : 0) * 0.16)
-  if (Math.abs(dx) < threshold || Math.abs(dy) > 48 || Math.abs(dx) < Math.abs(dy) * 1.4) return undefined
+  const absDx = Math.abs(dx)
+  const absDy = Math.abs(dy)
+  const width = Number.isFinite(viewportWidth) ? viewportWidth : 0
+  const threshold = Math.min(56, Math.max(36, width * 0.1))
+  if (absDy > 44 || absDx < absDy * 1.2) return undefined
+  const safeDuration = Math.max(1, Number.isFinite(durationMs) ? durationMs : 1000)
+  const reachedDistance = absDx >= threshold
+  const quickFlick = absDx >= 18 && safeDuration <= 240 && absDx / safeDuration >= 0.4
+  if (!reachedDistance && !quickFlick) return undefined
   return primarySwipeTarget(section, dx < 0 ? 1 : -1)
 }

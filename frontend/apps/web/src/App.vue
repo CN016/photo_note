@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import en from 'element-plus/es/locale/lang/en'
+import { FolderOpened, Notebook, Picture, User } from '@element-plus/icons-vue'
 import { navigationDrawer } from './navigationDrawer'
 import { clearGallerySnapshot } from './context-menu/galleryNavigation'
 import GlobalContextMenu from './components/GlobalContextMenu.vue'
@@ -15,7 +16,7 @@ import { useAuthStore } from './stores/auth'
 import { configureSpaceCoordination, preparingSpaceSwitch } from './spaces/coordination'
 import { router, defaultAuthenticatedRoute } from './router'
 import { beforeRouteEnter, enterRoute, leaveRoute, cancelRouteEnter, cancelRouteLeave, resetNavigationMotion } from './motion/navigationMotion'
-import { usePrimarySectionSwipe } from './usePrimarySectionSwipe'
+import { primarySwipePreview, usePrimarySectionSwipe } from './usePrimarySectionSwipe'
 
 import { isAndroid } from '../../../packages/platform-adapters'
 
@@ -78,6 +79,15 @@ const projectEditorRoute = computed(() => route.name === 'project-editor')
  */
 const primarySwipeEnabled = computed(() => Boolean(auth.user) && !route.meta.public && !route.meta.standalone && !imageDetailRoute.value)
 usePrimarySectionSwipe(primarySwipeEnabled)
+const primaryPreviewIcons = { inspirations: Picture, projects: Notebook, delivery: FolderOpened, profile: User }
+const primaryPreviewLabelKeys = {
+  inspirations: 'common.inspirations',
+  projects: 'common.projects',
+  delivery: 'common.delivery',
+  profile: 'common.profile',
+} as const
+const primarySwipePreviewIcon = computed(() => primarySwipePreview.section ? primaryPreviewIcons[primarySwipePreview.section] : Picture)
+const primarySwipePreviewLabel = computed(() => primarySwipePreview.section ? t(primaryPreviewLabelKeys[primarySwipePreview.section]) : '')
 watch(imageDetailRoute, active => document.body.classList.toggle('image-detail-route', active), { immediate: true })
 watch(projectEditorRoute, active => document.body.classList.toggle('project-editor-route', active), { immediate: true })
 
@@ -95,6 +105,21 @@ watch(() => route.fullPath, async () => {
   <el-config-provider :locale="elementLocale">
     <a class="skip-link" href="#main-content">{{ t('common.skipToContent') }}</a>
     <p class="sr-only route-announcer" role="status" aria-live="polite" aria-atomic="true">{{ pageAnnouncement }}</p>
+    <!-- 跟手滑动时在页面下方显示目标栏目提示；只做轻量预览，不参与点击与读屏。 -->
+    <div
+      class="primary-swipe-preview"
+      :class="{
+        'is-active': primarySwipePreview.active,
+        'is-next': primarySwipePreview.direction === 1,
+        'is-prev': primarySwipePreview.direction === -1,
+      }"
+      aria-hidden="true"
+    >
+      <div class="primary-swipe-preview-content">
+        <el-icon><component :is="primarySwipePreviewIcon" /></el-icon>
+        <span>{{ primarySwipePreviewLabel }}</span>
+      </div>
+    </div>
     <StartupRecovery />
     <GlobalMessageButton v-if="!route.meta.standalone && !imageDetailRoute" />
     <AppHeader v-if="auth.user && !route.meta.public && (!route.meta.standalone || route.name === 'delivery-tasks')" />
@@ -126,5 +151,11 @@ watch(() => route.fullPath, async () => {
 </template>
 
 <style scoped>
+.primary-swipe-preview { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--page-gradient); opacity: 0; pointer-events: none; transition: opacity 100ms linear; }
+.primary-swipe-preview.is-active { opacity: 1; }
+.primary-swipe-preview-content { position: absolute; top: 46%; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; line-height: 1.2; white-space: nowrap; }
+.primary-swipe-preview.is-next .primary-swipe-preview-content { right: 16px; }
+.primary-swipe-preview.is-prev .primary-swipe-preview-content { left: 16px; }
+.primary-swipe-preview-content .el-icon { font-size: 26px; }
 .space-switch-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: var(--el-mask-color); color: var(--el-text-color-primary); padding: 32px; text-align: center; }
 </style>

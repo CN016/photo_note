@@ -99,6 +99,11 @@ body { background: var(--page-gradient); color: var(--ink); font-family: var(--f
 html { scroll-padding-top: 16px; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 body.route-motion-active { overflow: hidden; overscroll-behavior: none; }
 .route-page-frame { min-height: 100svh; background: var(--page-gradient); }
+/* 一级栏目跟手滑动：页面框位于目标预览之上，并给滑动边缘一点阴影；路由提交后沿用同一层级连续滑过整屏。 */
+.route-page-frame.is-primary-swiping,
+.route-page-frame[data-route-motion^="slide-"],
+.route-page-frame[data-exit-motion^="slide-"] { position: relative; z-index: 1; will-change: transform; }
+.route-page-frame.is-primary-swiping { box-shadow: 0 0 32px rgb(0 0 0 / 14%); }
 button, input, textarea, select { font: inherit; }
 button, a, select { -webkit-tap-highlight-color: transparent; }
 button { color: inherit; }
