@@ -91,6 +91,24 @@ describe('灵感库精简布局、常驻搜索与日历检索', () => {
     expect(page).toContain('@media (max-width: 768px) and (max-height: 639px)')
   })
 
+  it('移动端灵感库顶部与状态栏同色衔接、不再绘制横向分隔线，菜单改为无底框三横杠', () => {
+    const theme = source('./swiftui-theme.css')
+    const header = source('./components/AppHeader.vue')
+    expect(theme).toContain(":root[data-theme='light'] .gallery-workspace")
+    expect(theme).toContain('linear-gradient(180deg, #F3F7FE 0%, #F3F2F8 38%, #F1F0F6 100%)')
+    expect(theme).toContain(":root[data-theme='dark'] .gallery-workspace")
+    expect(theme).toContain('linear-gradient(180deg, #101318 0%, #0B0A12 42%, #07070C 100%)')
+    expect(theme).not.toContain('body .mobile-list-menu-trigger::before')
+    expect(theme).toContain('body .global-message-bar { border-bottom: 0 !important; }')
+    const start = header.indexOf('class="mobile-list-menu-trigger"')
+    const trigger = header.slice(start, header.indexOf('</button>', start))
+    expect(trigger).toContain('class="mobile-menu-bars" aria-hidden="true"><span></span><span></span><span></span>')
+    expect(trigger).not.toContain('<el-icon')
+    expect(header).toContain('.mobile-menu-bars > span { display: block; width: 100%; height: 2px; border-radius: 999px; background: currentColor; }')
+    expect(header).toContain('.mobile-list-menu-trigger:active .mobile-menu-bars { transform: scale(.92); }')
+    expect(header).not.toContain('.mobile-list-menu-trigger::before')
+  })
+
   it('底部工具移除日历视图，仅保留存图目标、热力图与项目筛选', () => {
     const tools = source('./components/InspirationLibraryTools.vue')
     const template = tools.slice(tools.indexOf('<template>'), tools.lastIndexOf('</template>') + '</template>'.length)

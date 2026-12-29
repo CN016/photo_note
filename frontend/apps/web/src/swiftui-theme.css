@@ -256,16 +256,13 @@ body .nav-group-title {
   text-transform: uppercase;
 }
 
-/* 顶部浮动入口采用与工作台搜索按钮相同的圆形玻璃材质。 */
-body .mobile-list-menu-trigger::before,
+/* 独立任务页的悬浮菜单保留圆角玻璃入口；列表页左上角菜单改为无底框的三横杠。 */
 body .standalone-menu-trigger {
   border: 1px solid var(--glass-border);
   border-radius: 50%;
   background: var(--glass-bg-strong);
   box-shadow: var(--soft-shadow);
 }
-
-body .mobile-list-menu-trigger::before { inset: 2px; }
 
 /* 桌面侧栏选择态改为 Apple 圆角填充，不再使用左侧强调线。 */
 body .app-navigation .nav-item { font-size: 14px; }
@@ -318,6 +315,23 @@ body .mobile-navigation-bar .mobile-nav-item.active {
   background: transparent !important;
   box-shadow: none !important;
   color: var(--accent) !important;
+}
+
+/* 移动端灵感库顶部与 Android 状态栏同色衔接，取消顶部横向分界线；下方保留柔和光场。 */
+@media (max-width: 768px) {
+  :root[data-theme='light'] .gallery-workspace {
+    background:
+      radial-gradient(86% 34% at 50% 52%, rgb(199 203 246 / 28%) 0%, transparent 70%),
+      linear-gradient(180deg, #F3F7FE 0%, #F3F2F8 38%, #F1F0F6 100%) !important;
+  }
+
+  :root[data-theme='dark'] .gallery-workspace {
+    background:
+      radial-gradient(86% 34% at 50% 56%, rgb(85 101 223 / 24%) 0%, transparent 70%),
+      linear-gradient(180deg, #101318 0%, #0B0A12 42%, #07070C 100%) !important;
+  }
+
+  body .global-message-bar { border-bottom: 0 !important; }
 }
 
 body .navigation-backdrop {

@@ -191,7 +191,7 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
 
 <template>
   <button v-if="drawerListRoutes.has(String(route.name)) && !route.meta.standalone" class="mobile-list-menu-trigger" type="button" :aria-label="t('common.openNavigation')" aria-controls="app-navigation-drawer" :aria-expanded="isDrawer" @click="setNavigationDrawer(true)">
-    <el-icon aria-hidden="true"><Expand /></el-icon>
+    <span class="mobile-menu-bars" aria-hidden="true"><span></span><span></span><span></span></span>
     <span v-if="unreadCount" class="mobile-list-menu-unread-dot" aria-hidden="true" />
   </button>
   <button v-if="route.name === 'delivery-tasks'" class="standalone-menu-trigger" type="button" :aria-label="t('common.openNavigation')" @click="setNavigationDrawer(true)"><el-icon><Expand /></el-icon></button>
@@ -269,11 +269,10 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
 .standalone-menu-trigger { position: fixed; z-index: 41; top: 14px; left: 12px; width: 44px; height: 44px; display: grid; place-items: center; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; font-size: 22px; }
 @media (max-width: 768px) {
   .mobile-list-menu-trigger { position: fixed; z-index: 41; top: env(safe-area-inset-top); left: 8px; display: grid; width: 44px; height: 44px; place-items: center; padding: 0; border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; font-size: 20px; }
-  .mobile-list-menu-trigger::before { position: absolute; inset: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--soft-shadow); content: ""; transition: transform var(--duration-fast) var(--ease-spring); }
-  .mobile-list-menu-trigger > :deep(.el-icon) { position: relative; z-index: 1; }
-  .mobile-list-menu-trigger:active::before { transform: scale(.94); }
-  .mobile-list-menu-trigger:focus-visible { outline: 0; }
-  .mobile-list-menu-trigger:focus-visible::before { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .mobile-menu-bars { position: relative; z-index: 1; display: grid; width: 22px; align-content: center; gap: 4px; pointer-events: none; transition: transform var(--duration-fast) var(--ease-spring); }
+  .mobile-menu-bars > span { display: block; width: 100%; height: 2px; border-radius: 999px; background: currentColor; }
+  .mobile-list-menu-trigger:active .mobile-menu-bars { transform: scale(.92); }
+  .mobile-list-menu-trigger:focus-visible { border-radius: 10px; outline: 2px solid var(--focus); outline-offset: 2px; }
   .mobile-list-menu-unread-dot { position: absolute; z-index: 1; top: 7px; right: 7px; width: 7px; height: 7px; border: 2px solid var(--surface); border-radius: 50%; background: var(--danger); }
   .mobile-navigation-bar { display: block; position: fixed; z-index: 40; inset: auto 0 0; padding: 0 0 env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--surface); }
   .app-navigation { inset: 0 auto 0 0; width: min(320px, 86vw); height: 100dvh; border-top: 0; border-right: 1px solid var(--line); background: var(--surface); transform: translateX(-100%); visibility: hidden; transition: transform 220ms var(--ease-spring), visibility 0s linear 220ms; }
