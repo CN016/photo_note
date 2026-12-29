@@ -74,7 +74,7 @@ describe('灵感库精简布局、悬浮搜索与日历检索', () => {
     expect(calendar).toContain('--calendar-row: 34px;')
     expect(calendar).toContain('height: calc(var(--calendar-heading) + var(--calendar-week) + var(--calendar-row) * var(--calendar-weeks, 6) + var(--calendar-pad-y) * 2 + 4px);')
     expect(calendar).toContain(":style=\"{ '--calendar-weeks': calendarWeeks }\"")
-    expect(calendar).toContain('dayCount(day, page.key)')
+    expect(calendar).toContain('dayStoredCount(day, page.key)')
     expect(calendar).toContain('selectedDate === day')
     expect(calendar).toContain('emit(\'update:filters\', { ...props.filters, date_from: value, date_to: value })')
     expect(calendar).toContain('const target = galleryClampMonth(shiftGalleryMonth(effectiveMonth.value, delta), today.value)')

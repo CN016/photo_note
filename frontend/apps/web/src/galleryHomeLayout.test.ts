@@ -133,7 +133,7 @@ describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
     expect(dayContent).toContain('class="calendar-search-lunar"')
     expect(dayContent).not.toContain('calendar-search-day-count')
     // 数量徽标自身是独立元素，源码位置在日期内容闭合之后。
-    expect(dayCell).toContain('<small v-if="dayCount(day, page.key)" class="calendar-search-day-count" :class="{ \'is-wide\': dayCount(day, page.key) >= 1000 }">{{ badgeNumber(dayCount(day, page.key)) }}</small>')
+    expect(dayCell).toContain('<small v-if="dayStoredCount(day, page.key)" class="calendar-search-day-count" :class="{ \'is-wide\': dayStoredCount(day, page.key) >= 1000 }">{{ badgeNumber(dayStoredCount(day, page.key)) }}</small>')
     expect(dayCell.indexOf('class="calendar-search-day-count"')).toBeGreaterThan(content.end)
   })
 
@@ -265,13 +265,15 @@ describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
     expect(jumpStyle).toContain('.calendar-jump-day.selected .calendar-jump-day-count { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: var(--on-accent); }')
   })
 
-  it('r73 窄屏：移动端卡片保留两侧留白、≤360 使用内容全宽并收成圆形目标环、320～380 收紧面板，今天带 aria-current', () => {
+  it('r73 窄屏：移动端卡片保留两侧留白、≤360 保留目标环与今天作用范围、320～380 收紧面板，今天带 aria-current', () => {
     const mobile = mediaBlock(calendar, 'max-width: 700px')
     expect(mobile).toContain('.calendar-search { width: calc(100% - 22px); margin: 0 11px 4px; }')
     // r73 删除旧的 361～420 与 ≤360 字号特例，直接沿用拍摄策划日历的紧凑字号。
     expect(calendar).not.toContain('@media (max-width: 420px)')
     const tiny = mediaBlock(calendar, 'max-width: 360px')
-    expect(tiny).toContain('.calendar-goal-trigger { width: 24px; max-width: 24px; justify-content: center; padding: 0; }')
+    expect(tiny).toContain('.calendar-goal-trigger { max-width: 72px; justify-content: center; padding: 0 5px 0 4px; }')
+    expect(tiny).toContain('.calendar-goal-value { display: none; }')
+    expect(tiny).not.toContain('.calendar-goal-caption { display: none; }')
     expect(tiny).not.toContain('.calendar-search { width:')
     // 千位以上徽标在 430 基准宽度也收紧，4 位数不挤掉农历。
     expect(calendar).toContain('.calendar-search-day-count.is-wide { padding: 0 1px; font-size: 6.5px; line-height: 1; }')

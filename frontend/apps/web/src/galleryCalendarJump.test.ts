@@ -156,9 +156,13 @@ describe('点击年月跳转年/月/日面板', () => {
     expect(calendar).toContain("const jumpSummaryMonth = ref('')")
     expect(calendar).toContain('const jumpDayFacets = computed(() => new Map((jumpSummary.value.days || []).map(day => [day.key, day])))')
     expect(calendar).toContain('function jumpDayCount(day: string): number')
+    expect(calendar).toContain('function jumpDayGoal(day: string): GalleryDayGoalView')
+    expect(calendar).toContain('return galleryDayGoalView(dayActivity(day, jumpMonthKey.value), fallback, goalSettingsFor(jumpMonthKey.value))')
     expect(calendar).toContain('async function loadJumpSummary(): Promise<void>')
     expect(calendar).toContain('const range = galleryMonthRangeUntil(month, today.value)')
-    expect(calendar).toContain('const result = await api.inspirationBrowseSummary(range.from, range.to)')
+    expect(calendar).toContain('const [, result] = await Promise.all([')
+    expect(calendar).toContain('loadActivity(Number(month.slice(0, 4)))')
+    expect(calendar).toContain('api.inspirationBrowseSummary(range.from, range.to)')
     expect(calendar).toContain('if (version !== jumpRequestVersion) return')
     expect(calendar).toContain('jumpSummary.value = {}')
     expect(calendar).toContain('if (!jumpOpen.value || !galleryMonthAllowed(month, today.value)) {')
@@ -171,8 +175,9 @@ describe('点击年月跳转年/月/日面板', () => {
     expect(calendar).toContain('@click="retryJumpSummary"')
     expect(calendar).toContain('async function retryJumpSummary(): Promise<void>')
     expect(calendar).toContain('jumpCountsError')
-    // 读屏标签也读取面板月份数量，而不是沿用主日历当前月。
+    // 读屏标签也读取面板月份数量与统一目标结果，而不是沿用主日历当前月。
     expect(calendar).toContain("t('gallery.library.images', { count: number(jumpDayCount(day)) })")
+    expect(calendar).toContain('const goal = dayGoalLabel(day, jumpMonthKey.value)')
     expect(calendar).not.toContain('跳转面板日期格不使用主日历的图片数量')
   })
 

@@ -22,6 +22,7 @@ import {
   shiftGalleryMonth,
 } from '../galleryCalendar'
 import { galleryDaySubLabel, galleryLunarDayLabel } from '../galleryLunar'
+import { galleryDayGoalView, galleryGoalFocusDay, type GalleryDayGoalView } from '../galleryGoalLinkage'
 
 /**
  * 灵感库顶部常驻日历检索：整体固定高度，按当月实际周数（4～6 行）铺满，不保留整行空白；
@@ -122,25 +123,6 @@ const number = (value: number) => new Intl.NumberFormat(locale.value).format(val
 const goalNumber = (value: number) => new Intl.NumberFormat(locale.value, { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 /** 日历徽标不插入千分位：4 位数在窄格里省出一位宽度，避免挤压农历；读屏/悬浮提示仍用完整格式化数字。 */
 const badgeNumber = (value: number) => new Intl.NumberFormat(locale.value, { useGrouping: false }).format(value)
-/** 顶部目标胶囊展示当前浏览月份的累计进度：分母是各日目标快照之和，分子是对应日期的历史存图数。 */
-const monthGoal = computed(() => {
-  let saved = 0
-  let target = 0
-  const days = activityDayMaps.value[effectiveYear.value]
-  if (days) {
-    for (const [day, row] of days) {
-      if (!day.startsWith(effectiveMonth.value) || !row.target || row.target <= 0) continue
-      saved += row.saved_count
-      target += row.target
-    }
-  }
-  return { saved, target, progress: target > 0 ? Math.min(1, saved / target) : 0 }
-})
-const monthGoalStyle = computed(() => ({ '--goal-month-progress': `${monthGoal.value.progress * 100}%` }))
-/** 目标胶囊的无障碍与悬浮说明；未启用或尚无目标快照时提示进入设置。 */
-const goalTriggerLabel = computed(() => monthGoal.value.target > 0
-  ? t('gallery.library.goalMonthTitle', { saved: number(monthGoal.value.saved), target: number(monthGoal.value.target) })
-  : t('gallery.library.goalOpen'))
 const jumpMonthKey = computed(() => `${jumpYear.value}-${String(jumpMonth.value).padStart(2, '0')}`)
 /** 跳转面板的日期网格：隐藏未来日期和未来月份，并按实际周数收起面板底部空白。 */
 const jumpCalendar = computed(() => galleryCalendarDaysUntil(jumpMonthKey.value, today.value))
@@ -178,7 +160,7 @@ const calendarTrackStyle = computed(() => ({
   transform: `translate3d(${-(calendarPageIndex.value * (calendarPageWidth.value + CALENDAR_PAGE_GAP)) + calendarTrackOffset.value}px, 0, 0)`,
 }))
 
-/** 主日历按月份读取每日数量：默认当前月；相邻月份页传入自己的月份键。 */
+/** 主日历按月份读取当前图片汇总：只作为活动行缺失时的兼容回退，不再单独驱动目标或徽标口径。 */
 function dayCount(day: string, month = effectiveMonth.value): number {
   return monthDayFacets.value[month]?.get(day)?.count || 0
 }
@@ -188,38 +170,104 @@ function dayActivity(day: string, month: string): InspirationDay | undefined {
   return activityDayMaps.value[Number(month.slice(0, 4))]?.get(day)
 }
 
-/** 日期是否有当日目标快照；未启用目标、未来日期或历史目标禁用日返回 0，不渲染进度细线。 */
-function dayTarget(day: string, month: string): number {
-  const target = dayActivity(day, month)?.target
-  return target && target > 0 ? target : 0
+/**
+ * 取某日的目标设置上下文：目标按年份读取，只有该年活动已加载后才启用当前目标回退，
+ * 避免活动尚未返回时目标胶囊已有目标、日期格却没有进度线。优先用今天年份的目标设置，
+ * 这样保存目标后即使正在浏览往年，也能立即更新全局目标的回退值。
+ */
+function goalSettingsFor(month: string): InspirationGoalStatus['goal'] | undefined {
+  const year = Number(month.slice(0, 4))
+  if (!activityByYear.value[year]) return undefined
+  return activityByYear.value[currentYear.value]?.goal ?? activityByYear.value[year]?.goal
 }
 
-/** 当日是否完成目标；以活动接口的历史存图计数判断，删除图片不回减已达标状态。 */
+/**
+ * 单日目标解析入口：日期格徽标、目标胶囊、每日细线、读屏说明与跳转面板统一调用该函数，
+ * 不允许任一处自行读取 saved_count、target 或 browse-summary 后再拼装数字。
+ * fallback 只在活动行缺失时用于旧数据兼容；跳转面板会传入它自己的月份汇总。
+ */
+function dayGoal(day: string, month: string, fallback = dayCount(day, month)): GalleryDayGoalView {
+  return galleryDayGoalView(dayActivity(day, month), fallback, goalSettingsFor(month))
+}
+
+/** 日期格的统一存图次数；与目标胶囊分子、每日细线和跳转面板使用同一个解析结果。 */
+function dayStoredCount(day: string, month: string): number {
+  return dayGoal(day, month).saved
+}
+
+/** 日期是否有有效目标；优先历史快照，缺失时仅在当前目标启用时回退当前目标。 */
+function dayTarget(day: string, month: string): number {
+  return dayGoal(day, month).target
+}
+
+/** 当日是否完成目标；以统一存图次数与有效目标判断，删除图片不回减历史达标。 */
 function dayGoalMet(day: string, month: string): boolean {
-  const row = dayActivity(day, month)
-  return Boolean(row?.target && row.target > 0 && row.saved_count >= row.target)
+  return dayGoal(day, month).achieved
 }
 
 /** 日期格底部目标细线的静态比例，使用 CSS 变量绘制，不为每个日期创建额外 DOM 或动画。 */
 function dayGoalStyle(day: string, month: string): Record<string, string> | undefined {
-  const target = dayTarget(day, month)
-  if (!target) return undefined
-  const saved = dayActivity(day, month)?.saved_count || 0
-  return { '--goal-progress': `${Math.min(100, saved / target * 100)}%` }
+  const goal = dayGoal(day, month)
+  if (!goal.target) return undefined
+  return { '--goal-progress': `${goal.progress * 100}%` }
 }
 
-/** 读屏与悬浮提示附加的当日存图结果；当前现存图片数量仍由 dayCount 独立展示。 */
+/** 读屏与悬浮提示附加的当日存图结果；存图次数与日期格徽标、目标胶囊分子完全一致。 */
 function dayGoalLabel(day: string, month: string): string {
-  const row = dayActivity(day, month)
-  if (!row?.target) return ''
-  const goal = t('gallery.library.dayGoal', { target: number(row.target) })
-  return `${t('gallery.library.goalDay', { count: number(row.saved_count), goal })}${row.saved_count >= row.target ? ` · ${t('gallery.library.achieved')}` : ''}`
+  const goal = dayGoal(day, month)
+  if (!goal.target) return ''
+  const goalText = t('gallery.library.dayGoal', { target: number(goal.target) })
+  return `${t('gallery.library.goalDay', { count: number(goal.saved), goal: goalText })}${goal.achieved ? ` · ${t('gallery.library.achieved')}` : ''}`
 }
 
-/** 跳转面板独立计数：只取面板所选月份的汇总，不能用主日历当前月份的 data 代替。 */
-function jumpDayCount(day: string): number {
-  return jumpDayFacets.value.get(day)?.count || 0
+/** 跳转面板日期格与主日历共用同一活动行和目标口径；仅在活动行缺失时使用面板自己的图片汇总。 */
+function jumpDayGoal(day: string): GalleryDayGoalView {
+  const fallback = jumpDayFacets.value.get(day)?.count || 0
+  return galleryDayGoalView(dayActivity(day, jumpMonthKey.value), fallback, goalSettingsFor(jumpMonthKey.value))
 }
+
+function jumpDayCount(day: string): number {
+  return jumpDayGoal(day).saved
+}
+
+/** 目标胶囊跟随单日筛选；未选日期或区间筛选时明确指向今天，避免把不同作用域的数字并列展示。 */
+const focusDay = computed(() => galleryGoalFocusDay(selectedDate.value, today.value))
+const focusMonth = computed(() => focusDay.value.slice(0, 7))
+const focusGoal = computed(() => dayGoal(focusDay.value, focusMonth.value))
+const goalFocusStyle = computed(() => ({ '--goal-focus-progress': `${focusGoal.value.progress * 100}%` }))
+
+/** 胶囊上的紧凑作用范围：今天、当前查看月份内的“21日”，或跨月时的“12/21”、跨年时的“26/12/21”。 */
+const goalScopeLabel = computed(() => {
+  const day = focusDay.value
+  if (day === today.value) return t('gallery.library.today')
+  const dayNumber = Number(day.slice(-2))
+  if (day.slice(0, 7) === effectiveMonth.value) return t('gallery.library.goalSelectedDay', { day: dayNumber })
+  const month = day.slice(5, 7)
+  const year = day.slice(0, 4)
+  return Number(year) === effectiveYear.value
+    ? t('gallery.library.goalDateScope', { month, day: dayNumber })
+    : t('gallery.library.goalDateScopeWithYear', { year: year.slice(-2), month, day: dayNumber })
+})
+
+/** 读屏/悬浮说明里的作用日期保留完整年月日；胶囊视觉上用紧凑日期，避免挤掉已存数字。 */
+const goalScopeTitle = computed(() => {
+  const day = focusDay.value
+  if (day === today.value) return t('gallery.library.today')
+  const dayNumber = Number(day.slice(-2))
+  if (day.slice(0, 7) === effectiveMonth.value) return t('gallery.library.goalSelectedDay', { day: dayNumber })
+  const options: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric', timeZone: 'UTC' }
+  if (day.slice(0, 4) !== String(effectiveYear.value)) options.year = 'numeric'
+  return new Intl.DateTimeFormat(locale.value, options).format(new Date(`${day}T00:00:00Z`))
+})
+
+/** 目标胶囊的读屏与悬浮说明：同时给出作用日期、已存张数、目标与设置入口。 */
+const goalTriggerLabel = computed(() => {
+  const goal = focusGoal.value
+  const scope = goalScopeTitle.value
+  return goal.target > 0
+    ? t('gallery.library.goalFocusTitle', { scope, saved: number(goal.saved), target: number(goal.target) })
+    : t('gallery.library.goalFocusUntargeted', { scope, saved: number(goal.saved) })
+})
 
 /** 日期下方展示内容：传统节日优先且只显示节日；普通日期显示农历日，例如“二十”。 */
 function daySubLabel(day: string): string {
@@ -244,13 +292,14 @@ function isFestivalDay(day: string): boolean {
 function dayLabel(day: string, month = effectiveMonth.value): string {
   const sub = daySubTitle(day)
   const goal = dayGoalLabel(day, month)
-  return `${day}${sub ? ` ${sub}` : ''} ${t('gallery.library.images', { count: number(dayCount(day, month)) })}${goal ? ` · ${goal}` : ''}`
+  return `${day}${sub ? ` ${sub}` : ''} ${t('gallery.library.images', { count: number(dayStoredCount(day, month)) })}${goal ? ` · ${goal}` : ''}`
 }
 
-/** 跳转面板日期格读取面板所选月份的汇总，读屏与悬浮提示同样包含该日图片数量。 */
+/** 跳转面板读屏标签同样使用统一存图次数与目标结果，不能沿用面板汇总另算一套数字。 */
 function panelDayLabel(day: string): string {
   const sub = daySubTitle(day)
-  return `${day}${sub ? ` ${sub}` : ''} ${t('gallery.library.images', { count: number(jumpDayCount(day)) })}`
+  const goal = dayGoalLabel(day, jumpMonthKey.value)
+  return `${day}${sub ? ` ${sub}` : ''} ${t('gallery.library.images', { count: number(jumpDayCount(day)) })}${goal ? ` · ${goal}` : ''}`
 }
 
 /** 预取相邻月份的每日图片数量；失败不覆盖当前月错误态，真正进入该月时由 load 重试并显示错误。 */
@@ -266,8 +315,9 @@ async function loadMonthSummary(month: string): Promise<void> {
 }
 
 /**
- * 读取某一年的存图目标与历史活动。目标数据与每日现有图片数量分开缓存：
- * 切月只读缓存，跨年才取新年度；代次与空间代次共同淘汰迟到响应，旧账号数据不会写入新空间。
+ * 读取某一年的存图目标与历史活动。活动行是日历存图次数、目标与进度的主口径；
+ * 图片汇总单独缓存，仅在活动行缺失时兼容回退。切月只读缓存，跨年才取新年度；
+ * 代次与空间代次共同淘汰迟到响应，旧账号数据不会写入新空间。
  */
 function loadActivity(year: number, force = false): Promise<void> {
   if (!force && activityByYear.value[year]) return Promise.resolve()
@@ -294,6 +344,12 @@ function loadActivity(year: number, force = false): Promise<void> {
 /** 定时器、页面数据刷新或跨日时只重取当前浏览年份；没有缓存时由 load() 的首取负责。 */
 function refreshActivity(): void {
   if (activityByYear.value[effectiveYear.value]) void loadActivity(effectiveYear.value, true)
+  // 浏览历史年份时，顶部目标仍可能跟随今天或另一个已选年份，不能只刷新当前查看年。
+  if (currentYear.value !== effectiveYear.value && activityByYear.value[currentYear.value]) void loadActivity(currentYear.value, true)
+  const selectedYear = selectedDate.value ? Number(selectedDate.value.slice(0, 4)) : 0
+  if (selectedYear && selectedYear !== effectiveYear.value && selectedYear !== currentYear.value && activityByYear.value[selectedYear]) {
+    void loadActivity(selectedYear, true)
+  }
 }
 
 /** 为横向翻页提前准备上一月与下一月；已缓存月份不重复请求，revision/账号变化时由 watcher 清理缓存。 */
@@ -312,6 +368,9 @@ async function load(): Promise<void> {
   const version = ++requestVersion
   const month = effectiveMonth.value
   void loadActivity(effectiveYear.value)
+  // 目标胶囊在没有选中日期时始终跟随今天；查看历史年份时也要准备今天年份的活动。
+  void loadActivity(currentYear.value)
+  if (selectedDate.value) void loadActivity(Number(selectedDate.value.slice(0, 4)))
   loading.value = true
   error.value = ''
   try {
@@ -386,7 +445,11 @@ async function loadJumpSummary(): Promise<void> {
   jumpCountsLoading.value = true
   try {
     const range = galleryMonthRangeUntil(month, today.value)
-    const result = await api.inspirationBrowseSummary(range.from, range.to)
+    // 面板数量与主日历共用活动行；同时等待活动与图片汇总，避免先显示一套回退数字再切换为另一套。
+    const [, result] = await Promise.all([
+      loadActivity(Number(month.slice(0, 4))),
+      api.inspirationBrowseSummary(range.from, range.to),
+    ])
     if (version !== jumpRequestVersion) return
     jumpSummary.value = result
   } catch {
@@ -799,6 +862,15 @@ watch([jumpOpen, jumpMonthKey, () => props.revision], ([open]) => {
   jumpCountsLoading.value = false
   jumpCountsError.value = ''
 }, { immediate: true })
+/**
+ * 目标胶囊跟随的日期可能来自其他月份或年份：只要它与当前查看月份不同，
+ * 同步准备该月的图片回退与年度活动，选中历史日期后不会长期停在 0 或旧目标。
+ */
+watch([focusDay, effectiveMonth], ([day, month]) => {
+  void loadActivity(Number(day.slice(0, 4)))
+  const focusMonthKey = day.slice(0, 7)
+  if (focusMonthKey !== month && !monthSummaries.value[focusMonthKey]) void loadMonthSummary(focusMonthKey)
+}, { immediate: true })
 watch(() => [auth.orgid, auth.user?.business_id, auth.sessionVersion], () => {
   today.value = galleryChinaDay()
   monthSummaries.value = {}
@@ -885,20 +957,20 @@ onBeforeUnmount(() => {
           <el-icon aria-hidden="true"><ArrowRight /></el-icon>
         </button>
       </div>
-      <!-- 存图目标收进日历标题：目标环显示本月累计进度，点击只打开目标设置，不再占据独立卡片。 -->
+      <!-- 目标胶囊跟随选中日期（未选时今天）；作用范围直接显示在胶囊上，避免头部与日期格各显示一套口径。 -->
       <button
         type="button"
         class="calendar-goal-trigger"
-        :class="{ 'has-target': monthGoal.target > 0 }"
+        :class="{ 'has-target': focusGoal.target > 0 }"
         :aria-label="goalTriggerLabel"
         :title="goalTriggerLabel"
         @click="openGoal"
       >
-        <span class="calendar-goal-ring" :class="{ 'is-off': !monthGoal.target }" :style="monthGoalStyle" aria-hidden="true">
+        <span class="calendar-goal-ring" :class="{ 'is-off': !focusGoal.target }" :style="goalFocusStyle" aria-hidden="true">
           <el-icon><Aim /></el-icon>
         </span>
-        <span class="calendar-goal-value" aria-hidden="true">{{ monthGoal.target ? `${goalNumber(monthGoal.saved)}/${goalNumber(monthGoal.target)}` : t('gallery.library.goalChip') }}</span>
-        <span v-if="monthGoal.target" class="calendar-goal-caption" aria-hidden="true">{{ t('gallery.library.goalMonthShort') }}</span>
+        <span class="calendar-goal-value" aria-hidden="true">{{ focusGoal.target ? `${goalNumber(focusGoal.saved)}/${goalNumber(focusGoal.target)}` : t('gallery.library.goalChip') }}</span>
+        <span class="calendar-goal-caption" aria-hidden="true">{{ goalScopeLabel }}</span>
       </button>
     </header>
 
@@ -942,7 +1014,7 @@ onBeforeUnmount(() => {
                   <span v-if="daySubLabel(day)" class="calendar-search-lunar" :class="{ 'is-festival': isFestivalDay(day) }">{{ daySubLabel(day) }}</span>
                 </span>
                 <!-- 左侧上方公历日、下方农历/节日；图片数量胶囊固定在右侧同一水平带，窄屏也不挤占农历行。 -->
-                <small v-if="dayCount(day, page.key)" class="calendar-search-day-count" :class="{ 'is-wide': dayCount(day, page.key) >= 1000 }">{{ badgeNumber(dayCount(day, page.key)) }}</small>
+                <small v-if="dayStoredCount(day, page.key)" class="calendar-search-day-count" :class="{ 'is-wide': dayStoredCount(day, page.key) >= 1000 }">{{ badgeNumber(dayStoredCount(day, page.key)) }}</small>
               </button>
               <span v-else class="calendar-search-empty" aria-hidden="true" />
             </template>
@@ -1129,18 +1201,18 @@ onBeforeUnmount(() => {
 .calendar-search-month-trigger > .el-icon { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
 .calendar-search-month-trigger:hover { background: var(--surface-soft); color: var(--ink); }
 .calendar-search-month-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 目标胶囊贴在标题右侧；月份导航仍居中，桌面显示“本月”，窄屏只保留数字与目标环。 */
+/* 目标胶囊贴在标题右侧；月份导航仍居中，作用日期“今天/21日”在手机与桌面都直接显示。 */
 .calendar-goal-trigger { position: absolute; top: 50%; right: 0; display: inline-flex; height: 24px; min-width: 0; max-width: 96px; align-items: center; gap: 4px; padding: 0 6px 0 4px; border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--surface-overlay) 86%, transparent); color: var(--ink-soft); font: inherit; font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1; cursor: pointer; transform: translateY(-50%); transition: background-color .16s ease, border-color .16s ease, color .16s ease; }
 .calendar-goal-trigger:hover { border-color: color-mix(in srgb, var(--accent) 36%, var(--line)); background: var(--surface); color: var(--ink); }
 .calendar-goal-trigger.has-target { color: var(--ink); }
 .calendar-goal-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .calendar-goal-ring { position: relative; display: grid; width: 16px; height: 16px; flex: 0 0 auto; place-items: center; }
-.calendar-goal-ring::before { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--accent) var(--goal-month-progress, 0%), color-mix(in srgb, var(--accent) 14%, transparent) 0); content: ''; -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
+.calendar-goal-ring::before { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--accent) var(--goal-focus-progress, 0%), color-mix(in srgb, var(--accent) 14%, transparent) 0); content: ''; -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
 .calendar-goal-ring.is-off::before { background: color-mix(in srgb, var(--line) 82%, transparent); }
 .calendar-goal-ring > .el-icon { position: relative; z-index: 1; color: var(--accent); font-size: 8px; }
 .calendar-goal-ring.is-off > .el-icon { color: var(--muted); }
-.calendar-goal-value { max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.calendar-goal-caption { display: none; color: var(--muted); font-size: 9.5px; }
+.calendar-goal-value { max-width: 70px; flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-goal-caption { min-width: 0; overflow: hidden; color: var(--muted); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-search-nav { display: grid; width: 24px; height: 24px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; }
 .calendar-search-nav:hover:not(:disabled) { background: var(--surface-soft); color: var(--ink); }
 .calendar-search-nav:disabled { cursor: default; opacity: .35; }
@@ -1201,7 +1273,7 @@ onBeforeUnmount(() => {
   .calendar-goal-trigger { height: 28px; max-width: 154px; gap: 6px; padding: 0 10px 0 6px; font-size: 11.5px; }
   .calendar-goal-ring { width: 20px; height: 20px; }
   .calendar-goal-ring > .el-icon { font-size: 10px; }
-  .calendar-goal-caption { display: inline; }
+  .calendar-goal-caption { display: inline; font-size: 10px; }
   .calendar-search-nav { width: 28px; height: 28px; }
   .calendar-search-nav .el-icon { font-size: 17px; }
   .calendar-search-week { font-size: 10px; }
@@ -1219,10 +1291,10 @@ onBeforeUnmount(() => {
   .calendar-search-page.is-compact .calendar-search-day-count { font-size: 9px; line-height: 1.05; }
   .calendar-search-page.is-compact .calendar-search-day-count.is-wide { font-size: 7.5px; }
 }
-/* ≤360 小屏：日历占满图库内容宽度，目标胶囊收成与拍摄日历导航同尺寸的圆形目标环。 */
+/* ≤360 小屏：隐藏进度数字但保留目标环和“今天/21日”作用范围，目标胶囊仍不挤压月份导航。 */
 @media (max-width: 360px) {
-  .calendar-goal-trigger { width: 24px; max-width: 24px; justify-content: center; padding: 0; }
-  .calendar-goal-value, .calendar-goal-caption { display: none; }
+  .calendar-goal-trigger { max-width: 72px; justify-content: center; padding: 0 5px 0 4px; }
+  .calendar-goal-value { display: none; }
 }
 /* 年月日跳转面板：Teleport 到 body，仍继承组件 scoped 样式与全站主题令牌。 */
 .calendar-jump-layer { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / 22%); -webkit-tap-highlight-color: transparent; }
