@@ -31,7 +31,8 @@
   "checksumFile": "Download checksum",
   "abi": {
     "arm64-v8a": "64-bit",
-    "armeabi-v7a": "32-bit"
+    "armeabi-v7a": "32-bit",
+    "x86_64": "x86_64 (emulator)"
   },
   "windowsTest": "Unsigned Windows test build",
   "windowsHeading": "From selection to delivery",

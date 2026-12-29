@@ -31,7 +31,8 @@
   "checksumFile": "下载校验文件",
   "abi": {
     "arm64-v8a": "64 位",
-    "armeabi-v7a": "32 位"
+    "armeabi-v7a": "32 位",
+    "x86_64": "x86_64（模拟器）"
   },
   "windowsTest": "Windows 未签名测试版",
   "windowsHeading": "从选片到交付",

@@ -40,11 +40,11 @@ VITE_ANDROID_BUNDLED_DOWNLOADS=true
 VITE_ANDROID_ASSET_BASE=/releases/android
 ```
 
-先在 `frontend/apps/android/` 执行 `npm ci`、`npm run build`，得到架构 APK 与 `.sha256`（官网仅分发 ARM 64 位和 32 位）；已有本批完整产物时无需重复打包。随后在 `website/` 执行 `pnpm build`。构建插件读取安卓版本，对每个源 APK 计算 SHA-256 并与校验文件比较，复制到 `dist/releases/android/` 后再次校验；缺失或不一致时构建失败。页面从同一元数据生成版本、架构、大小与校验入口，不使用猜测的公网地址。生成的 `release.json` 也随静态文件部署。
+先在 `frontend/apps/android/` 执行 `npm ci`、`npm run build`，得到架构 APK 与 `.sha256`（官网分发手机用 ARM64/ARMv7 与模拟器用 x86_64 三种）；已有本批完整产物时无需重复打包。随后在 `website/` 执行 `pnpm build`。构建插件读取安卓版本，对每个源 APK 计算 SHA-256 并与校验文件比较，复制到 `dist/releases/android/` 后再次校验；缺失或不一致时构建失败。页面从同一元数据生成版本、架构、大小与校验入口，不使用猜测的公网地址。生成的 `release.json` 也随静态文件部署。
 
 本模式独立于 `VITE_ANDROID_STATUS=available` 的正式发布配置，明确标为测试版，开启时替换普通 Android 状态卡。后续采用正式下载地址时先关闭 `VITE_ANDROID_BUNDLED_DOWNLOADS`，再配置正式发布四项。关闭该开关也可构建不带本地 APK 的官网；设置后须重新构建。不要只上传首页 HTML，也不要遗漏 `releases/`。APK 和 dist 均被 Git 忽略，不提交安装包。
 
-部署时将官网 `dist/` 的**全部内容**上传到官网 HTTPS 根目录，下载页面为 `/download/`。常用手机选择 ARM64，旧 32 位手机选 ARMv7，x86_64 用于模拟器。Nginx 配置示例见 `deploy/nginx-downloads.conf.example`：APK 使用正确 MIME，缺失文件返回 404，禁止回退成首页 HTML。若修改下载基础路径，需同步修改该 location。使用 CDN 时同步发布完整文件后再刷新页面缓存。
+部署时将官网 `dist/` 的**全部内容**上传到官网 HTTPS 根目录，下载页面为 `/download/`。常用手机选择 ARM64，旧 32 位手机选 ARMv7，Windows 或 macOS 上的安卓模拟器选择 x86_64（模拟器系统镜像需为 x86_64 且 Android 9 及以上）。Nginx 配置示例见 `deploy/nginx-downloads.conf.example`：APK 使用正确 MIME，缺失文件返回 404，禁止回退成首页 HTML。若修改下载基础路径，需同步修改该 location。使用 CDN 时同步发布完整文件后再刷新页面缓存。
 
 业务 Web 与官网分别部署：`frontend/apps/web/dist/` 上传到现有 Web 应用站点；`website/dist/` 上传到官网站点。两份 dist 不要互相覆盖。业务 Web 如需同步此前安卓适配相关的共享前端改动，可在 `frontend/apps/web/` 执行普通 `pnpm build` 后部署；Android 构建使用的专用目标不代替正常 Web 构建。本批官网修改不影响 APK 内置页面，已有安卓包无需为下载入口重新构建；后端无改动，不需要重建或重启。
 

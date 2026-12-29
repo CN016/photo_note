@@ -31,7 +31,8 @@ export function androidDownloads(env: Record<string, string>): Plugin {
       versionCode = shell.androidVersionCode
       if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('安卓应用版本格式无效')
       if (!Number.isSafeInteger(versionCode) || versionCode <= 0 || versionCode > 2147483647) throw new Error('安卓安装版本号无效')
-      for (const abi of ['arm64-v8a', 'armeabi-v7a']) {
+      // 手机使用 ARM64/ARMv7；x86_64 安装包供 Windows/macOS 上的安卓模拟器下载验证。
+      for (const abi of ['arm64-v8a', 'armeabi-v7a', 'x86_64']) {
         const filename = `lightnote-${version}-${abi}-debug.apk`
         const path = join(android, 'artifacts', filename)
         try {
@@ -89,7 +90,7 @@ export function androidDownloads(env: Record<string, string>): Plugin {
         const pathname = request.url?.split('?')[0]
         if (!pathname?.startsWith(`${base}/`)) return next()
         const filename = pathname.slice(base.length + 1)
-        if (!/^(?:lightnote|photo-nini)-\d+\.\d+\.\d+-(arm64-v8a|armeabi-v7a)-debug\.apk(?:\.sha256)?$/.test(filename) && filename !== 'release.json') { response.statusCode = 404; response.end(); return }
+        if (!/^(?:lightnote|photo-nini)-\d+\.\d+\.\d+-(arm64-v8a|armeabi-v7a|x86_64)-debug\.apk(?:\.sha256)?$/.test(filename) && filename !== 'release.json') { response.statusCode = 404; response.end(); return }
         if (!existsSync(join(output, base.slice(1), filename))) { response.statusCode = 404; response.end(); return }
         response.setHeader('Content-Type', filename.endsWith('.apk') ? 'application/vnd.android.package-archive' : filename.endsWith('.json') ? 'application/json' : 'text/plain; charset=utf-8')
         if (filename.endsWith('.apk')) response.setHeader('Content-Disposition', `attachment; filename="${filename}"`)

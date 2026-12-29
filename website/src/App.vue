@@ -32,13 +32,15 @@ const releases = siteConfig.releases.filter(release =>
 )
 /** 安装包大小按当前语言格式化；摘要来自构建时对真实文件的校验。 */
 function packageSize(bytes: number) { return `${new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(bytes / 1024 / 1024)} MiB` }
-/** UA 仅用于推荐，不限制用户手动选择；精简 UA 无架构时优先推荐主流 64 位。 */
+/** UA 仅用于推荐，不限制用户手动选择；x86_64 指向模拟器包，精简 UA 无架构时优先推荐主流 ARM64。 */
 const androidRecommendation = /Android/i.test(navigator.userAgent)
-  ? (/aarch64|arm64|armv8|x86_64|x64/i.test(navigator.userAgent) ? 'arm64-v8a'
-    : /armv7|armeabi|armv6|i[3-6]86/i.test(navigator.userAgent) ? 'armeabi-v7a' : 'arm64-v8a')
+  ? (/x86_64|x64/i.test(navigator.userAgent) ? 'x86_64'
+    : /aarch64|arm64|armv8/i.test(navigator.userAgent) ? 'arm64-v8a'
+    : /armv7|armeabi|armv6/i.test(navigator.userAgent) ? 'armeabi-v7a'
+    : /i[3-6]86/i.test(navigator.userAgent) ? null : 'arm64-v8a')
   : null;
 const androidPackages = androidDownload.variants
-  .filter(item => ['arm64-v8a', 'armeabi-v7a'].includes(item.abi))
+  .filter(item => ['arm64-v8a', 'armeabi-v7a', 'x86_64'].includes(item.abi))
   .sort((a, b) => Number(b.abi === androidRecommendation) - Number(a.abi === androidRecommendation));
 const scenes = ["mountain", "light", "sea", "city"];
 const year = new Intl.DateTimeFormat("en", { year: "numeric" }).format(

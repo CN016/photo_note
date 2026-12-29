@@ -51,6 +51,8 @@ cd native
 
 原生测试只使用合成 JSON、CSV 和 4096×4096 画布，不需要生产账号。测试专用扩展仅存在于调试构建，其 ID 与生产扩展不同，不能获得生产桥接授权。系统文件目录可能创建 `photo-nini-smoke.json`。
 
+从 1.5.6 起，官网下载页同时分发 x86_64 调试包用于 Windows/macOS 上的 x86_64 模拟器；普通手机仍优先选择 ARM64，旧 32 位手机选择 ARMv7。官网只做同源托管与摘要校验，页面不会根据 UA 把 x86_64 设备错误推荐到 ARM64 包。
+
 正式构建：`npm run build -- --release`；需外部提供 `PHOTO_NINI_KEYSTORE`、`PHOTO_NINI_STORE_PASSWORD`、`PHOTO_NINI_KEY_ALIAS`、`PHOTO_NINI_KEY_PASSWORD`。不生成生产密钥、不复用调试签名，不包含商店上架流程。版本来源为 `package.json` 的 `version` 和 `androidVersionCode`，后续覆盖升级必须递增安装版本。
 
 AGP 9.3.1 会提示其测试范围止于 SDK 37.1，本批以 Gecko 要求的 SDK 37.2 实际完成构建和 Lint，未隐藏该提示。
