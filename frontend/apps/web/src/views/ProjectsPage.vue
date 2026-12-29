@@ -389,8 +389,8 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <div class="project-status-filters" role="group" :aria-label="t('projects.filterStatus')">
-      <button type="button" class="is-all" :aria-pressed="activeShotStatus === ''" @click="activeShotStatus = ''"><span class="project-status-dot" aria-hidden="true" /><span>{{ t('projects.allStatuses') }}</span><span class="sr-only">{{ number(allStatusCount) }}</span></button>
-      <button v-for="status in shotStatuses" :key="status" type="button" :class="`is-${status}`" :aria-pressed="activeShotStatus === status" @click="activeShotStatus = status"><span class="project-status-dot" aria-hidden="true" /><span>{{ t(`projects.shotStatus.${status}`) }}</span><span class="sr-only">{{ number(shotStatusCounts[status]) }}</span></button>
+      <button type="button" class="is-all" :aria-pressed="activeShotStatus === ''" @click="activeShotStatus = ''"><span class="project-status-dot" aria-hidden="true" /><span>{{ t('projects.allStatuses') }}</span><span class="project-status-count">{{ number(allStatusCount) }}</span></button>
+      <button v-for="status in shotStatuses" :key="status" type="button" :class="`is-${status}`" :aria-pressed="activeShotStatus === status" @click="activeShotStatus = status"><span class="project-status-dot" aria-hidden="true" /><span>{{ t(`projects.shotStatus.${status}`) }}</span><span class="project-status-count">{{ number(shotStatusCounts[status]) }}</span></button>
     </div>
     <p v-if="truncated" class="project-list-note" role="status">{{ truncatedNotice }}</p>
     <div v-if="loading" class="projects-status" role="status">{{ t('common.loading') }}</div>
@@ -485,6 +485,8 @@ onBeforeUnmount(() => {
 .project-status-filters button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .project-status-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--status-tone); filter: saturate(1.65) brightness(1.16); opacity: .94; }
 .project-status-filters button[aria-pressed=true] .project-status-dot { opacity: 1; }
+.project-status-count { flex: 0 0 auto; color: color-mix(in srgb, var(--status-tone) 72%, var(--ink)); font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.project-status-filters button[aria-pressed=true] .project-status-count { color: var(--status-tone); font-weight: 700; }
 .project-status-filters .is-unfinished { --status-tone: var(--danger); }
 .project-status-filters .is-in_progress { --status-tone: var(--warning); }
 .project-status-filters .is-completed { --status-tone: var(--success); }
@@ -575,9 +577,10 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 380px) {
   /* 320px 英文筛选标签较长，收紧字号、图标与内边距，保持四个状态在同一行且不重叠。 */
-  .project-status-filters button { gap: 3px; padding: 0 2px; font-size: 10.5px; }
-  .project-status-filters button:first-child { padding-left: 3px; }
-  .project-status-dot { width: 8.5px; height: 8.5px; }
+  .project-status-filters button { gap: 2px; padding: 0 1px; font-size: 10px; }
+  .project-status-filters button:first-child { padding-left: 2px; }
+  .project-status-dot { width: 8px; height: 8px; }
+  .project-status-count { font-size: 8px; }
   .project-card-details { gap: 1px 6px; font-size: 10.5px; }
   .project-card-footer { gap: 5px; }
 }
