@@ -571,7 +571,9 @@ function detailPreviewFrameSize(prepared: PreparedInspirationDetail): { width: n
 function detailRecordNoteLines(source: InspirationRecord | null | undefined): string[] {
   if (!source) return []
   try {
-    const document = parseEditorDocument(source.data)
+    // 相邻页与当前页使用同一套旧模板迁移；否则预取记录会短暂露出“动作与引导/点击填写”旧占位语。
+    const data = normalizeProjectScriptTemplateData(source.data) ?? source.data
+    const document = parseEditorDocument(data)
     return typeof document.image_note === 'string' ? detailNoteLines(document.image_note) : []
   } catch {
     return []
@@ -3560,7 +3562,7 @@ onBeforeUnmount(() => {
 .detail-image-actions-enter-active .detail-image-actions-sheet, .detail-image-actions-leave-active .detail-image-actions-sheet { transition: transform 200ms cubic-bezier(.22, 1, .36, 1); }
 .detail-image-actions-enter-from, .detail-image-actions-leave-to { opacity: 0; }
 .detail-image-actions-enter-from .detail-image-actions-sheet, .detail-image-actions-leave-to .detail-image-actions-sheet { transform: translateY(18px); }
-.detail-caption { display: grid; gap: 9px; max-width: 760px; margin: 0 auto; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--line) 76%, transparent); border-radius: 18px; background: var(--surface); box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 6px 18px rgb(80 82 130 / 5%); color: var(--ink); }
+.detail-caption { display: grid; align-content: start; gap: 9px; max-width: 760px; margin: 0 auto; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--line) 76%, transparent); border-radius: 18px; background: var(--surface); box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 6px 18px rgb(80 82 130 / 5%); color: var(--ink); }
 .detail-caption-page.is-preview .detail-caption { pointer-events: none; }
 .detail-caption p { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .detail-note-editor { min-height: 0; }
@@ -3648,7 +3650,12 @@ onBeforeUnmount(() => {
   .editor-page.is-detail .canvas-backdrop { inset: -44px; width: calc(100% + 88px); height: calc(100% + 88px); filter: blur(34px) saturate(1.18); opacity: .58; transform: scale(1.04); }
   .preview-ready .editor-canvas { cursor: crosshair; -webkit-touch-callout: none; }
   .editor-page.is-editing .canvas-stage { height: calc(100dvh - 280px); }
-  .detail-caption { gap: 8px; margin: 0 12px; padding: 10px 12px; border-radius: 18px; }
+  /* 固定说明区高度，翻页时相邻备注长短不同也不会挤压图片舞台；长备注在卡片内部滚动。 */
+  .detail-caption-viewport { height: 132px; }
+  .detail-caption-track { height: 100%; align-items: stretch; }
+  .detail-caption-page { display: flex; min-height: 0; }
+  .detail-caption { gap: 8px; margin: 0 12px; padding: 10px 12px; border-radius: 18px; flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .detail-caption::-webkit-scrollbar { display: none; }
   .detail-note-trigger { min-height: 30px; padding: 0; font-size: 13px; letter-spacing: -.004em; line-height: 1.55; }
   .detail-note-editor :deep(.el-textarea__inner) { min-height: 28px !important; padding: 0; font-size: 13.5px; letter-spacing: -.006em; line-height: 1.55; }
   .detail-tag-row { flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding: 0 0 2px; scrollbar-width: none; overscroll-behavior-inline: contain; }

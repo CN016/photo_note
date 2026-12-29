@@ -149,13 +149,25 @@ describe('灵感图详情左右滑动', () => {
     expect(editor).toContain("import { detailNoteLines } from '../images/inspirationDetailCaption'")
     expect(editor).toContain('class="detail-note-lines"')
     expect(editor).toContain('class="detail-note-readonly"')
-    expect(editor).toContain('.detail-caption { display: grid; gap: 9px; max-width: 760px; margin: 0 auto; padding: 12px 14px;')
+    expect(editor).toContain('.detail-caption { display: grid; align-content: start; gap: 9px; max-width: 760px; margin: 0 auto; padding: 12px 14px;')
     expect(editor).toContain('.detail-tag-pill, .detail-tag-more { position: relative; display: inline-flex; min-height: 30px;')
     expect(editor).toContain('.detail-tag-pill, .detail-tag-more { min-height: 30px; flex: 0 0 auto; padding: 5px 10px; font-size: 11.5px; }')
     expect(editor).not.toContain('.detail-tag-pill, .detail-tag-more { min-height: 38px;')
     expect(editor).toContain('.editor-page.is-detail .editor-main { display: flex; min-height: 100dvh; flex-direction: column; padding-bottom: calc(8px + env(safe-area-inset-bottom)) !important; }')
     expect(editor).toContain('.detail-caption-viewport { overflow: hidden; margin-top: 12px; }')
     expect(editor).toContain('.detail-caption-track { display: flex; gap: 12px;')
+  })
+
+  it('r54：相邻预览与当前页共用旧模板迁移，移动端说明区定高避免翻页时图片缩小再放大', () => {
+    // 预取记录不能直接展示原始 image_note：旧版策划模板会先露出“动作与引导/点击填写”占位语。
+    expect(editor).toContain('function detailRecordNoteLines')
+    expect(editor).toContain('const data = normalizeProjectScriptTemplateData(source.data) ?? source.data')
+    expect(editor).toContain("return typeof document.image_note === 'string' ? detailNoteLines(document.image_note) : []")
+    // 移动端说明区固定高度；轨道各页等高，卡片内部滚动，图片舞台不再被相邻长短备注挤压。
+    expect(editor).toContain('.detail-caption-viewport { height: 132px; }')
+    expect(editor).toContain('.detail-caption-track { height: 100%; align-items: stretch; }')
+    expect(editor).toContain('.detail-caption-page { display: flex; min-height: 0; }')
+    expect(editor).toContain('flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;')
   })
 
   it('删除照片防重入；图片操作层与其余图片入口不提供复制图片', () => {
