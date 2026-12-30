@@ -507,15 +507,12 @@ onBeforeUnmount(() => {
 .project-card-menu { flex: 0 0 auto; align-self: center; margin: -7px -6px -7px 0; }
 .project-card-menu :deep(.el-button) { width: 32px; height: 32px; min-width: 32px; min-height: 32px; border-radius: 50%; color: var(--muted); }
 .project-card-menu :deep(.el-button:hover) { background: var(--surface-soft); color: var(--ink); }
-.project-card-details { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 1px 8px; margin-top: 1px; color: var(--muted); font-size: 11px; line-height: 1.25; }
+.project-card-details { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 1px 14px; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.25; }
 .project-card-detail { display: inline-flex; min-width: 0; align-items: center; gap: 4px; }
 .project-card-detail > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-card-detail-value { flex: 0 1 auto; color: var(--ink-soft); }
 .project-card-detail .el-icon { flex: 0 0 auto; font-size: 12px; }
-.project-card-shoot-meta { gap: 1px 10px; }
-.project-card-shoot-meta .project-card-detail { flex: 1 1 0; }
-.project-card-schedule-meta .is-time { flex: 0 0 auto; }
-.project-card-schedule-meta .is-location { flex: 0 1 auto; }
+.project-card-schedule-meta { margin-top: 3px; }
 .project-card-detail.is-link { color: var(--muted); text-decoration: none; transition: color .18s ease; }
 .project-card-detail.is-link:hover { color: var(--accent); }
 .project-card-detail.is-link:focus-visible { border-radius: 4px; outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -572,8 +569,8 @@ onBeforeUnmount(() => {
   .project-card-link strong { font-size: 13.5px; line-height: 1.2; }
   .project-card-menu { margin: -14px -8px -14px 0; }
   .project-card-menu :deep(.el-button) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  .project-card-details { gap: 1px 6px; margin-top: .5px; font-size: 10.5px; line-height: 1.25; }
-  .project-card-shoot-meta { gap: 1px 6px; }
+  .project-card-details { gap: 1px 12px; margin-top: 2px; font-size: 10.5px; line-height: 1.25; }
+  .project-card-schedule-meta { margin-top: 2px; }
   .project-card-detail { gap: 3px; }
   .project-card-detail .el-icon { font-size: 11px; }
   .project-card-footer { min-height: 22px; gap: 6px; margin-top: 2px; }
@@ -590,7 +587,7 @@ onBeforeUnmount(() => {
   .project-status-filters button:first-child { padding-left: 2px; }
   .project-status-dot { width: 8px; height: 8px; }
   .project-status-count { font-size: 8px; }
-  .project-card-details { gap: 1px 6px; font-size: 10.5px; }
+  .project-card-details { gap: 1px 8px; font-size: 10.5px; }
   .project-card-footer { gap: 5px; }
 }
 @media (max-width: 768px) { .projects-pagination :deep(.el-button) { min-width: 44px; min-height: 44px; } }

@@ -77,6 +77,14 @@ describe('项目列表紧凑信息卡与轻量状态筛选', () => {
     expect(page).not.toContain('command="scripts"')
   })
 
+  it('内容与时间图标同列左对齐，人物与地点图标同列左对齐', () => {
+    expect(page).toContain('.project-card-details { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 1px 14px;')
+    expect(page).toContain('.project-card-schedule-meta { margin-top: 3px; }')
+    expect(page).not.toContain('.project-card-shoot-meta .project-card-detail { flex: 1 1 0; }')
+    expect(page).not.toContain('.project-card-schedule-meta .is-time { flex: 0 0 auto; }')
+    expect(page).not.toContain('.project-card-schedule-meta .is-location { flex: 0 1 auto; }')
+  })
+
   it('顶部搜索和新建图标移除，搜索框常驻缩小；默认标题取系统日期，新建后进入策划详情编辑模式', () => {
     expect(page).not.toContain('const searchOpen')
     expect(page).not.toContain('toggleSearch')
