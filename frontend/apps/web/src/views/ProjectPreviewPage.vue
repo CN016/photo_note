@@ -750,7 +750,7 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 50%;
   background: var(--accent);
-  color: var(--on-accent);
+  color: var(--accent-ink);
   font-size: 24px;
   cursor: pointer;
   box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 34%, transparent), 0 2px 6px rgb(20 24 40 / 14%);
@@ -759,7 +759,7 @@ onBeforeUnmount(() => {
 .project-preview-add:hover { background: var(--accent-hover); transform: translateY(-1px); }
 .project-preview-add:active { transform: scale(.96); }
 .project-preview-add:disabled { opacity: .65; cursor: wait; transform: none; }
-.project-preview-add .loading-dot { display: block; background: var(--on-accent); }
+.project-preview-add .loading-dot { display: block; background: var(--accent-ink); }
 .project-preview-add:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 3px; }
 .project-preview-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 .project-preview-empty { display: grid; flex: 1 1 0; justify-items: center; align-content: center; gap: 7px; min-height: 0; padding: 24px 16px; color: var(--muted); text-align: center; }

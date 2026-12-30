@@ -261,8 +261,8 @@ describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
     expect(jumpCountRule).toContain('grid-row: 1;')
     expect(jumpCountRule).toContain('align-self: center;')
     expect(jumpCountRule).toContain('justify-self: end;')
-    // 选中日的数量胶囊用反色半透明底，保持与白色日期/农历同一层级。
-    expect(jumpStyle).toContain('.calendar-jump-day.selected .calendar-jump-day-count { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: var(--on-accent); }')
+    // 选中日的数量胶囊用反色半透明底，保持与日期/农历同一层级。
+    expect(jumpStyle).toContain('.calendar-jump-day.selected .calendar-jump-day-count { background: color-mix(in srgb, var(--accent-ink) 22%, transparent); color: var(--accent-ink); }')
   })
 
   it('r73 窄屏：移动端卡片保留两侧留白、≤360 保留目标环与今天作用范围、320～380 收紧面板，今天带 aria-current', () => {

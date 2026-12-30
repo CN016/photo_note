@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8')
 
-describe('全站 SwiftUI / 参考图二靛蓝主题层', () => {
+describe('全站 SwiftUI / #009AFF 主题层', () => {
   it('在玻璃、详情和 refined-ui 之后加载', () => {
     const main = source('src/main.ts')
     const glass = main.indexOf("import './glass.css'")
@@ -17,7 +17,7 @@ describe('全站 SwiftUI / 参考图二靛蓝主题层', () => {
     expect(swiftui).toBeGreaterThan(refined)
   })
 
-  it('覆盖全部浅色色盘、暗色主题、系统字体、淡紫背景与参考图二靛蓝强调令牌', () => {
+  it('覆盖全部浅色色盘、暗色主题、系统字体、淡紫背景与 #009AFF 强调令牌', () => {
     const theme = source('src/swiftui-theme.css')
     for (const token of [
       "data-theme='light'",
@@ -29,32 +29,40 @@ describe('全站 SwiftUI / 参考图二靛蓝主题层', () => {
       '--page: #f3f2f8',
       '--app-header-color: #f3f7fe',
       '--app-header-color: #0f1217',
-      '--accent: #5565DF',
-      '--accent-hover: #4858CC',
-      '--accent-pressed: #3D4BB8',
-      '--accent-soft: #E9EBFD',
-      '--button-bg: #5565DF',
-      '--focus: #5565DF',
+      '--accent: #009AFF',
+      '--accent-hover: #008AE6',
+      '--accent-pressed: #007ACC',
+      '--accent-soft: #E6F5FF',
+      '--accent-ink: #04131F',
+      '--button-bg: #009AFF',
+      '--button-ink: #04131F',
+      '--focus: #009AFF',
       '--on-accent: #ffffff',
       '--radius-card: 22px',
-      '--chart-1: #5565DF',
-      '--accent: #8A96F2',
-      '--accent-hover: #A1ACF7',
-      '--accent-soft: rgb(85 101 223 / 24%)',
-      '--button-bg-hover: #6472E6',
-      '--focus: #8A96F2',
-      '--chart-1: #8A96F2',
+      '--chart-1: #009AFF',
+      '--accent-hover: #33ADFF',
+      '--accent-pressed: #008AE6',
+      '--accent-soft: rgb(0 154 255 / 24%)',
+      '--button-bg-hover: #33ADFF',
+      '--button-bg-pressed: #008AE6',
+      '--focus: #009AFF',
+      '--chart-1: #009AFF',
+      '--el-radio-button-checked-text-color: var(--accent-ink)',
       '--glass-bg: linear-gradient(180deg, rgb(255 255 255 / 97%)',
     ]) expect(theme).toContain(token)
-    expect(theme).not.toContain('--accent: #007AFF')
-    expect(theme).not.toContain('--button-bg: #007AFF')
-    expect(theme).not.toContain('--focus: #007AFF')
-    expect(theme).not.toContain('--chart-1: #007AFF')
-    expect(theme).not.toContain('--accent: #5060d4')
-    expect(theme).not.toContain('--accent: #b1b9ff')
-    expect(theme).not.toContain('--button-bg: #5060d4')
-    expect(theme).not.toContain('--chart-1: #5060d4')
-    expect(theme).not.toContain('--chart-1: #b1b9ff')
+    for (const stale of [
+      '--accent: #007AFF',
+      '--accent: #5565DF',
+      '--accent: #8A96F2',
+      '--accent: #5060d4',
+      '--accent: #b1b9ff',
+      '--button-bg: #5565DF',
+      '--button-bg: #007AFF',
+      '--focus: #5565DF',
+      '--focus: #007AFF',
+      '--chart-1: #5565DF',
+      '--chart-1: #007AFF',
+    ]) expect(theme).not.toContain(stale)
   })
 
   it('共享界面组件使用同一套圆角、玻璃、侧栏和移动底栏规则', () => {

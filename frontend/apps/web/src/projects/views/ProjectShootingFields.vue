@@ -112,7 +112,7 @@ input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .shooting-fields :deep(.el-input__wrapper) { min-height: 44px; box-sizing: border-box; }
 .shoot-kind, .shoot-content { grid-column: 1 / -1; }
 .shoot-kind :deep(.el-radio-button__inner) { min-height: 44px; display: flex; align-items: center; }
-.shoot-kind :deep(.el-radio-button.is-active .el-radio-button__inner) { color: var(--on-accent); }
+.shoot-kind :deep(.el-radio-button.is-active .el-radio-button__inner) { color: var(--accent-ink); }
 .shoot-content-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; line-height: 1.2; }
 .shoot-content-presets > span { margin-right: 2px; }
 .shoot-content-presets button { min-height: 32px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-muted); color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; transition: color .18s ease, border-color .18s ease, background-color .18s ease; }

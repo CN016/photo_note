@@ -1,15 +1,16 @@
 /*
  * 全站 SwiftUI / HIG 主题层。
  *
- * 浅色保留淡紫背景、浅灰白背景和白色分组卡片，图标与交互强调蓝统一为参考图二图标蓝 #5565DF；
- * 深色沿用同一靛蓝色相并提亮为 #8A96F2，保证深色背景与选中胶囊上的可读性；
- * 主按钮在明暗两种主题下均保持 #5565DF + 白字。
+ * 浅色保留淡紫背景、浅灰白背景和白色分组卡片，图标与交互强调蓝统一为用户指定的 #009AFF；
+ * 深色沿用同一 #009AFF，保证深色背景与选中态上的可读性；
+ * 亮蓝底上的文字、图标使用深墨色 --accent-ink，主按钮在明暗两种主题下均保持 #009AFF + 深墨字，
+ * 避免白字在亮蓝底上对比度不足。
  * 系统字体、语义层级、材质、圆角和触控规则在这里统一到全部业务页面。该文件在玻璃、详情和
  * refined-ui 之后加载，只覆盖全站界面令牌与共享控件，不改写图片像素、
  * 画布内容、账本分类色和业务状态数据。
  */
 
-/* 浅色：保留参考图的淡紫灰背景与白色卡片，强调蓝统一为参考图二图标蓝 #5565DF。 */
+/* 浅色：保留参考图的淡紫灰背景与白色卡片，强调蓝统一为用户指定的 #009AFF。 */
 :root[data-theme='light'],
 :root[data-theme='light'][data-palette] {
   color-scheme: light;
@@ -33,15 +34,16 @@
   --muted: #6e6e73;
   --line: rgb(60 60 67 / 12%);
   --line-strong: rgb(60 60 67 / 22%);
-  --accent: #5565DF;
-  --accent-hover: #4858CC;
-  --accent-pressed: #3D4BB8;
-  --accent-soft: #E9EBFD;
+  --accent: #009AFF;
+  --accent-hover: #008AE6;
+  --accent-pressed: #007ACC;
+  --accent-soft: #E6F5FF;
+  --accent-ink: #04131F;
   --on-accent: #ffffff;
   --on-success: #ffffff;
   --sage: #ebecfb;
-  --sage-ink: #5565DF;
-  --blue: #E9EBFD;
+  --sage-ink: #009AFF;
+  --blue: #E6F5FF;
   --mood-one: #e8e9fa;
   --mood-hill: #9da7ef;
   --mood-two: #f1f1f8;
@@ -56,7 +58,7 @@
   --danger-soft: #fbeae8;
   --shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 18px 44px rgb(80 82 130 / 9%);
   --soft-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 8px 24px rgb(80 82 130 / 7%);
-  --focus: #5565DF;
+  --focus: #009AFF;
   --radius-control: 14px;
   --radius-card: 22px;
   --radius-overlay: 28px;
@@ -76,11 +78,11 @@
   --ambient-a-soft: rgb(190 196 245 / 12%);
   --ambient-b: rgb(226 225 248 / 28%);
   --ambient-b-soft: rgb(226 225 248 / 10%);
-  --button-bg: #5565DF;
-  --button-bg-hover: #4858CC;
-  --button-bg-pressed: #3D4BB8;
-  --button-ink: #ffffff;
-  --chart-1: #5565DF;
+  --button-bg: #009AFF;
+  --button-bg-hover: #008AE6;
+  --button-bg-pressed: #007ACC;
+  --button-ink: #04131F;
+  --chart-1: #009AFF;
   --chart-2: #7b89e6;
   --chart-3: #a3aef0;
   --chart-4: #c9cff8;
@@ -90,7 +92,7 @@
   --chart-8: #7fa8a3;
 }
 
-/* 深色：近黑淡紫背景 + 同色相提亮的靛蓝图标与交互；主按钮保持参考图蓝与白字。 */
+/* 深色：近黑淡紫背景 + 同一 #009AFF 图标与交互；主按钮保持 #009AFF 与深墨字。 */
 :root[data-theme='dark'],
 :root[data-theme='dark'][data-palette] {
   color-scheme: dark;
@@ -102,7 +104,7 @@
   --page: #0b0a12;
   --app-header-color: #0f1217;
   --page-gradient:
-    radial-gradient(96% 54% at 50% -10%, rgb(85 101 223 / 28%) 0%, transparent 60%),
+    radial-gradient(96% 54% at 50% -10%, rgb(0 154 255 / 28%) 0%, transparent 60%),
     linear-gradient(180deg, #100f1b 0%, #0b0a12 40%, #07070c 100%);
   --surface: rgb(26 26 34 / 86%);
   --surface-overlay: #20202a;
@@ -113,15 +115,16 @@
   --muted: #a1a1aa;
   --line: rgb(255 255 255 / 12%);
   --line-strong: rgb(255 255 255 / 22%);
-  --accent: #8A96F2;
-  --accent-hover: #A1ACF7;
-  --accent-pressed: #6E7CE6;
-  --accent-soft: rgb(85 101 223 / 24%);
+  --accent: #009AFF;
+  --accent-hover: #33ADFF;
+  --accent-pressed: #008AE6;
+  --accent-soft: rgb(0 154 255 / 24%);
+  --accent-ink: #04131F;
   --on-accent: #ffffff;
   --on-success: #0b0d1e;
   --sage: #1b1d36;
-  --sage-ink: #8A96F2;
-  --blue: #1B1E48;
+  --sage-ink: #009AFF;
+  --blue: #0A2238;
   --mood-one: #1b1c33;
   --mood-hill: #4a5097;
   --mood-two: #191923;
@@ -136,7 +139,7 @@
   --danger-soft: rgb(150 50 45 / 22%);
   --shadow: 0 1px 2px rgb(0 0 0 / 34%), 0 20px 52px rgb(0 0 0 / 38%);
   --soft-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 28px rgb(0 0 0 / 26%);
-  --focus: #8A96F2;
+  --focus: #009AFF;
   --radius-control: 14px;
   --radius-card: 22px;
   --radius-overlay: 28px;
@@ -152,15 +155,15 @@
   --glass-shade: rgb(0 0 0 / 28%);
   --glass-shadow: 0 1px 2px rgb(0 0 0 / 42%), 0 18px 46px rgb(0 0 0 / 34%);
   --glass-shadow-raised: 0 2px 4px rgb(0 0 0 / 46%), 0 28px 70px rgb(0 0 0 / 50%);
-  --ambient-a: rgb(85 101 223 / 26%);
-  --ambient-a-soft: rgb(85 101 223 / 11%);
+  --ambient-a: rgb(0 154 255 / 26%);
+  --ambient-a-soft: rgb(0 154 255 / 11%);
   --ambient-b: rgb(116 102 180 / 18%);
   --ambient-b-soft: rgb(116 102 180 / 8%);
-  --button-bg: #5565DF;
-  --button-bg-hover: #6472E6;
-  --button-bg-pressed: #4858CC;
-  --button-ink: #ffffff;
-  --chart-1: #8A96F2;
+  --button-bg: #009AFF;
+  --button-bg-hover: #33ADFF;
+  --button-bg-pressed: #008AE6;
+  --button-ink: #04131F;
+  --chart-1: #009AFF;
   --chart-2: #8e9bee;
   --chart-3: #7580d4;
   --chart-4: #5660a9;
@@ -222,6 +225,8 @@ body {
   --el-box-shadow: var(--shadow);
   --el-box-shadow-light: var(--soft-shadow);
   --el-box-shadow-lighter: var(--soft-shadow);
+  /* 亮蓝选中底上的文字统一使用深墨色，避免白字对比度不足。 */
+  --el-radio-button-checked-text-color: var(--accent-ink);
 }
 
 :root[data-theme='dark'] {
@@ -330,7 +335,7 @@ body .mobile-navigation-bar .mobile-nav-item.active {
 
   :root[data-theme='dark'] .gallery-workspace {
     background:
-      radial-gradient(86% 34% at 50% 56%, rgb(85 101 223 / 24%) 0%, transparent 70%),
+      radial-gradient(86% 34% at 50% 56%, rgb(0 154 255 / 24%) 0%, transparent 70%),
       linear-gradient(180deg, #101318 0%, #0B0A12 42%, #07070C 100%) !important;
   }
 
@@ -343,7 +348,7 @@ body .navigation-backdrop {
   backdrop-filter: blur(8px);
 }
 
-/* 主操作统一为参考图二图标蓝胶囊；次级操作沿用圆角玻璃。 */
+/* 主操作统一为用户指定亮蓝胶囊与深墨字；次级操作沿用圆角玻璃。 */
 body .primary-button,
 body .primary-action,
 body .ledger-primary,

@@ -1241,7 +1241,7 @@ onBeforeUnmount(() => {
 .calendar-search-day.has-goal::after { position: absolute; right: 4px; bottom: 2px; left: 4px; z-index: 0; height: 2px; border-radius: 999px; background: linear-gradient(90deg, var(--accent) 0 var(--goal-progress, 0%), color-mix(in srgb, var(--accent) 15%, transparent) var(--goal-progress, 0%) 100%); content: ''; pointer-events: none; }
 .calendar-search-day.has-goal.is-goal-met::after { background: var(--accent); }
 .calendar-search-day-content, .calendar-search-day-count { position: relative; z-index: 1; }
-.calendar-search-day.is-goal-met:not(.selected) .calendar-search-day-count { background: var(--accent); color: var(--on-accent); }
+.calendar-search-day.is-goal-met:not(.selected) .calendar-search-day-count { background: var(--accent); color: var(--accent-ink); }
 /* 日期下方农历日/传统节日：节日加粗并使用正文色，普通农历日使用次要色；居中后超宽时仍需省略而不挤占数量。 */
 .calendar-search-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 7px; font-variant-numeric: tabular-nums; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-search-lunar.is-festival { color: var(--ink); font-weight: 600; }
@@ -1319,15 +1319,15 @@ onBeforeUnmount(() => {
 .calendar-jump-day strong { color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.1; }
 .calendar-jump-day:hover { background: var(--surface-soft); }
 .calendar-jump-day.today { border-color: var(--accent); }
-.calendar-jump-day.selected { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-.calendar-jump-day.selected strong { color: var(--on-accent); }
+.calendar-jump-day.selected { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.calendar-jump-day.selected strong { color: var(--accent-ink); }
 .calendar-jump-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 9.5px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-jump-lunar.is-festival { color: var(--ink); font-weight: 600; }
-.calendar-jump-day.selected .calendar-jump-lunar { color: color-mix(in srgb, var(--on-accent) 86%, transparent); }
-.calendar-jump-day.selected .calendar-jump-lunar.is-festival { color: var(--on-accent); }
+.calendar-jump-day.selected .calendar-jump-lunar { color: color-mix(in srgb, var(--accent-ink) 86%, transparent); }
+.calendar-jump-day.selected .calendar-jump-lunar.is-festival { color: var(--accent-ink); }
 .calendar-jump-day-count { display: inline-flex; grid-column: 2; grid-row: 1; align-self: center; justify-self: end; align-items: center; justify-content: center; padding: 0 3px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
 .calendar-jump-day-count.is-wide { padding: 0 1px; font-size: 8px; }
-.calendar-jump-day.selected .calendar-jump-day-count { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: var(--on-accent); }
+.calendar-jump-day.selected .calendar-jump-day-count { background: color-mix(in srgb, var(--accent-ink) 22%, transparent); color: var(--accent-ink); }
 .calendar-jump-empty { height: 42px; }
 .calendar-jump-status { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .calendar-jump-status button { min-height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }

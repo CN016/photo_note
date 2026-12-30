@@ -153,7 +153,7 @@ describe('r47 日历左右留白与字号居中', () => {
     expect(jump).toContain('.calendar-jump-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 9.5px;')
     expect(jump).toContain('font-size: 10px;')
     expect(jump).toContain('.calendar-jump-day-count.is-wide { padding: 0 1px; font-size: 8px; }')
-    expect(jump).toContain('.calendar-jump-day.selected .calendar-jump-day-count { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: var(--on-accent); }')
+    expect(jump).toContain('.calendar-jump-day.selected .calendar-jump-day-count { background: color-mix(in srgb, var(--accent-ink) 22%, transparent); color: var(--accent-ink); }')
     const narrow = mediaBlock(calendar, 'max-width: 380px')
     expect(narrow).toContain('.calendar-jump-day strong { font-size: 13px; }')
     expect(narrow).toContain('.calendar-jump-lunar { font-size: 8px; }')

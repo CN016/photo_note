@@ -40,10 +40,10 @@ body.image-detail-route {
   --muted: #a1a1a6;
   --line: #38383a;
   --line-strong: #545458;
-  --accent: #8A96F2;
-  --accent-hover: #A1ACF7;
-  --accent-pressed: #6E7CE6;
-  --accent-soft: #1E2148;
+  --accent: #009AFF;
+  --accent-hover: #33ADFF;
+  --accent-pressed: #008AE6;
+  --accent-soft: #0A2238;
   --glass-bg: radial-gradient(150% 180% at 8% 0%, color-mix(in srgb, var(--detail-ambient, var(--accent)) 18%, transparent), transparent 58%), linear-gradient(180deg, rgb(255 255 255 / 10%), rgb(255 255 255 / 3%)), color-mix(in srgb, var(--ink) 7%, transparent);
   --glass-bg-strong: linear-gradient(180deg, rgb(255 255 255 / 14%), rgb(255 255 255 / 4%)), color-mix(in srgb, var(--ink) 9%, transparent);
   --glass-bg-subtle: linear-gradient(180deg, rgb(255 255 255 / 9%), rgb(255 255 255 / 2%)), color-mix(in srgb, var(--ink) 6%, transparent);

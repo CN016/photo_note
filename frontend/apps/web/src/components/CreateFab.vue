@@ -26,7 +26,7 @@ const emit = defineEmits<{ select: [] }>()
 </template>
 
 <style scoped>
-.create-fab { position: fixed; z-index: 45; right: 22px; bottom: calc(82px + env(safe-area-inset-bottom)); display: grid; width: 56px; height: 56px; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 18px; background: var(--accent); box-shadow: 0 12px 30px color-mix(in srgb, var(--accent) 30%, transparent); color: var(--on-accent); cursor: pointer; font-size: 24px; transition: background-color .16s ease, transform .16s ease, box-shadow .16s ease; }
+.create-fab { position: fixed; z-index: 45; right: 22px; bottom: calc(82px + env(safe-area-inset-bottom)); display: grid; width: 56px; height: 56px; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 18px; background: var(--accent); box-shadow: 0 12px 30px color-mix(in srgb, var(--accent) 30%, transparent); color: var(--accent-ink); cursor: pointer; font-size: 24px; transition: background-color .16s ease, transform .16s ease, box-shadow .16s ease; }
 .create-fab:hover:not(:disabled) { background: var(--accent-hover); box-shadow: 0 14px 34px color-mix(in srgb, var(--accent) 36%, transparent); transform: translateY(-2px); }
 .create-fab:active:not(:disabled) { background: var(--accent-pressed); transform: translateY(0); }
 .create-fab:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }

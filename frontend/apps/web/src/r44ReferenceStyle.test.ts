@@ -16,22 +16,26 @@ function contrastRatio(foreground: string, background: string): number {
 }
 
 /**
- * r44 图二（「拍序」双机图）规范：
- * - 图标蓝取左机选中图标与右机强调色的大面积稳定值 #5565DF；
- * - 底栏按用户图三参考改为贴底通栏纯图标栏：无文字、无圆角/投影/底部留白，选中项换强调蓝；
- * - 全站（含工作台、底栏、按钮、链接、选中态、图表主色、深色主题）不再使用旧 iOS 蓝 #007AFF。
+ * 底栏视觉与全站主题蓝规范：
+ * - 主题蓝为用户 2026-12-30 指定的 #009AFF，浅色与深色主题同色；
+ * - 亮蓝在浅色底上对比度不足，亮蓝实心区域的文字、图标统一使用深墨色 #04131F；
+ * - 底栏按用户图三参考保持贴底通栏纯图标栏：无文字、无圆角/投影/底部留白，选中项换强调蓝；
+ * - 全站（含工作台、底栏、按钮、链接、选中态、图表主色、深色主题）不再使用旧 iOS 蓝 #007AFF
+ *   或旧靛蓝 #5565DF/#8A96F2。
  */
-describe('r44 参考图二：底栏视觉与全站靛蓝', () => {
+describe('底栏视觉与全站 #009AFF 主题蓝', () => {
   const theme = source('./swiftui-theme.css')
 
-  it('图标蓝取色 #5565DF，浅色与深色的文字/按钮/强调对比度满足要求', () => {
-    expect(contrastRatio('#ffffff', '#5565DF'), 'primary button white on icon blue').toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio('#5565DF', '#ffffff'), 'icon blue on white').toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio('#5565DF', '#f3f2f8'), 'icon blue on page').toBeGreaterThanOrEqual(3)
-    expect(contrastRatio('#8A96F2', '#0b0a12'), 'dark accent on dark page').toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio('#8A96F2', '#262630'), 'dark accent on capsule top').toBeGreaterThanOrEqual(3)
-    expect(contrastRatio('#4858CC', '#5565DF'), 'light hover contrast').toBeGreaterThanOrEqual(1.1)
-    expect(contrastRatio('#A1ACF7', '#8A96F2'), 'dark hover contrast').toBeGreaterThanOrEqual(1.1)
+  it('主题蓝取用户指定 #009AFF，亮蓝底深墨字与深色强调对比度满足要求', () => {
+    // 白字在 #009AFF 上仅约 2.97:1，因此主按钮与亮蓝实心控件改用深墨色前景。
+    expect(contrastRatio('#ffffff', '#009AFF'), 'white on theme blue').toBeLessThan(3)
+    expect(contrastRatio('#04131F', '#009AFF'), 'primary button dark ink on theme blue').toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio('#009AFF', '#0b0a12'), 'dark accent on dark page').toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio('#009AFF', '#262630'), 'dark accent on capsule top').toBeGreaterThanOrEqual(3)
+    expect(contrastRatio('#008AE6', '#009AFF'), 'light hover contrast').toBeGreaterThanOrEqual(1.1)
+    expect(contrastRatio('#33ADFF', '#009AFF'), 'dark hover contrast').toBeGreaterThanOrEqual(1.1)
+    expect(contrastRatio('#007ACC', '#008AE6'), 'light pressed contrast').toBeGreaterThanOrEqual(1.1)
+    expect(contrastRatio('#008AE6', '#33ADFF'), 'dark pressed contrast').toBeGreaterThanOrEqual(1.1)
   })
 
   it('底栏为贴底通栏纯图标栏：无侧边距、无圆角/投影/模糊，56px 图标区', () => {
@@ -61,9 +65,9 @@ describe('r44 参考图二：底栏视觉与全站靛蓝', () => {
     expect(activeBlock).toContain('background: transparent !important;')
     expect(activeBlock).toContain('color: var(--accent) !important;')
     expect(activeBlock).not.toContain('var(--accent-soft)')
-    // 强调蓝在浅色/深色主题下仍分别为 #5565DF / #8A96F2，选中态只依赖该颜色和实心图标。
-    expect(theme).toMatch(/:root\[data-theme='light'\][\s\S]*?--accent-soft: #E9EBFD;/)
-    expect(theme).toMatch(/:root\[data-theme='dark'\][\s\S]*?--accent-soft: rgb\(85 101 223 \/ 24%\);/)
+    // 强调蓝在浅色/深色主题下均为 #009AFF，选中态只依赖该颜色和实心图标。
+    expect(theme).toMatch(/:root\[data-theme='light'\][\s\S]*?--accent-soft: #E6F5FF;/)
+    expect(theme).toMatch(/:root\[data-theme='dark'\][\s\S]*?--accent-soft: rgb\(0 154 255 \/ 24%\);/)
   })
 
   it('旧工作台页已移除，底栏不再有工作台专用类；减少透明度回退仍保留', () => {
@@ -89,11 +93,12 @@ describe('r44 参考图二：底栏视觉与全站靛蓝', () => {
     expect(mobileNav).not.toContain('<small')
   })
 
-  it('参考图取色来源与旧蓝清理写入主题说明，防止后续改回 iOS 蓝', () => {
-    expect(theme).toContain('参考图二图标蓝 #5565DF')
-    expect(theme).toContain('深色沿用同一靛蓝色相并提亮为 #8A96F2')
+  it('用户指定主题蓝与旧蓝清理写入主题说明，防止后续改回旧蓝', () => {
+    expect(theme).toContain('用户指定的 #009AFF')
     expect(theme).not.toContain('#007AFF')
-    expect(source('./theme.ts')).toContain('#5565DF')
+    expect(theme).not.toContain('#5565DF')
+    expect(theme).not.toContain('#8A96F2')
+    expect(source('./theme.ts')).toContain('#009AFF')
     expect(source('./theme.ts')).not.toContain('#007AFF')
     const header = source('./components/AppHeader.vue')
     expect(header).not.toContain('#007AFF')

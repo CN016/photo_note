@@ -130,7 +130,7 @@ describe('存图目标融进日历', () => {
     expect(bar).toContain('linear-gradient(90deg, var(--accent) 0 var(--goal-progress, 0%)')
     expect(bar).not.toContain('animation:')
     expect(calendar).toContain('.calendar-search-day.has-goal.is-goal-met::after { background: var(--accent); }')
-    expect(calendar).toContain('.calendar-search-day.is-goal-met:not(.selected) .calendar-search-day-count { background: var(--accent); color: var(--on-accent); }')
+    expect(calendar).toContain('.calendar-search-day.is-goal-met:not(.selected) .calendar-search-day-count { background: var(--accent); color: var(--accent-ink); }')
     // 每日细线与目标环都用 O(1) Map 查找，不为日期创建额外组件或独立请求。
     expect(calendar).toContain('function dayActivity(day: string, month: string)')
     expect(calendar).toContain('return activityDayMaps.value[Number(month.slice(0, 4))]?.get(day)')

@@ -10,7 +10,7 @@ const selectedTheme = shallowRef<ColorTheme>('light')
 /** 桌面侧栏与手机顶栏可能同时挂载，所有切换入口共享状态，避免图标与当前主题不一致。 */
 export function useColorTheme() { return readonly(selectedTheme) }
 
-/** iris 淡紫背景是唯一浅色色盘，强调蓝由主题层统一为参考图二图标蓝 #5565DF（深色同色相提亮）；旧版色盘记录和未知值都回退到 iris。 */
+/** iris 淡紫背景是唯一浅色色盘，强调蓝由主题层统一为用户指定的 #009AFF（深浅主题同色）；旧版色盘记录和未知值都回退到 iris。 */
 export function normalizeLightPalette(value: string | null): LightPalette {
   return LIGHT_PALETTES.includes(value as LightPalette) ? value as LightPalette : 'iris'
 }

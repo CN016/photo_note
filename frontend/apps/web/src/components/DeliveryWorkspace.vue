@@ -1131,7 +1131,7 @@ function canDownload(photo:DeliveryPhoto){return !props.public||(photo.kind==='p
 .icon-link,.text-link,.primary,.customer-tabs button,.phase-tabs button{display:inline-flex;align-items:center;justify-content:center;background:none;border:0;cursor:pointer;color:inherit;text-decoration:none;font-size:14px;gap:5px}
 .icon-link{flex:none;min-height:36px;min-width:36px;color:var(--ink-soft);font-size:18px;border-radius:8px}
 .icon-link[aria-pressed=true],.icon-link:hover,.text-link,.task-link:hover{color:var(--accent);background-color:var(--el-color-primary-light-9)}
-.primary{padding:0 14px;min-height:34px;border-radius:10px;color:var(--on-accent);background:var(--accent);font-size:13px;font-weight:600}
+.primary{padding:0 14px;min-height:34px;border-radius:10px;color:var(--accent-ink);background:var(--accent);font-size:13px;font-weight:600}
 .primary:hover:not(:disabled){background:var(--accent-hover)}
 .delivery-main{max-width:1508px;padding:8px 24px 40px;margin:auto}
 .list-tools{padding:8px 0 16px}.list-tools h1{margin:0 auto 0 0;font-size:20px}.list-tools small,.brief{color:var(--muted);font-size:13px}

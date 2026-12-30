@@ -143,7 +143,7 @@ p { line-height: 1.55; }
 .quiet-button:hover, .text-button:hover { color: var(--accent-hover); }
 .sign-out { padding: 8px 12px; }
 .primary-button, .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; padding: 0 20px; border: 1px solid transparent; border-radius: var(--radius-control); cursor: pointer; font-size: 13px; font-weight: 600; text-decoration: none; transition: background-color .16s cubic-bezier(0.22, 1, 0.36, 1), border-color .16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow .16s cubic-bezier(0.22, 1, 0.36, 1), transform .16s cubic-bezier(0.22, 1, 0.36, 1); }
-.primary-button { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.primary-button { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
 .primary-button:hover:not(:disabled) { background: var(--accent-hover); box-shadow: none; transform: translateY(-1px); }
 .primary-button .el-icon { font-size: 16px; line-height: 1; }
 .secondary-button { border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
@@ -653,7 +653,7 @@ p { line-height: 1.55; }
 }
 .el-button { min-height: 40px; border-radius: var(--radius-control); font-weight: 500; transition: color .16s cubic-bezier(0.22, 1, 0.36, 1), background-color .16s cubic-bezier(0.22, 1, 0.36, 1), border-color .16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow .16s cubic-bezier(0.22, 1, 0.36, 1); }
 .el-button > span { gap: 8px; }
-.el-button--primary { --el-button-text-color: var(--on-accent); --el-button-bg-color: var(--accent); --el-button-border-color: var(--accent); --el-button-hover-text-color: var(--on-accent); --el-button-hover-bg-color: var(--accent-hover); --el-button-hover-border-color: var(--accent-hover); --el-button-active-text-color: var(--on-accent); --el-button-active-bg-color: var(--accent-pressed); --el-button-active-border-color: var(--accent-pressed); --el-button-disabled-text-color: var(--on-accent); }
+.el-button--primary { --el-button-text-color: var(--accent-ink); --el-button-bg-color: var(--accent); --el-button-border-color: var(--accent); --el-button-hover-text-color: var(--accent-ink); --el-button-hover-bg-color: var(--accent-hover); --el-button-hover-border-color: var(--accent-hover); --el-button-active-text-color: var(--accent-ink); --el-button-active-bg-color: var(--accent-pressed); --el-button-active-border-color: var(--accent-pressed); --el-button-disabled-text-color: var(--accent-ink); }
 .el-button--primary.is-plain, .el-button--primary.is-text, .el-button--primary.is-link { --el-button-text-color: var(--accent); --el-button-bg-color: var(--accent-soft); --el-button-border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
 /* 语义实心按钮在深色主题同样使用足够对比度的前景色；浅色按钮保留对应语义文字。 */
 .el-button--success, .el-button--warning, .el-button--danger { --el-button-text-color: var(--on-accent); --el-button-hover-text-color: var(--on-accent); --el-button-active-text-color: var(--on-accent); }
@@ -913,7 +913,7 @@ p { line-height: 1.55; }
   .gallery-search { grid-column: 1; }
   .gallery-filter-toggle { position: relative; grid-column: 2; display: flex; width: 44px; min-height: 44px; align-items: center; justify-content: center; gap: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink-soft); cursor: pointer; font: inherit; font-size: 13px; text-align: left; }
   .gallery-filter-toggle > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
-  .gallery-filter-toggle > b { position: absolute; top: -5px; right: -5px; display: grid; min-width: 20px; height: 20px; place-items: center; padding: 0 4px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; }
+  .gallery-filter-toggle > b { position: absolute; top: -5px; right: -5px; display: grid; min-width: 20px; height: 20px; place-items: center; padding: 0 4px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 600; }
   .gallery-filter-toggle .filter-chevron { flex: none; color: var(--muted); transition: transform .16s ease; }
   .gallery-filter-toggle .filter-chevron.expanded { transform: rotate(180deg); }
   .gallery-advanced-filters { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
@@ -988,7 +988,7 @@ p { line-height: 1.55; }
 .error-panel { color: var(--danger, #b85049); }
 .outline-action, .primary-action, .icon-action { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink-soft); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .outline-action:disabled, .primary-action:disabled { opacity: .52; cursor: not-allowed; }
-.primary-action { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.primary-action { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
 .notification-list, .webhook-list { display: grid; gap: 12px; }
 .notification-card { display: grid; grid-template-columns: 11px minmax(0, 1fr); gap: 12px; padding: 20px 20px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--soft-shadow); cursor: pointer; transition: border-color .16s cubic-bezier(0.22, 1, 0.36, 1), background-color .16s cubic-bezier(0.22, 1, 0.36, 1); }
 .notification-card:hover { border-color: var(--accent); }
@@ -1484,9 +1484,9 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
   --wb-muted: #6e6e73;
   --wb-faint: #8a8a92;
   --wb-line: rgb(60 60 67 / 12%);
-  --wb-accent: #5565DF;
-  --wb-button: #5565DF;
-  --wb-button-hover: #4858CC;
+  --wb-accent: #009AFF;
+  --wb-button: #009AFF;
+  --wb-button-hover: #008AE6;
   --wb-red: #ff3b30;
   --wb-surface: rgb(255 255 255 / 96%);
   --wb-surface-strong: #ffffff;
@@ -1531,9 +1531,9 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
   --wb-muted: #a1a1aa;
   --wb-faint: #8e8e93;
   --wb-line: rgb(255 255 255 / 12%);
-  --wb-accent: #8A96F2;
-  --wb-button: #5565DF;
-  --wb-button-hover: #6472E6;
+  --wb-accent: #009AFF;
+  --wb-button: #009AFF;
+  --wb-button-hover: #33ADFF;
   --wb-red: #ff453a;
   --wb-surface: rgb(26 26 34 / 88%);
   --wb-surface-strong: #20202a;
