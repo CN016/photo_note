@@ -24,6 +24,8 @@ export type RouteMotion =
   | { kind: 'shared-back'; origin: SharedOrigin }
   | { kind: 'slide-next' }
   | { kind: 'slide-prev' }
+  | { kind: 'live-next' }
+  | { kind: 'live-prev' }
   | { kind: 'page' }
   | { kind: 'none' }
 
@@ -59,6 +61,7 @@ export function planRouteMotion(
   capturedOrigin: SharedOrigin | null,
   rememberedOrigin: SharedOrigin | null,
   swipeDirection: -1 | 0 | 1 = 0,
+  livePreview = false,
 ): RouteMotion {
   if (detailParentPaths(to).includes(from.path) && capturedOrigin) return { kind: 'shared-forward', origin: capturedOrigin }
 
@@ -66,6 +69,8 @@ export function planRouteMotion(
 
   if (to.path === from.path) return { kind: 'none' }
   // 一级栏目左右滑动时让新页面按手势方向进入；普通点击导航仍使用既有的页面动效。
+  // 真实目标页作为预览时，旧页面与预览由手势层同步做整屏位移，路由只需在动画结束后清理旧页面。
+  if (swipeDirection !== 0 && livePreview) return { kind: swipeDirection === 1 ? 'live-next' : 'live-prev' }
   if (swipeDirection === 1) return { kind: 'slide-next' }
   if (swipeDirection === -1) return { kind: 'slide-prev' }
   return { kind: 'page' }

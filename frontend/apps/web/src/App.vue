@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import en from 'element-plus/es/locale/lang/en'
-import { FolderOpened, Notebook, Picture, User } from '@element-plus/icons-vue'
 import { navigationDrawer } from './navigationDrawer'
 import { clearGallerySnapshot } from './context-menu/galleryNavigation'
 import GlobalContextMenu from './components/GlobalContextMenu.vue'
@@ -12,11 +11,13 @@ import FeedbackWidget from './components/FeedbackWidget.vue'
 import GlobalMessageButton from './components/GlobalMessageButton.vue'
 import StartupRecovery from './components/StartupRecovery.vue'
 import AppHeader from './components/AppHeader.vue'
+import PrimarySectionPreview from './components/PrimarySectionPreview.vue'
 import { useAuthStore } from './stores/auth'
 import { configureSpaceCoordination, preparingSpaceSwitch } from './spaces/coordination'
 import { router, defaultAuthenticatedRoute } from './router'
 import { beforeRouteEnter, enterRoute, leaveRoute, cancelRouteEnter, cancelRouteLeave, resetNavigationMotion } from './motion/navigationMotion'
 import { primarySwipePreview, usePrimarySectionSwipe } from './usePrimarySectionSwipe'
+import { prewarmAdjacentPrimarySectionPreviews } from './primarySectionPreview'
 
 import { isAndroid } from '../../../packages/platform-adapters'
 
@@ -79,15 +80,11 @@ const projectEditorRoute = computed(() => route.name === 'project-editor')
  */
 const primarySwipeEnabled = computed(() => Boolean(auth.user) && !route.meta.public && !route.meta.standalone && !imageDetailRoute.value)
 usePrimarySectionSwipe(primarySwipeEnabled)
-const primaryPreviewIcons = { inspirations: Picture, projects: Notebook, delivery: FolderOpened, profile: User }
-const primaryPreviewLabelKeys = {
-  inspirations: 'common.inspirations',
-  projects: 'common.projects',
-  delivery: 'common.delivery',
-  profile: 'common.profile',
-} as const
-const primarySwipePreviewIcon = computed(() => primarySwipePreview.section ? primaryPreviewIcons[primarySwipePreview.section] : Picture)
-const primarySwipePreviewLabel = computed(() => primarySwipePreview.section ? t(primaryPreviewLabelKeys[primarySwipePreview.section]) : '')
+// 当前栏目稳定后预取相邻页面的组件；真正的列表数据仍由被预览页面按原逻辑加载。
+watch([() => route.name, () => auth.user?.business_id, () => route.meta.public], ([name]) => {
+  if (!auth.user || route.meta.public || route.meta.standalone) return
+  prewarmAdjacentPrimarySectionPreviews(router, name)
+}, { immediate: true })
 watch(imageDetailRoute, active => document.body.classList.toggle('image-detail-route', active), { immediate: true })
 watch(projectEditorRoute, active => document.body.classList.toggle('project-editor-route', active), { immediate: true })
 
@@ -105,20 +102,14 @@ watch(() => route.fullPath, async () => {
   <el-config-provider :locale="elementLocale">
     <a class="skip-link" href="#main-content">{{ t('common.skipToContent') }}</a>
     <p class="sr-only route-announcer" role="status" aria-live="polite" aria-atomic="true">{{ pageAnnouncement }}</p>
-    <!-- 跟手滑动时在页面下方显示目标栏目提示；只做轻量预览，不参与点击与读屏。 -->
+    <!-- 跟手滑动时在旧页面下方直接渲染目标栏目的真实页面；预览隔离点击与读屏。 -->
     <div
+      v-if="primarySwipePreview.active && primarySwipePreview.path"
       class="primary-swipe-preview"
-      :class="{
-        'is-active': primarySwipePreview.active,
-        'is-next': primarySwipePreview.direction === 1,
-        'is-prev': primarySwipePreview.direction === -1,
-      }"
       aria-hidden="true"
+      inert
     >
-      <div class="primary-swipe-preview-content">
-        <el-icon><component :is="primarySwipePreviewIcon" /></el-icon>
-        <span>{{ primarySwipePreviewLabel }}</span>
-      </div>
+      <PrimarySectionPreview :key="primarySwipePreview.path" :path="primarySwipePreview.path" />
     </div>
     <StartupRecovery />
     <GlobalMessageButton v-if="!route.meta.standalone && !imageDetailRoute" />
@@ -151,11 +142,6 @@ watch(() => route.fullPath, async () => {
 </template>
 
 <style scoped>
-.primary-swipe-preview { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--page-gradient); opacity: 0; pointer-events: none; transition: opacity 100ms linear; }
-.primary-swipe-preview.is-active { opacity: 1; }
-.primary-swipe-preview-content { position: absolute; top: 46%; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; line-height: 1.2; white-space: nowrap; }
-.primary-swipe-preview.is-next .primary-swipe-preview-content { right: 16px; }
-.primary-swipe-preview.is-prev .primary-swipe-preview-content { left: 16px; }
-.primary-swipe-preview-content .el-icon { font-size: 26px; }
+.primary-swipe-preview { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--page-gradient); pointer-events: none; will-change: transform; transform: translate3d(var(--primary-swipe-preview-x, 100vw), 0, 0); }
 .space-switch-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: var(--el-mask-color); color: var(--el-text-color-primary); padding: 32px; text-align: center; }
 </style>

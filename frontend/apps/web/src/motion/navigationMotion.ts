@@ -20,12 +20,15 @@ const rememberedOrigins = new Map<string, SharedOrigin>()
 let queuedSwipeDirection: -1 | 0 | 1 = 0
 /** 提交时当前页面的跟手位移；由相邻两页共同续写，避免松手后位置跳变。 */
 let queuedSwipeOffset = 0
+/** 真实目标页面预览正在承担新页面动画时，路由不动画新页面，只在新旧衔接结束后清理旧页面。 */
+let queuedSwipeLive = false
 let pendingSwipeOffset = 0
 
 /** 在触发相邻栏目路由前登记方向和当前位移，供路由进入/离开连续衔接整屏滑动。 */
-export function queueRouteSwipe(direction: -1 | 1, offset = 0): void {
+export function queueRouteSwipe(direction: -1 | 1, offset = 0, livePreview = false): void {
   queuedSwipeDirection = direction
   queuedSwipeOffset = Number.isFinite(offset) ? offset : 0
+  queuedSwipeLive = livePreview
 }
 
 /** 读取 GSAP 需要复现的卡片外框，用真实布局尺寸避免各端手写比例和偏移。 */
@@ -293,6 +296,10 @@ export function beforeRouteEnter(element: Element): void {
     }
     return
   }
+  if (pendingMotion.kind === 'live-next' || pendingMotion.kind === 'live-prev') {
+    if (!reducedMotion) gsap.set(node, { opacity: 1, x: 0 })
+    return
+  }
   if (pendingMotion.kind !== 'shared-forward' || reducedMotion) return
   holdScrollExtent(node, pendingMotion.origin)
   pinRouteRoot(node)
@@ -308,6 +315,7 @@ export function enterRoute(element: Element, done: () => void): void {
   if (pendingMotion.kind === 'shared-forward' && !reducedMotion) runSharedForward(node, pendingMotion.origin, done)
   else if (pendingMotion.kind === 'shared-back') { gsap.set(node, { clearProps: 'opacity,transform' }); restoreScroll(pendingMotion.origin); done() }
   else if (pendingMotion.kind === 'slide-next' || pendingMotion.kind === 'slide-prev') runSwipeEnter(node, done, pendingMotion.kind)
+  else if (pendingMotion.kind === 'live-next' || pendingMotion.kind === 'live-prev') { gsap.set(node, { clearProps: 'opacity,transform' }); done() }
   else runPageEnter(node, done)
 }
 
@@ -323,6 +331,9 @@ export function leaveRoute(element: Element, done: () => void): void {
   if (previous) { previous.timeline.kill(); windowMotions.delete(node); freeScrollExtent(node) }
   if (reducedMotion) {
     removeMotionImage(node)
+    node.classList.remove('is-primary-swiping')
+    node.style.transition = ''
+    node.style.transform = ''
     releaseRouteRoot(node)
     done()
     return
@@ -336,10 +347,27 @@ export function leaveRoute(element: Element, done: () => void): void {
       ease: 'expo.out',
       onComplete: () => {
         removeMotionImage(node)
+        node.classList.remove('is-primary-swiping')
+        node.style.transition = ''
+        node.style.transform = ''
         releaseRouteRoot(node)
         done()
       },
     })
+    return
+  }
+  if (pendingMotion.kind === 'live-next' || pendingMotion.kind === 'live-prev') {
+    // 旧页面已经由手势层用 CSS transition 同步滑出；这里只等待衔接结束并清理缓存页面的临时状态。
+    const finish = () => {
+      removeMotionImage(node)
+      node.classList.remove('is-primary-swiping')
+      node.style.transition = ''
+      node.style.transform = ''
+      releaseRouteRoot(node)
+      done()
+    }
+    if (reducedMotion) { finish(); return }
+    window.setTimeout(finish, 320)
     return
   }
   gsap.to(node, {
@@ -365,6 +393,7 @@ export function resetNavigationMotion(): void {
   pendingMotion = { kind: 'page' }
   queuedSwipeDirection = 0
   queuedSwipeOffset = 0
+  queuedSwipeLive = false
   pendingSwipeOffset = 0
 }
 
@@ -381,14 +410,17 @@ export function installNavigationMotion(router: Router): void {
     const fromRoute = from as unknown as MotionRoute
     const swipeDirection = queuedSwipeDirection
     const swipeOffset = queuedSwipeOffset
+    const swipeLive = queuedSwipeLive
     queuedSwipeDirection = 0
     queuedSwipeOffset = 0
+    queuedSwipeLive = false
     pendingMotion = planRouteMotion(
       toRoute,
       fromRoute,
       capturedOrigin,
       rememberedOrigins.get(fromRoute.fullPath ?? fromRoute.path) ?? null,
       swipeDirection,
+      swipeLive,
     )
     pendingSwipeOffset = pendingMotion.kind === 'slide-next' || pendingMotion.kind === 'slide-prev' ? swipeOffset : 0
     if (pendingMotion.kind !== 'shared-forward') discardPendingImage()

@@ -27,19 +27,24 @@ const DIRECTION_LOCK_DISTANCE = 8
 const DIRECTION_RATIO = 1.15
 const VERTICAL_CANCEL_DISTANCE = 10
 const RESTORE_DURATION_MS = 190
+const PREVIEW_X_VAR = '--primary-swipe-preview-x'
+const PREVIEW_SLIDE_MS = 320
+const PREVIEW_SLIDE_EASE = 'cubic-bezier(.16, 1, .3, 1)'
 
-/** 滑动预览状态只用于目标栏目的轻量背景提示，不随每个 move 触发 Vue 重渲染。 */
+/** 滑动预览状态只负责挂载目标真实页面与方向，不随每个 move 触发 Vue 重渲染。 */
 export interface PrimarySwipePreviewState {
   active: boolean
   /** 下一栏目为 1（目标在右侧），上一栏目为 -1（目标在左侧）。 */
   direction: -1 | 0 | 1
   section: PrimarySection | null
+  path: string | null
 }
 
 export const primarySwipePreview = reactive<PrimarySwipePreviewState>({
   active: false,
   direction: 0,
   section: null,
+  path: null,
 })
 
 interface SwipeGesture {
@@ -58,8 +63,8 @@ interface SwipeGesture {
  * 一级栏目整屏左右滑动：方向锁定后当前页面 1:1 跟手，松手按距离或快速轻扫速度吸附到相邻栏目。
  *
  * 只在一级栏目页且底栏可见时接管单指横向手势；纵向滚动、输入控件、弹层、日历、横向滚动区、
- * 已缩放画布与抽屉边缘手势优先。未达到切换条件时页面弹簧回位；提交后由路由动效把相邻两页
- * 连续滑过整屏，避免旧版只移动 28px 的突兀感。滑动结束后抑制一次紧随的误点击。
+ * 已缩放画布与抽屉边缘手势优先。锁定后在当前页下方直接渲染目标栏目真实页面，松手达到条件时
+ * 两页连续滑过整屏，未达条件时一起弹簧回位；滑动结束后抑制一次紧随的误点击。
  */
 export function usePrimarySectionSwipe(enabled: Ref<boolean>) {
   const router = useRouter()
@@ -112,6 +117,8 @@ export function usePrimarySectionSwipe(enabled: Ref<boolean>) {
     primarySwipePreview.active = false
     primarySwipePreview.direction = 0
     primarySwipePreview.section = null
+    primarySwipePreview.path = null
+    document.documentElement.style.removeProperty(PREVIEW_X_VAR)
   }
 
   function schedulePreviewHide(delay: number): void {
@@ -130,6 +137,16 @@ export function usePrimarySectionSwipe(enabled: Ref<boolean>) {
     primarySwipePreview.active = true
     primarySwipePreview.direction = direction
     primarySwipePreview.section = primarySectionForNavigationPath(target) ?? null
+    primarySwipePreview.path = target
+  }
+
+  /** 当前真实预览层；它由 App 在锁定方向后挂载，内部直接渲染目标栏目页面。 */
+  function previewElement(): HTMLElement | null {
+    return document.querySelector<HTMLElement>('.primary-swipe-preview')
+  }
+
+  function setPreviewX(x: number): void {
+    document.documentElement.style.setProperty(PREVIEW_X_VAR, `${x}px`)
   }
 
   /** 取消手势后把页面平滑弹回原位；期间保留一层薄预览，回位完成后再关闭。 */
@@ -144,6 +161,16 @@ export function usePrimarySectionSwipe(enabled: Ref<boolean>) {
     if (restoreTimer !== undefined) window.clearTimeout(restoreTimer)
     frame.style.transition = `transform ${RESTORE_DURATION_MS}ms cubic-bezier(.22,.61,.36,1)`
     frame.style.transform = 'translate3d(0px, 0, 0)'
+    const preview = previewElement()
+    if (preview && primarySwipePreview.active) {
+      const currentTransform = getComputedStyle(preview).transform
+      const targetX = current.direction * window.innerWidth
+      if (currentTransform && currentTransform !== 'none') preview.style.transform = currentTransform
+      preview.getBoundingClientRect()
+      preview.style.transition = `transform ${RESTORE_DURATION_MS}ms cubic-bezier(.22,.61,.36,1)`
+      preview.style.transform = `translate3d(${targetX}px, 0, 0)`
+      setPreviewX(targetX)
+    }
     restoreTimer = window.setTimeout(() => {
       restoreTimer = undefined
       frame.style.transition = ''
@@ -181,10 +208,11 @@ export function usePrimarySectionSwipe(enabled: Ref<boolean>) {
     if (event.touches.length !== 1 || shouldIgnore(event.target)) return
     if (document.body.classList.contains('route-motion-active')) return
     const touch = event.touches[0]!
+    const stamp = event.timeStamp > 0 ? event.timeStamp : performance.now()
     gesture = {
       x: touch.clientX,
       y: touch.clientY,
-      time: performance.now(),
+      time: stamp,
       path: route.fullPath,
       locked: false,
       frame: null,
@@ -238,6 +266,7 @@ export function usePrimarySectionSwipe(enabled: Ref<boolean>) {
     const offset = Math.max(-width, Math.min(width, dx))
     current.offset = offset
     if (current.frame) current.frame.style.transform = `translate3d(${offset}px, 0, 0)`
+    if (current.direction) setPreviewX(offset + current.direction * width)
   }
 
   function onTouchEnd(event: TouchEvent): void {
@@ -254,7 +283,9 @@ export function usePrimarySectionSwipe(enabled: Ref<boolean>) {
       restoreFrame(current)
       return
     }
-    const duration = Math.max(1, performance.now() - current.time)
+    // 用触摸事件自身的时间戳计算速度，排除真实预览挂载造成的处理延迟，同时正确识别松手前的停住。
+    const endStamp = event.timeStamp > 0 ? event.timeStamp : performance.now()
+    const duration = Math.max(1, endStamp - current.time)
     const target = primarySwipeDestination(route.name, current, { x: touch.clientX, y: touch.clientY }, window.innerWidth, duration)
     if (!target) {
       restoreFrame(current)
@@ -272,10 +303,31 @@ export function usePrimarySectionSwipe(enabled: Ref<boolean>) {
     const offset = Math.max(-width, Math.min(width, touch.clientX - current.x))
     current.offset = offset
     if (current.frame) current.frame.style.transform = `translate3d(${offset}px, 0, 0)`
-    if (!primarySwipePreview.active) showPreview(direction, target)
-    queueRouteSwipe(direction, current.frame ? offset : 0)
-    // 路由组件解析/切换期间保留目标预览，真实新页面进入后由路由动效无缝接替。
-    schedulePreviewHide(1200)
+    const preview = current.frame ? previewElement() : null
+    const livePreview = Boolean(current.frame && preview && primarySwipePreview.active)
+    if (livePreview && preview) {
+      // 预览页是真实目标页面：旧页面与预览用同一时长、同一缓动、同一帧起点同步滑过整屏。
+      const frame = current.frame!
+      const oldTransform = getComputedStyle(frame).transform
+      if (oldTransform && oldTransform !== 'none') frame.style.transform = oldTransform
+      frame.getBoundingClientRect()
+      frame.style.transition = `transform ${PREVIEW_SLIDE_MS}ms ${PREVIEW_SLIDE_EASE}`
+      frame.style.transform = `translate3d(${-direction * width}px, 0, 0)`
+      const currentTransform = getComputedStyle(preview).transform
+      if (currentTransform && currentTransform !== 'none') preview.style.transform = currentTransform
+      preview.getBoundingClientRect()
+      preview.style.zIndex = '2'
+      preview.style.transition = `transform ${PREVIEW_SLIDE_MS}ms ${PREVIEW_SLIDE_EASE}`
+      preview.style.transform = 'translate3d(0px, 0, 0)'
+      setPreviewX(0)
+      // 新页面已经在预览之下从 0 就位；路由只等待衔接结束并清理旧页面，不再覆盖真实预览。
+      queueRouteSwipe(direction, 0, true)
+    } else {
+      if (primarySwipePreview.active) hidePreview()
+      queueRouteSwipe(direction, current.frame ? offset : 0)
+    }
+    // 锚点页面加载较慢时仍保留真实预览；路由确认后再留一小段时间隐藏，等新页面挂载完成。
+    schedulePreviewHide(livePreview ? 1500 : 1200)
     void router.push(target).finally(() => {
       window.setTimeout(() => { navigating = false }, 420)
     })
@@ -296,9 +348,10 @@ export function usePrimarySectionSwipe(enabled: Ref<boolean>) {
     const current = gesture
     clearGesture()
     activeFrame = null
-    // 正常提交后旧页面已交给路由动效；路由一确认就淡出预览，避免目标名称压在透明的新页面上。
+    // 有真实目标页面预览时，等新旧页面整屏衔接结束再隐藏；无预览的快速轻扫仍由路由动效接管。
     if (navigating) {
-      hidePreview()
+      if (primarySwipePreview.active) schedulePreviewHide(380)
+      else hidePreview()
       return
     }
     if (current?.frame) restoreFrame(current)
@@ -334,6 +387,7 @@ export function usePrimarySectionSwipe(enabled: Ref<boolean>) {
     if (suppressTimer !== undefined) window.clearTimeout(suppressTimer)
     if (restoreTimer !== undefined) window.clearTimeout(restoreTimer)
     if (previewTimer !== undefined) window.clearTimeout(previewTimer)
+    document.documentElement.style.removeProperty(PREVIEW_X_VAR)
     if (activeFrame) {
       activeFrame.style.transition = ''
       activeFrame.style.transform = ''

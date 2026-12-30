@@ -115,4 +115,23 @@ describe('route motion planning', () => {
       1,
     )).toEqual({ kind: 'shared-forward', origin })
   })
+
+  it('uses live preview handoff when a real adjacent page is already handling the swipe motion', () => {
+    expect(planRouteMotion(
+      { name: 'delivery', path: '/delivery' },
+      { name: 'projects', path: '/projects' },
+      null,
+      null,
+      1,
+      true,
+    )).toEqual({ kind: 'live-next' })
+    expect(planRouteMotion(
+      { name: 'projects', path: '/projects' },
+      { name: 'delivery', path: '/delivery' },
+      null,
+      null,
+      -1,
+      true,
+    )).toEqual({ kind: 'live-prev' })
+  })
 })
