@@ -112,11 +112,20 @@ const focusedImageID = ref('')
 /** 焦点跳转时为对齐视口中线按需补足的最小上下留白；恢复普通列表时清零。 */
 const focusSpacerTop = ref(0)
 const focusSpacerBottom = ref(0)
+/** 焦点飞行过渡期间隐藏真实目标卡片，由固定定位的克隆缩略图承担动画，结束后再显示真实卡片。 */
+const focusGhostID = ref('')
 let focusRecenterTimer: number | undefined
 let focusRecenterVersion = 0
 let galleryFocusScrollVersion = 0
+let focusGhostCleanup: (() => void) | undefined
+/** 立即终止焦点飞行过渡并恢复目标卡片显示；清理由动画完成、清除焦点或组件卸载触发。 */
+function cancelGalleryFocusGhost(): void {
+  focusGhostCleanup?.()
+  focusGhostCleanup = undefined
+}
 /** 结束本次密集档焦点状态，恢复真实排序与原有滚动范围。 */
 function clearGalleryFocus(): void {
+  cancelGalleryFocusGhost()
   if (focusRecenterTimer !== undefined) {
     window.clearTimeout(focusRecenterTimer)
     focusRecenterTimer = undefined
@@ -124,6 +133,7 @@ function clearGalleryFocus(): void {
   focusRecenterVersion += 1
   galleryFocusScrollVersion += 1
   focusedImageID.value = ''
+  focusGhostID.value = ''
   focusSpacerTop.value = 0
   focusSpacerBottom.value = 0
 }
@@ -541,32 +551,58 @@ async function zoomOutAroundImage(item: InspirationRecord, targetColumns: number
   if (galleryZoomTransitionPending) return
   galleryZoomTransitionPending = true
   try {
+    const sourceCard = galleryRoot.value?.querySelector<HTMLElement>(`[data-inspiration-card="${item.business_id}"]`)
+    const sourceFrame = sourceCard?.querySelector<HTMLElement>('.gallery-image-frame')
+    const sourceImage = sourceFrame?.querySelector<HTMLImageElement>('.thumbnail-image')
+    const sourceRect = sourceFrame?.getBoundingClientRect()
+    const sourceSrc = sourceImage?.currentSrc || sourceImage?.src || ''
+    clearGalleryFocus()
+    // 列数切换不再让 TransitionGroup 为全部卡片逐一测量并启动 FLIP；只保留目标图片的轻量缩放入场。
+    galleryRoot.value?.querySelector('.inspiration-grid')?.classList.add('is-focus-jump')
     gridColumns.value = targetColumns
     gridZoom.value = gridBaseColumns / targetColumns
-    clearGalleryFocus()
     focusedImageID.value = item.business_id
     await nextTick()
-    // 列数变化会触发 TransitionGroup 的 240ms FLIP 移动动画；等动画结束再测量卡片最终位置。
-    await new Promise<void>(resolve => window.setTimeout(resolve, 300))
-    await alignGalleryFocusRow(item.business_id, targetColumns)
+    const itemID = item.business_id
+    // 同一帧内直接定位到目标行，随后由目标卡片的 GPU 缩放入场完成视觉过渡，避免长距离滚动抖动。
+    await alignGalleryFocusRow(itemID, targetColumns, 'instant')
+    if (sourceRect && sourceSrc && focusedImageID.value === itemID && gridColumns.value === targetColumns) {
+      startGalleryFocusGhost(itemID, sourceRect, sourceSrc)
+    }
   } finally {
     galleryZoomTransitionPending = false
+    // 过渡期间暂停滚动定位条与分页探测，结束后补一次状态刷新与自动翻页检查。
+    updateGridNavigation()
+    // 先让目标图片的 260ms 英雄过渡完成，再允许分页追加改变总行数，避免追加打断飞行过程。
+    window.setTimeout(() => { void maybeLoadMore() }, 280)
   }
 }
 /**
  * 将当前焦点图片所在行对齐到视口中线。
  *
  * 目标行上下边界由整行卡片共同决定；若页面可滚动范围不足，只补足最小留白。
- * 补留白后可能触发滚动锚定，因此会重新读取行位置后再执行定位。
+ * 使用不含 FLIP transform 的文档布局坐标，因此可在动画进行中立即计算最终行中心并开始平滑滚动。
+ *
+ * @returns 本次要滚动到的文档位置；焦点已失效或目标不存在时返回 null
  */
-async function alignGalleryFocusRow(itemID: string, targetColumns: number) {
+async function alignGalleryFocusRow(itemID: string, targetColumns: number, behavior: 'instant' | 'smooth' = 'instant'): Promise<number | null> {
   const version = ++galleryFocusScrollVersion
   // 动画或等待期间用户可能继续缩放、换筛选或发起新跳转；过期定位不得覆盖当前界面。
-  if (gridColumns.value !== targetColumns || focusedImageID.value !== itemID) return
+  if (gridColumns.value !== targetColumns || focusedImageID.value !== itemID) return null
   const card = galleryRoot.value?.querySelector<HTMLElement>(`[data-inspiration-card="${itemID}"]`)
   const grid = card?.closest<HTMLElement>('.inspiration-grid')
-  if (!card?.isConnected || !grid) return
-  /** 读取目标行当前在视口中的上下边界；行内卡片数量固定为 targetColumns。 */
+  if (!card?.isConnected || !grid) return null
+  /** 将元素布局位置累加到文档坐标；offsetTop/offsetHeight 不受 FLIP 的 transform 影响。 */
+  const layoutTop = (element: HTMLElement): number => {
+    let top = 0
+    let current: HTMLElement | null = element
+    while (current) {
+      top += current.offsetTop
+      current = current.offsetParent as HTMLElement | null
+    }
+    return top
+  }
+  /** 读取目标行在文档中的上下边界；行内卡片数量固定为 targetColumns。 */
   const measureTargetRow = () => {
     const cards = Array.from(grid.querySelectorAll<HTMLElement>(':scope > .inspiration-card'))
     const targetIndex = cards.indexOf(card)
@@ -574,8 +610,8 @@ async function alignGalleryFocusRow(itemID: string, targetColumns: number) {
     const rowStart = Math.floor(targetIndex / targetColumns) * targetColumns
     const rowCards = cards.slice(rowStart, rowStart + targetColumns)
     return {
-      top: Math.min(...rowCards.map(row => row.getBoundingClientRect().top)),
-      bottom: Math.max(...rowCards.map(row => row.getBoundingClientRect().bottom)),
+      top: Math.min(...rowCards.map(row => layoutTop(row))),
+      bottom: Math.max(...rowCards.map(row => layoutTop(row) + row.offsetHeight)),
     }
   }
   if (focusSpacerTop.value || focusSpacerBottom.value) {
@@ -583,12 +619,12 @@ async function alignGalleryFocusRow(itemID: string, targetColumns: number) {
     focusSpacerTop.value = 0
     focusSpacerBottom.value = 0
     await nextTick()
-    if (version !== galleryFocusScrollVersion || gridColumns.value !== targetColumns || focusedImageID.value !== itemID || !card.isConnected) return
+    if (version !== galleryFocusScrollVersion || gridColumns.value !== targetColumns || focusedImageID.value !== itemID || !card.isConnected) return null
   }
   let row = measureTargetRow()
-  if (!row) return
+  if (!row) return null
   // 目标图片已被 galleryFocusRowOrder 放到中间行第三列；先算目标行中心到达视口中线所需滚动量。
-  const neededScroll = window.scrollY + (row.top + row.bottom) / 2 - window.innerHeight / 2
+  const neededScroll = (row.top + row.bottom) / 2 - window.innerHeight / 2
   const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
   let paddingChanged = false
   if (neededScroll < 0) {
@@ -602,19 +638,95 @@ async function alignGalleryFocusRow(itemID: string, targetColumns: number) {
   }
   if (paddingChanged) {
     await nextTick()
-    if (version !== galleryFocusScrollVersion || gridColumns.value !== targetColumns || focusedImageID.value !== itemID || !card.isConnected) return
+    if (version !== galleryFocusScrollVersion || gridColumns.value !== targetColumns || focusedImageID.value !== itemID || !card.isConnected) return null
     // 补留白可能触发浏览器滚动锚定，重新读取行位置后再计算最终滚动量。
     row = measureTargetRow()
-    if (!row) return
+    if (!row) return null
   }
-  const top = Math.max(0, window.scrollY + (row.top + row.bottom) / 2 - window.innerHeight / 2)
-  window.scrollTo({ top, behavior: 'instant' as ScrollBehavior })
+  const top = Math.max(0, (row.top + row.bottom) / 2 - window.innerHeight / 2)
+  window.scrollTo({ top, behavior })
+  return top
+}
+/** 判断用户是否要求减少动态效果；启用时保留立即对齐，不启动平滑滚动。 */
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+/**
+ * 等待平滑滚动到达预定位置；焦点状态失效或超时后由调用方决定是否做最终对齐。
+ * 连续两帧到达目标才视为稳定，避免把缓动尾段当作完成。
+ */
+async function waitForGalleryFocusScroll(targetTop: number, itemID: string, targetColumns: number, timeout = 1400) {
+  const started = performance.now()
+  let stableFrames = 0
+  while (performance.now() - started < timeout) {
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    if (focusedImageID.value !== itemID || gridColumns.value !== targetColumns) return
+    if (Math.abs(window.scrollY - targetTop) <= 1.5) {
+      stableFrames += 1
+      if (stableFrames >= 2) return
+    } else {
+      stableFrames = 0
+    }
+  }
+}
+/**
+ * 用固定定位的缩略图克隆完成“被点击图片飞到中心”的英雄过渡。
+ *
+ * 仅动画一个节点的 transform/opacity，不触发布局，也不为整张网格启动 FLIP；
+ * 真实目标卡片先隐藏，克隆到达中心后移除并恢复真实卡片显示。
+ */
+function startGalleryFocusGhost(itemID: string, sourceRect: DOMRect, sourceSrc: string): void {
+  cancelGalleryFocusGhost()
+  if (prefersReducedMotion()) return
+  const card = galleryRoot.value?.querySelector<HTMLElement>(`[data-inspiration-card="${itemID}"]`)
+  const targetFrame = card?.querySelector<HTMLElement>('.gallery-image-frame')
+  if (!card || !targetFrame) return
+  const targetRect = targetFrame.getBoundingClientRect()
+  if (sourceRect.width <= 0 || sourceRect.height <= 0 || targetRect.width <= 0 || targetRect.height <= 0) return
+  focusGhostID.value = itemID
+  card.classList.add('is-focus-ghost-source')
+  const ghost = document.createElement('div')
+  ghost.className = 'gallery-focus-ghost'
+  ghost.style.cssText = [
+    'position:fixed', 'z-index:4000', 'pointer-events:none', 'overflow:hidden', 'transform-origin:0 0',
+    `left:${targetRect.left}px`, `top:${targetRect.top}px`, `width:${targetRect.width}px`, `height:${targetRect.height}px`,
+    `border-radius:${getComputedStyle(targetFrame).borderRadius}`, 'background:var(--surface-muted)',
+    'box-shadow:0 10px 28px rgb(0 0 0 / 18%)', 'will-change:transform,opacity',
+  ].join(';')
+  const image = document.createElement('img')
+  image.src = sourceSrc
+  image.alt = ''
+  image.draggable = false
+  image.style.cssText = 'display:block;width:100%;height:100%;object-fit:cover;user-select:none'
+  ghost.appendChild(image)
+  document.body.appendChild(ghost)
+  const offsetX = sourceRect.left - targetRect.left
+  const offsetY = sourceRect.top - targetRect.top
+  const scaleX = sourceRect.width / targetRect.width
+  const scaleY = sourceRect.height / targetRect.height
+  const animation = ghost.animate([
+    { transform: `translate(${offsetX}px,${offsetY}px) scale(${scaleX},${scaleY})`, opacity: .9 },
+    { transform: 'translate(0,0) scale(1,1)', opacity: 1 },
+  ], { duration: 260, easing: 'cubic-bezier(.2,.75,.25,1)', fill: 'both' })
+  let cleaned = false
+  const cleanup = () => {
+    if (cleaned) return
+    cleaned = true
+    if (animation.playState !== 'finished') animation.cancel()
+    ghost.remove()
+    card.classList.remove('is-focus-ghost-source')
+    if (focusGhostID.value === itemID) focusGhostID.value = ''
+    if (focusGhostCleanup === cleanup) focusGhostCleanup = undefined
+  }
+  focusGhostCleanup = cleanup
+  animation.finished.then(() => { if (focusGhostCleanup === cleanup) cleanup() }).catch(() => {})
 }
 /**
  * 焦点状态下分页追加会改变五列网格的总行数，延后一帧并等 FLIP 动画结束后重新计算中间行与对齐位置。
  * 延时期间的再次追加会使旧版本失效，只保留最后一次布局结果，避免多次滚动争用。
  */
 function scheduleGalleryFocusRecenter() {
+  cancelGalleryFocusGhost()
   const itemID = focusedImageID.value
   const targetColumns = gridColumns.value
   if (!itemID || targetColumns !== DEFAULT_GALLERY_COLUMNS) return
@@ -628,7 +740,15 @@ function scheduleGalleryFocusRecenter() {
       await nextTick()
       await new Promise<void>(resolve => window.setTimeout(resolve, 300))
       if (version !== focusRecenterVersion || focusedImageID.value !== itemID || gridColumns.value !== targetColumns) return
-      await alignGalleryFocusRow(itemID, targetColumns)
+      if (prefersReducedMotion()) {
+        await alignGalleryFocusRow(itemID, targetColumns, 'instant')
+        return
+      }
+      const targetTop = await alignGalleryFocusRow(itemID, targetColumns, 'smooth')
+      if (targetTop === null || version !== focusRecenterVersion) return
+      await waitForGalleryFocusScroll(targetTop, itemID, targetColumns)
+      if (version !== focusRecenterVersion || focusedImageID.value !== itemID || gridColumns.value !== targetColumns) return
+      await alignGalleryFocusRow(itemID, targetColumns, 'instant')
     })()
   }, 0)
 }
@@ -843,7 +963,7 @@ async function loadPage(nextPage = 1) {
 
 /** 无限滚动：接近已加载结果末尾时自动取下一页，不再让用户点击“加载更多”。 */
 function maybeLoadMore(): void {
-  if (!active.value || restoring || loading.value || error.value || !hasMore.value) return
+  if (galleryZoomTransitionPending || !active.value || restoring || loading.value || error.value || !hasMore.value) return
   const sentinel = loadMoreSentinel.value
   if (!sentinel) return
   if (sentinel.getBoundingClientRect().top <= window.innerHeight + 600) void loadPage(page.value + 1)
@@ -1029,6 +1149,8 @@ function galleryTouchMove(event: TouchEvent) {
 function galleryTouchEnd(event: TouchEvent) { if (!event.touches.length) gridTouchDistance = 0 }
 /** 依据页面相对视口的位置更新右侧快速定位滑块。 */
 function updateGridNavigation() {
+  // 平滑缩放滚动期间跳过定位条的布局读取，避免每个滚动事件强制重排整个密集网格。
+  if (galleryZoomTransitionPending) return
   const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
   setGridNavigationPosition(window.scrollY / max)
 }
@@ -1191,6 +1313,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   clearListRetry()
+  cancelGalleryFocusGhost()
   window.removeEventListener('online', retryFailedPage)
   document.removeEventListener('visibilitychange', retryFailedPageWhenVisible)
   alive = false; clearGalleryDetailSequence(); inspirationDetails.clear(); openVersion += 1; menuVersion += 1; disposeMenu?.(); gesture.cancel(); manageMode.value = false; selectedImageIDs.value = []
@@ -1264,8 +1387,8 @@ onBeforeUnmount(() => {
 
       <div v-if="error" class="inline-error" role="alert"><span>{{ error }}</span><el-button text :disabled="loading" @click="loadPage(errorPage)">{{ t('gallery.retry') }}</el-button></div>
 
-      <ContentZoom v-if="items.length" ref="contentZoom" enabled class="gallery-grid-zoom"><TransitionGroup tag="section" name="gallery-grid" move-class="gallery-grid-move" class="inspiration-grid" :class="{ 'is-dense': gridColumns > 5 }" data-content-zoom-ignore :style="{ '--grid-columns': gridColumns, paddingTop: `${focusSpacerTop}px`, paddingBottom: `${focusSpacerBottom}px` }" :aria-label="t('gallery.title')">
-        <article v-for="(item, index) in displayedItems" :key="item.business_id" class="inspiration-card" :class="{ 'is-manage-selected': manageMode && selectedImageIDs.includes(item.business_id) }" tabindex="0" :aria-selected="manageMode ? selectedImageIDs.includes(item.business_id) : undefined" :data-inspiration-card="item.business_id" :style="{ '--card-index': index % 8 }">
+      <ContentZoom v-if="items.length" ref="contentZoom" enabled class="gallery-grid-zoom"><TransitionGroup tag="section" name="gallery-grid" move-class="gallery-grid-move" class="inspiration-grid" :class="{ 'is-dense': gridColumns > 5, 'is-focus-jump': focusedImageID !== '' }" data-content-zoom-ignore :style="{ '--grid-columns': gridColumns, paddingTop: `${focusSpacerTop}px`, paddingBottom: `${focusSpacerBottom}px` }" :aria-label="t('gallery.title')">
+        <article v-for="(item, index) in displayedItems" :key="item.business_id" class="inspiration-card" :class="{ 'is-manage-selected': manageMode && selectedImageIDs.includes(item.business_id), 'is-manage-mode': manageMode, 'is-focus-reveal': focusedImageID === item.business_id, 'is-focus-ghost-source': focusGhostID === item.business_id }" tabindex="0" :aria-selected="manageMode ? selectedImageIDs.includes(item.business_id) : undefined" :data-inspiration-card="item.business_id" :style="{ '--card-index': index % 8 }">
           <span v-if="manageMode" class="manage-selection-indicator" :class="{ selected: selectedImageIDs.includes(item.business_id) }" aria-hidden="true">
             <el-icon v-if="selectedImageIDs.includes(item.business_id)"><Check /></el-icon>
           </span>
@@ -1362,10 +1485,12 @@ onBeforeUnmount(() => {
 .gallery-manage-actions button { display: inline-flex; min-height: 40px; align-items: center; gap: 5px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--ink-soft); cursor: pointer; font: inherit; font-size: 12px; }
 .gallery-manage-actions button:disabled { opacity: .45; cursor: default; }
 .gallery-manage-actions button.is-danger { color: var(--danger); }
-.manage-selection-indicator { position: absolute; z-index: 5; top: 7px; right: 7px; display: grid; width: 23px; height: 23px; place-items: center; border: 2px solid rgb(255 255 255 / 92%); border-radius: 50%; background: rgb(18 22 20 / 38%); color: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / 28%); pointer-events: none; }
+/* 管理圆圈随卡片宽度整体缩放：五列保持最大尺寸，十列及更密集时圆、边框、勾选图标和偏移同步缩小。 */
+.inspiration-card.is-manage-mode { container-type: inline-size; }
+.manage-selection-indicator { position: absolute; z-index: 5; top: clamp(1px, 9cqw, 7px); right: clamp(1px, 9cqw, 7px); display: grid; width: clamp(3px, 28cqw, 23px); height: clamp(3px, 28cqw, 23px); place-items: center; border: clamp(.5px, 2.6cqw, 2px) solid rgb(255 255 255 / 92%); border-radius: 50%; background: rgb(18 22 20 / 38%); color: #fff; box-shadow: 0 clamp(.5px, 1cqw, 1px) clamp(2px, 7cqw, 6px) rgb(0 0 0 / 28%); pointer-events: none; }
 .manage-selection-indicator.selected { background: var(--accent); }
-.manage-selection-indicator .el-icon { font-size: 14px; }
-.inspiration-card.is-manage-selected :deep(.thumbnail-frame), .inspiration-card.is-manage-selected .gallery-image-frame { outline: 2px solid var(--accent); outline-offset: 1px; }
+.manage-selection-indicator .el-icon { font-size: clamp(2px, 15cqw, 14px); }
+.inspiration-card.is-manage-selected :deep(.thumbnail-frame), .inspiration-card.is-manage-selected .gallery-image-frame { outline: clamp(.5px, 2.6cqw, 2px) solid var(--accent); outline-offset: clamp(.5px, 1cqw, 1px); }
 .gallery-project-picker-list { display: grid; max-height: min(56dvh, 430px); gap: 6px; overflow-y: auto; }
 .gallery-project-picker-list button { display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--ink); cursor: pointer; font: inherit; font-size: 13px; text-align: left; }
 .gallery-project-picker-list button:hover { border-color: var(--accent); }
@@ -1376,6 +1501,11 @@ onBeforeUnmount(() => {
 .inspiration-grid.is-dense { gap: 0; }
 .inspiration-grid.is-dense .gallery-image-note, .inspiration-grid.is-dense .inspiration-card :deep(.thumbnail-anchor-title) { display: none !important; }
 .gallery-grid-move { transition: transform .24s cubic-bezier(.2,.75,.25,1); }
+/* 密集档跳转期间禁用全网格 FLIP，避免为上百张图片逐一测量几何；目标图片用单独的轻量入场动画。 */
+.inspiration-grid.is-focus-jump .gallery-grid-move { transition: none !important; }
+.inspiration-card.is-focus-reveal { animation: gallery-focus-reveal .26s cubic-bezier(.2,.75,.25,1) backwards; }
+.inspiration-card.is-focus-ghost-source { visibility: hidden !important; }
+@keyframes gallery-focus-reveal { from { opacity: .35; transform: scale(.72); } to { opacity: 1; transform: scale(1); } }
 /* 右侧快速定位：透明命中区保持触控手感，视觉只保留 3px 细轨道和 7×18px 滑块，拖动时不再膨胀成粗柱。 */
 .gallery-side-nav { position: fixed; z-index: 35; top: 42%; right: 0; width: 32px; height: 120px; border-radius: 999px; background: transparent; opacity: .5; touch-action: none; transition: opacity .18s; cursor: grab; }
 .gallery-side-nav::before { position: absolute; top: 0; right: 6px; bottom: 0; width: 3px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 18%, transparent); content: ''; }
@@ -1385,7 +1515,7 @@ onBeforeUnmount(() => {
 .gallery-side-nav-thumb { position: absolute; top: 0; right: 4px; width: 7px; height: 18px; border-radius: 999px; background: var(--surface-overlay); box-shadow: 0 1px 3px rgb(0 0 0 / 22%), 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); transition: width .16s ease, right .16s ease, box-shadow .16s ease; pointer-events: none; }
 .gallery-side-nav.dragging .gallery-side-nav-thumb { right: 3px; width: 9px; box-shadow: 0 2px 7px rgb(0 0 0 / 28%), 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); }
 .inspiration-card { position: relative; border-radius: var(--gallery-thumbnail-radius, 3px); scroll-margin-top: 78px; -webkit-touch-callout: none; }
-@media (prefers-reduced-motion: reduce) { .gallery-grid-move, .gallery-manage-bar-enter-active, .gallery-manage-bar-leave-active { transition: none; } .gallery-skeleton-card::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gallery-grid-move, .gallery-manage-bar-enter-active, .gallery-manage-bar-leave-active { transition: none; } .inspiration-card.is-focus-reveal { animation: none; } .gallery-skeleton-card::after { animation: none; } }
 .inspiration-card img { -webkit-user-drag: none; }
 .inspiration-card:focus-visible { outline: none; }
 .inspiration-card :deep(.thumbnail-frame) { aspect-ratio: 2 / 3; border: 0 !important; border-radius: var(--gallery-thumbnail-radius, 3px) !important; background: transparent !important; box-shadow: none !important; }

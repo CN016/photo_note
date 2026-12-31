@@ -236,7 +236,8 @@ watch(() => `${imageKey.value}:${props.record.file_hash || ''}:${props.record.up
 onMounted(() => {
   window.addEventListener('online', retryFailedImage)
   document.addEventListener('visibilitychange', retryFailedImageWhenVisible)
-  if (element.value) {
+  // 锚点文字尺寸只在需要显示锚点的场景使用；图库缩略图无需监听尺寸，避免缩放列数时每条图片都触发响应式更新。
+  if (element.value && props.showAnchors) {
     const measure = () => { frameSize.value = { width: element.value!.clientWidth, height: element.value!.clientHeight } }
     measure()
     resizeObserver = new ResizeObserver(measure)

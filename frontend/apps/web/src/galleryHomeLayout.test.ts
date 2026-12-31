@@ -549,7 +549,7 @@ describe('图库即时展示与自动翻页', () => {
   it('接近已加载结果末尾时自动加载下一页，并在卸载时移除滚动监听', () => {
     expect(page).toContain('function maybeLoadMore(): void')
     const maybeBody = sliceBetween(page, 'function maybeLoadMore()', 'async function loadTags()')
-    expect(maybeBody).toContain('if (!active.value || restoring || loading.value || error.value || !hasMore.value) return')
+    expect(maybeBody).toContain('if (galleryZoomTransitionPending || !active.value || restoring || loading.value || error.value || !hasMore.value) return')
     expect(maybeBody).toContain('sentinel.getBoundingClientRect().top <= window.innerHeight + 600')
     expect(maybeBody).toContain('void loadPage(page.value + 1)')
     expect(page).toContain('void nextTick(() => maybeLoadMore())')
