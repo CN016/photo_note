@@ -50,7 +50,7 @@ describe('灵感库日历与拍摄策划日历尺寸一致', () => {
     expect(calendarHeight(gallery, true, 6)).toBe(268)
   })
 
-  it('字号与星期行同步到拍摄策划的紧凑档，同时保留目标环、目标细线和图片数量徽标', () => {
+  it('字号与星期行同步到拍摄策划的紧凑档，同时保留目标环和图片数量徽标', () => {
     const shared = [
       '.project-calendar-week { display: grid; flex: 0 0 var(--calendar-week);',
       '.project-calendar-day-head strong { color: var(--ink); font-size: 10.5px;',
@@ -62,7 +62,8 @@ describe('灵感库日历与拍摄策划日历尺寸一致', () => {
     expect(gallery).toContain('.calendar-search-day-head strong { color: var(--ink); font-size: 10.5px;')
     expect(gallery).toContain('.calendar-search-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 7px;')
     expect(gallery).toMatch(/\.calendar-search-day-count \{[^}]*font-size: 8px;/)
-    expect(gallery).toContain('.calendar-search-day.has-goal-progress::after')
+    expect(gallery).not.toContain('.calendar-search-day.has-goal-progress::after')
+    expect(gallery).not.toContain('dayGoalStyle')
     expect(gallery).toContain('.calendar-goal-trigger')
     expect(gallery).toContain('.calendar-search-day-count')
     // 旧的 361～420 字号特例已移除，所有手机宽度直接沿用拍摄策划的紧凑尺寸。

@@ -190,26 +190,14 @@ function dayGoal(day: string, month: string, fallback = dayCount(day, month)): G
   return galleryDayGoalView(dayActivity(day, month), fallback, goalSettingsFor(month))
 }
 
-/** 日期格的统一存图次数；与目标胶囊分子、每日细线和跳转面板使用同一个解析结果。 */
+/** 日期格的统一存图次数；与目标胶囊分子、日期格徽标和跳转面板使用同一个解析结果。 */
 function dayStoredCount(day: string, month: string): number {
   return dayGoal(day, month).saved
-}
-
-/** 日期是否有有效目标；优先历史快照，缺失时仅在当前目标启用时回退当前目标。 */
-function dayTarget(day: string, month: string): number {
-  return dayGoal(day, month).target
 }
 
 /** 当日是否完成目标；以统一存图次数与有效目标判断，删除图片不回减历史达标。 */
 function dayGoalMet(day: string, month: string): boolean {
   return dayGoal(day, month).achieved
-}
-
-/** 日期格数量下方目标短线的静态比例，使用 CSS 变量绘制，不为每个日期创建额外 DOM 或动画。 */
-function dayGoalStyle(day: string, month: string): Record<string, string> | undefined {
-  const goal = dayGoal(day, month)
-  if (!goal.target) return undefined
-  return { '--goal-progress': `${goal.progress * 100}%` }
 }
 
 /** 读屏与悬浮提示附加的当日存图结果；存图次数与日期格徽标、目标胶囊分子完全一致。 */
@@ -218,12 +206,6 @@ function dayGoalLabel(day: string, month: string): string {
   if (!goal.target) return ''
   const goalText = t('gallery.library.dayGoal', { target: number(goal.target) })
   return `${t('gallery.library.goalDay', { count: number(goal.saved), goal: goalText })}${goal.achieved ? ` · ${t('gallery.library.achieved')}` : ''}`
-}
-
-/** 当日已有存图且尚未达标时才绘制目标短线；0% 空轨道和已达标日期不再画线。 */
-function dayGoalInProgress(day: string, month: string): boolean {
-  const goal = dayGoal(day, month)
-  return goal.target > 0 && goal.saved > 0 && !goal.achieved
 }
 
 /** 跳转面板日期格与主日历共用同一活动行和目标口径；仅在活动行缺失时使用面板自己的图片汇总。 */
@@ -1007,8 +989,7 @@ onBeforeUnmount(() => {
                 v-if="day"
                 type="button"
                 class="calendar-search-day"
-                :class="{ today: day === today, selected: selectedDate === day, 'has-goal': dayTarget(day, page.key) > 0, 'is-goal-met': dayGoalMet(day, page.key), 'has-goal-progress': dayGoalInProgress(day, page.key) }"
-                :style="dayGoalStyle(day, page.key)"
+                :class="{ today: day === today, selected: selectedDate === day, 'is-goal-met': dayGoalMet(day, page.key) }"
                 :aria-label="dayLabel(day, page.key)"
                 :aria-pressed="selectedDate === day"
                 :aria-current="day === today ? 'date' : undefined"
@@ -1243,9 +1224,7 @@ onBeforeUnmount(() => {
 /* 千位以上放宽徽标字号/内边距，避免 4 位数挤掉同格农历；正常 1～3 位数量使用放大后的字号。 */
 .calendar-search-day-count.is-wide { padding: 0 1px; font-size: 6.5px; line-height: 1; }
 .calendar-search-day.selected .calendar-search-day-count { background: color-mix(in srgb, var(--surface) 72%, transparent); }
-/* 目标进度只在“已有存图且尚未达标”的日期显示，放在数量徽标下方；空进度和已达标不再画通栏底线。 */
-.calendar-search-day.has-goal-progress::after { position: absolute; right: 4px; bottom: 2px; z-index: 0; width: 18px; height: 2px; border-radius: 999px; background: linear-gradient(90deg, var(--accent) 0 var(--goal-progress, 0%), transparent var(--goal-progress, 0%) 100%); content: ''; pointer-events: none; }
-.calendar-search-day-content, .calendar-search-day-count { position: relative; z-index: 1; }
+/* 日期格不再绘制会随每日计数变化的进度线；每日进度统一由顶部目标胶囊展示，达标用实心数量徽标表示。 */
 .calendar-search-day.is-goal-met:not(.selected) .calendar-search-day-count { background: var(--accent); color: var(--accent-ink); }
 /* 日期下方农历日/传统节日：节日加粗并使用正文色，普通农历日使用次要色；居中后超宽时仍需省略而不挤占数量。 */
 .calendar-search-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 7px; font-variant-numeric: tabular-nums; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
