@@ -7,6 +7,7 @@ import {
   GALLERY_MOBILE_GRID_GAP,
   GALLERY_THUMBNAIL_RADIUS,
   galleryClickZoomTarget,
+  galleryFocusRowOrder,
   nearestGalleryColumnCount,
 } from './galleryGridLayout'
 
@@ -45,7 +46,35 @@ describe('图库默认网格', () => {
     for (const columns of [1, 2, 3, 4, 5, 10]) expect(galleryClickZoomTarget(columns)).toBeNull()
   })
 
-  it('细列点击按规则分支：高级细列展开并居中，普通列直接打开，且不再出现旧焦点行蓝条', () => {
+  it('密集档展开时只移动目标图片到中间行第三列，其他图片保持相对顺序且不改动原列表', () => {
+    const items = Array.from({ length: 47 }, (_, index) => ({ business_id: `img-${index}` }))
+    const original = items.map(item => item.business_id)
+    const others = original.slice(1)
+    // 列表首尾的目标被移到上下各留四行的中间位置，展开后不会因滚动到边界而贴顶或贴底。
+    const fromFirstRow = galleryFocusRowOrder(items, 'img-0')
+    expect(fromFirstRow.findIndex(item => item.business_id === 'img-0')).toBe(22)
+    expect(fromFirstRow.findIndex(item => item.business_id === 'img-0') % 5).toBe(2)
+    expect(fromFirstRow.map(item => item.business_id).filter(id => id !== 'img-0')).toEqual(others)
+    const fromLastRow = galleryFocusRowOrder(items, 'img-46')
+    expect(fromLastRow.findIndex(item => item.business_id === 'img-46')).toBe(27)
+    expect(fromLastRow.findIndex(item => item.business_id === 'img-46') % 5).toBe(2)
+    // 已在可行范围内的目标只做行内移动，不改变其所在行；位于第三列时顺序不变。
+    const fromFourthRow = galleryFocusRowOrder(items, 'img-24')
+    expect(fromFourthRow.findIndex(item => item.business_id === 'img-24')).toBe(22)
+    expect(galleryFocusRowOrder(items, 'img-22').map(item => item.business_id)).toEqual(original)
+    expect(items.map(item => item.business_id)).toEqual(original)
+    // 只有两行时没有可均分的上下文，末尾残行借用上一行；目标仍落在第三列。
+    const sixItems = items.slice(0, 6)
+    expect(galleryFocusRowOrder(sixItems, 'img-5').findIndex(item => item.business_id === 'img-5')).toBe(2)
+    // 三行列表使用中间一行，目标仍位于第三列。
+    const twelveItems = items.slice(0, 12)
+    expect(galleryFocusRowOrder(twelveItems, 'img-0').findIndex(item => item.business_id === 'img-0')).toBe(7)
+    // 总图片不足三张时不存在完整的中间列，保留真实顺序。
+    const tooFew = items.slice(0, 2)
+    expect(galleryFocusRowOrder(tooFew, 'img-1').map(item => item.business_id)).toEqual(['img-0', 'img-1'])
+  })
+
+  it('细列点击按规则分支：目标图片放到第三列并按整行居中，普通列直接打开，且不再出现旧焦点行蓝条', () => {
     const page = source('./GalleryPage.vue')
     const click = sliceBetween(page, 'function handleGalleryImageClick(', '/** 点击只复用列表已发起的后台任务')
     expect(click).toContain('const targetColumns = galleryClickZoomTarget(gridColumns.value)')
@@ -56,10 +85,20 @@ describe('图库默认网格', () => {
     const zoom = sliceBetween(page, 'async function zoomOutAroundImage(', '/** 点击只复用列表已发起的后台任务')
     expect(zoom).toContain('gridColumns.value = targetColumns')
     expect(zoom).toContain('gridZoom.value = gridBaseColumns / targetColumns')
+    expect(zoom).toContain('focusedImageID.value = item.business_id')
     expect(zoom).toContain('window.setTimeout(resolve, 300)')
-    expect(zoom).toContain('const rect = card.getBoundingClientRect()')
-    expect(zoom).toContain('window.scrollY + rect.top + rect.height / 2 - window.innerHeight / 2')
+    expect(zoom).toContain('Math.floor(targetIndex / targetColumns) * targetColumns')
+    expect(zoom).toContain('top: Math.min(...rowCards.map(row => row.getBoundingClientRect().top))')
+    expect(zoom).toContain('bottom: Math.max(...rowCards.map(row => row.getBoundingClientRect().bottom))')
+    expect(zoom).toContain('window.scrollY + (row.top + row.bottom) / 2 - window.innerHeight / 2')
+    expect(zoom).toContain('focusSpacerBottom.value = Math.ceil(neededScroll - maxScroll)')
     expect(zoom).toContain('window.scrollTo({ top, behavior:')
+    expect(page).toContain('const displayedItems = computed(() => focusedImageID.value')
+    expect(page).toContain('? galleryFocusRowOrder(items.value, focusedImageID.value)')
+    expect(page).toContain('v-for="(item, index) in displayedItems"')
+    expect(page).toContain('paddingTop: `${focusSpacerTop}px`, paddingBottom: `${focusSpacerBottom}px`')
+    expect(page).toContain("watch(() => items.value.length, () => {")
+    expect(page).toContain('scheduleGalleryFocusRecenter()')
     expect(page).not.toContain('is-zoom-focus')
     expect(page).not.toContain('focusedRowStart')
     expect(page).not.toContain('denseGridClickPending')
@@ -74,6 +113,10 @@ describe('图库默认网格', () => {
     expect(reset).toContain('sort.value = \'created_desc\'')
     expect(reset).toContain('gridColumns.value = DEFAULT_GALLERY_COLUMNS')
     expect(reset).toContain('gridZoom.value = 1')
+    expect(reset).toContain('clearGalleryFocus()')
+    expect(page).toContain('focusedImageID.value = \'\'')
+    expect(page).toContain('focusSpacerTop.value = 0')
+    expect(page).toContain('focusSpacerBottom.value = 0')
     expect(page).toContain('const resetAvailable = computed(() => filtersActive.value || gridColumns.value !== DEFAULT_GALLERY_COLUMNS)')
     expect(page).toContain(':show-clear="resetAvailable"')
   })
@@ -83,6 +126,8 @@ describe('图库默认网格', () => {
     expect(page).toContain('function galleryTouchStart(event: TouchEvent)')
     expect(page).toContain('function galleryTouchMove(event: TouchEvent)')
     expect(page).toContain('function changeGridZoom(next: number)')
+    const changeZoom = sliceBetween(page, 'function changeGridZoom(', '/** 计算图库两指间距')
+    expect(changeZoom).toContain('clearGalleryFocus()')
     expect(page).toContain('if (manageMode.value) {')
     expect(page).toContain('toggleManagedImage(item.business_id)')
   })

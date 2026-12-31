@@ -31,7 +31,7 @@ import { galleryChinaDay, galleryClampMonth, galleryDayAllowed, galleryMonthOf }
 import { GALLERY_KEYBOARD_ACTIVE_CLASS, GALLERY_KEYBOARD_BOTTOM_VAR, galleryKeyboardInset, galleryKeyboardOpen } from '../galleryKeyboard'
 import {
   DEFAULT_GALLERY_COLUMNS, GALLERY_GRID_GAP, GALLERY_MOBILE_GRID_GAP, GALLERY_THUMBNAIL_RADIUS,
-  galleryClickZoomTarget, nearestGalleryColumnCount,
+  galleryClickZoomTarget, galleryFocusRowOrder, nearestGalleryColumnCount,
 } from './galleryGridLayout'
 
 const { t, locale } = useI18n()
@@ -47,7 +47,7 @@ onBeforeRouteLeave(to => {
   // 离开图库去非详情页面时清理详情滑动序列；进入详情时保留，供详情页与返回图库使用。
   if (to.name !== 'edit-inspiration') clearGalleryDetailSequence()
 })
-onDeactivated(() => { active.value = false; openVersion += 1; menuVersion += 1; openingID.value = ''; gesture.cancel(); sortMenuOpen.value = false; clearGalleryKeyboard(); if (!managementBusy.value) exitManagement() })
+onDeactivated(() => { active.value = false; openVersion += 1; menuVersion += 1; openingID.value = ''; clearGalleryFocus(); gesture.cancel(); sortMenuOpen.value = false; clearGalleryKeyboard(); if (!managementBusy.value) exitManagement() })
 onActivated(() => {
   active.value = true
   galleryKeyboardBaseline = window.innerHeight
@@ -107,6 +107,26 @@ const contentZoom = ref<InstanceType<typeof ContentZoom>>()
 const loadMoreSentinel = ref<HTMLElement | null>(null)
 const gridColumns = ref(DEFAULT_GALLERY_COLUMNS)
 const gridZoom = ref(1)
+/** 密集档点击后暂时置中的图片；仅在渲染层重排所在行，不改动列表真实排序。 */
+const focusedImageID = ref('')
+/** 焦点跳转时为对齐视口中线按需补足的最小上下留白；恢复普通列表时清零。 */
+const focusSpacerTop = ref(0)
+const focusSpacerBottom = ref(0)
+let focusRecenterTimer: number | undefined
+let focusRecenterVersion = 0
+let galleryFocusScrollVersion = 0
+/** 结束本次密集档焦点状态，恢复真实排序与原有滚动范围。 */
+function clearGalleryFocus(): void {
+  if (focusRecenterTimer !== undefined) {
+    window.clearTimeout(focusRecenterTimer)
+    focusRecenterTimer = undefined
+  }
+  focusRecenterVersion += 1
+  galleryFocusScrollVersion += 1
+  focusedImageID.value = ''
+  focusSpacerTop.value = 0
+  focusSpacerBottom.value = 0
+}
 const gridNavTop = ref(0)
 const gridNavThumbTop = ref(0)
 const gridNavVisible = ref(false)
@@ -516,25 +536,101 @@ function interceptClick(event: MouseEvent) { if (gesture.consumeClick()) { event
 const openingID = ref('')
 let openVersion = 0
 let galleryZoomTransitionPending = false
-/** 20/30/40 列（兼容旧 35 列）点击时跳到 5 列，并将被点击的图片滚到视口中心。 */
+/** 20/30/40 列（兼容旧 35 列）点击时跳到 5 列，把点击图片放到可见网格中心的第三列、中间行。 */
 async function zoomOutAroundImage(item: InspirationRecord, targetColumns: number) {
   if (galleryZoomTransitionPending) return
   galleryZoomTransitionPending = true
   try {
     gridColumns.value = targetColumns
     gridZoom.value = gridBaseColumns / targetColumns
+    clearGalleryFocus()
+    focusedImageID.value = item.business_id
     await nextTick()
     // 列数变化会触发 TransitionGroup 的 240ms FLIP 移动动画；等动画结束再测量卡片最终位置。
     await new Promise<void>(resolve => window.setTimeout(resolve, 300))
-    const card = galleryRoot.value?.querySelector<HTMLElement>(`[data-inspiration-card="${item.business_id}"]`)
-    if (card?.isConnected) {
-      const rect = card.getBoundingClientRect()
-      const top = Math.max(0, window.scrollY + rect.top + rect.height / 2 - window.innerHeight / 2)
-      window.scrollTo({ top, behavior: 'instant' as ScrollBehavior })
-    }
+    await alignGalleryFocusRow(item.business_id, targetColumns)
   } finally {
     galleryZoomTransitionPending = false
   }
+}
+/**
+ * 将当前焦点图片所在行对齐到视口中线。
+ *
+ * 目标行上下边界由整行卡片共同决定；若页面可滚动范围不足，只补足最小留白。
+ * 补留白后可能触发滚动锚定，因此会重新读取行位置后再执行定位。
+ */
+async function alignGalleryFocusRow(itemID: string, targetColumns: number) {
+  const version = ++galleryFocusScrollVersion
+  // 动画或等待期间用户可能继续缩放、换筛选或发起新跳转；过期定位不得覆盖当前界面。
+  if (gridColumns.value !== targetColumns || focusedImageID.value !== itemID) return
+  const card = galleryRoot.value?.querySelector<HTMLElement>(`[data-inspiration-card="${itemID}"]`)
+  const grid = card?.closest<HTMLElement>('.inspiration-grid')
+  if (!card?.isConnected || !grid) return
+  /** 读取目标行当前在视口中的上下边界；行内卡片数量固定为 targetColumns。 */
+  const measureTargetRow = () => {
+    const cards = Array.from(grid.querySelectorAll<HTMLElement>(':scope > .inspiration-card'))
+    const targetIndex = cards.indexOf(card)
+    if (targetIndex < 0) return null
+    const rowStart = Math.floor(targetIndex / targetColumns) * targetColumns
+    const rowCards = cards.slice(rowStart, rowStart + targetColumns)
+    return {
+      top: Math.min(...rowCards.map(row => row.getBoundingClientRect().top)),
+      bottom: Math.max(...rowCards.map(row => row.getBoundingClientRect().bottom)),
+    }
+  }
+  if (focusSpacerTop.value || focusSpacerBottom.value) {
+    // 先清除上一轮留白，避免追加分页后沿用已经不需要的滚动空间。
+    focusSpacerTop.value = 0
+    focusSpacerBottom.value = 0
+    await nextTick()
+    if (version !== galleryFocusScrollVersion || gridColumns.value !== targetColumns || focusedImageID.value !== itemID || !card.isConnected) return
+  }
+  let row = measureTargetRow()
+  if (!row) return
+  // 目标图片已被 galleryFocusRowOrder 放到中间行第三列；先算目标行中心到达视口中线所需滚动量。
+  const neededScroll = window.scrollY + (row.top + row.bottom) / 2 - window.innerHeight / 2
+  const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+  let paddingChanged = false
+  if (neededScroll < 0) {
+    // 目标行靠近列表顶端且页面无法上滚时，在网格上方补足最小留白，保证仍可对齐中线。
+    focusSpacerTop.value = Math.ceil(-neededScroll)
+    paddingChanged = true
+  } else if (neededScroll > maxScroll) {
+    // 只加载首屏时页面可能没有可滚动高度；仅在底部补足差值，不改变卡片尺寸或列数。
+    focusSpacerBottom.value = Math.ceil(neededScroll - maxScroll)
+    paddingChanged = true
+  }
+  if (paddingChanged) {
+    await nextTick()
+    if (version !== galleryFocusScrollVersion || gridColumns.value !== targetColumns || focusedImageID.value !== itemID || !card.isConnected) return
+    // 补留白可能触发浏览器滚动锚定，重新读取行位置后再计算最终滚动量。
+    row = measureTargetRow()
+    if (!row) return
+  }
+  const top = Math.max(0, window.scrollY + (row.top + row.bottom) / 2 - window.innerHeight / 2)
+  window.scrollTo({ top, behavior: 'instant' as ScrollBehavior })
+}
+/**
+ * 焦点状态下分页追加会改变五列网格的总行数，延后一帧并等 FLIP 动画结束后重新计算中间行与对齐位置。
+ * 延时期间的再次追加会使旧版本失效，只保留最后一次布局结果，避免多次滚动争用。
+ */
+function scheduleGalleryFocusRecenter() {
+  const itemID = focusedImageID.value
+  const targetColumns = gridColumns.value
+  if (!itemID || targetColumns !== DEFAULT_GALLERY_COLUMNS) return
+  const version = ++focusRecenterVersion
+  if (focusRecenterTimer !== undefined) window.clearTimeout(focusRecenterTimer)
+  focusRecenterTimer = window.setTimeout(() => {
+    focusRecenterTimer = undefined
+    void (async () => {
+      focusSpacerTop.value = 0
+      focusSpacerBottom.value = 0
+      await nextTick()
+      await new Promise<void>(resolve => window.setTimeout(resolve, 300))
+      if (version !== focusRecenterVersion || focusedImageID.value !== itemID || gridColumns.value !== targetColumns) return
+      await alignGalleryFocusRow(itemID, targetColumns)
+    })()
+  }, 0)
 }
 /** 1/2/3/4/5/10 列点击直接打开预览；20/30/40 列先跳到 5 列并居中；管理模式继续勾选。 */
 function handleGalleryImageClick(event: MouseEvent, item: InspirationRecord) {
@@ -619,6 +715,10 @@ const skeletonCount = computed(() => {
   return Math.min(pageSize, Math.max(0, total.value - items.value.length) || pageSize)
 })
 const selectedImages = computed(() => items.value.filter(item => selectedImageIDs.value.includes(item.business_id)))
+/** 密集档展开到五列后，把被点击图片移到可呈现上下文的中间行第三列；其他情况下保持原列表顺序。 */
+const displayedItems = computed(() => focusedImageID.value
+  ? galleryFocusRowOrder(items.value, focusedImageID.value)
+  : items.value)
 const selectedImageCount = computed(() => selectedImages.value.length)
 const activeFilterSummary = computed(() => galleryFilterSummary(gallerySearch.value, libraryFilters.value))
 const filtersActive = computed(() => activeFilterSummary.value.active)
@@ -704,6 +804,8 @@ function errorText(cause: unknown): string {
 /** 按后端分页读取列表；刷新首屏替换结果，继续翻页时追加结果。 */
 async function loadPage(nextPage = 1) {
   clearListRetry()
+  // 重新筛选、排序或刷新首屏后，旧的置中行不再对应当前结果，回到真实列表顺序。
+  if (nextPage === 1) clearGalleryFocus()
   const version = ++requestVersion
   loading.value = true
   loadingMore.value = nextPage > 1
@@ -746,6 +848,11 @@ function maybeLoadMore(): void {
   if (!sentinel) return
   if (sentinel.getBoundingClientRect().top <= window.innerHeight + 600) void loadPage(page.value + 1)
 }
+
+/** 焦点状态下分页追加会改变五列网格的总行数，需要重新确定中间行并把目标行对齐回视口中线。 */
+watch(() => items.value.length, () => {
+  if (focusedImageID.value && gridColumns.value === DEFAULT_GALLERY_COLUMNS) scheduleGalleryFocusRecenter()
+})
 
 /** 标签获取失败不影响图库浏览；筛选请求始终由后端分页执行。 */
 async function loadTags() {
@@ -803,6 +910,7 @@ function resetFilters() {
   sort.value = 'created_desc'
   gridColumns.value = DEFAULT_GALLERY_COLUMNS
   gridZoom.value = 1
+  clearGalleryFocus()
 }
 
 let searchResultScrollTimer: number | undefined
@@ -890,6 +998,8 @@ function handleSearchViewportResize(): void {
 /** 将双指距离吸附到有限列数档位，并短暂显示位置滑块反馈缩放手势。 */
 function changeGridZoom(next: number) {
   const nextZoom = Math.max(.05, Math.min(4, next))
+  // 手动缩放会改变行的组成，取消上一轮点击形成的临时置中顺序。
+  clearGalleryFocus()
   gridZoom.value = nextZoom
   gridColumns.value = nearestGalleryColumnCount(gridBaseColumns / nextZoom)
   gridNavVisible.value = true
@@ -1154,8 +1264,8 @@ onBeforeUnmount(() => {
 
       <div v-if="error" class="inline-error" role="alert"><span>{{ error }}</span><el-button text :disabled="loading" @click="loadPage(errorPage)">{{ t('gallery.retry') }}</el-button></div>
 
-      <ContentZoom v-if="items.length" ref="contentZoom" enabled class="gallery-grid-zoom"><TransitionGroup tag="section" name="gallery-grid" move-class="gallery-grid-move" class="inspiration-grid" :class="{ 'is-dense': gridColumns > 5 }" data-content-zoom-ignore :style="{ '--grid-columns': gridColumns }" :aria-label="t('gallery.title')">
-        <article v-for="(item, index) in items" :key="item.business_id" class="inspiration-card" :class="{ 'is-manage-selected': manageMode && selectedImageIDs.includes(item.business_id) }" tabindex="0" :aria-selected="manageMode ? selectedImageIDs.includes(item.business_id) : undefined" :data-inspiration-card="item.business_id" :style="{ '--card-index': index % 8 }">
+      <ContentZoom v-if="items.length" ref="contentZoom" enabled class="gallery-grid-zoom"><TransitionGroup tag="section" name="gallery-grid" move-class="gallery-grid-move" class="inspiration-grid" :class="{ 'is-dense': gridColumns > 5 }" data-content-zoom-ignore :style="{ '--grid-columns': gridColumns, paddingTop: `${focusSpacerTop}px`, paddingBottom: `${focusSpacerBottom}px` }" :aria-label="t('gallery.title')">
+        <article v-for="(item, index) in displayedItems" :key="item.business_id" class="inspiration-card" :class="{ 'is-manage-selected': manageMode && selectedImageIDs.includes(item.business_id) }" tabindex="0" :aria-selected="manageMode ? selectedImageIDs.includes(item.business_id) : undefined" :data-inspiration-card="item.business_id" :style="{ '--card-index': index % 8 }">
           <span v-if="manageMode" class="manage-selection-indicator" :class="{ selected: selectedImageIDs.includes(item.business_id) }" aria-hidden="true">
             <el-icon v-if="selectedImageIDs.includes(item.business_id)"><Check /></el-icon>
           </span>
