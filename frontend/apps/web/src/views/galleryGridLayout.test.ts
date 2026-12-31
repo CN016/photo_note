@@ -29,18 +29,19 @@ describe('图库默认网格', () => {
   })
 
   it('缩放结果吸附到允许列数档位', () => {
-    expect(GALLERY_COLUMN_STEPS).toEqual([1, 2, 3, 4, 5, 10, 20, 30, 35])
+    expect(GALLERY_COLUMN_STEPS).toEqual([1, 2, 3, 4, 5, 10, 20, 30, 40])
     expect(nearestGalleryColumnCount(4.4)).toBe(4)
     expect(nearestGalleryColumnCount(7.6)).toBe(10)
     expect(nearestGalleryColumnCount(0)).toBe(5)
     expect(nearestGalleryColumnCount(Number.NaN)).toBe(5)
-    expect(nearestGalleryColumnCount(35)).toBe(35)
+    expect(nearestGalleryColumnCount(36)).toBe(40)
   })
 
-  it('1/2/3/4/5/10 列点击直接预览，20/30/35 列点击退到上一级列数', () => {
-    expect(galleryClickZoomTarget(20)).toBe(10)
-    expect(galleryClickZoomTarget(30)).toBe(20)
-    expect(galleryClickZoomTarget(35)).toBe(30)
+  it('1/2/3/4/5/10 列点击直接预览，20/30/40 列点击跳到 5 列（兼容旧 35 列）', () => {
+    expect(galleryClickZoomTarget(20)).toBe(5)
+    expect(galleryClickZoomTarget(30)).toBe(5)
+    expect(galleryClickZoomTarget(35)).toBe(5)
+    expect(galleryClickZoomTarget(40)).toBe(5)
     for (const columns of [1, 2, 3, 4, 5, 10]) expect(galleryClickZoomTarget(columns)).toBeNull()
   })
 
@@ -55,7 +56,10 @@ describe('图库默认网格', () => {
     const zoom = sliceBetween(page, 'async function zoomOutAroundImage(', '/** 点击只复用列表已发起的后台任务')
     expect(zoom).toContain('gridColumns.value = targetColumns')
     expect(zoom).toContain('gridZoom.value = gridBaseColumns / targetColumns')
-    expect(zoom).toContain("scrollIntoView({ block: 'center'")
+    expect(zoom).toContain('window.setTimeout(resolve, 300)')
+    expect(zoom).toContain('const rect = card.getBoundingClientRect()')
+    expect(zoom).toContain('window.scrollY + rect.top + rect.height / 2 - window.innerHeight / 2')
+    expect(zoom).toContain('window.scrollTo({ top, behavior:')
     expect(page).not.toContain('is-zoom-focus')
     expect(page).not.toContain('focusedRowStart')
     expect(page).not.toContain('denseGridClickPending')

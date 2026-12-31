@@ -516,7 +516,7 @@ function interceptClick(event: MouseEvent) { if (gesture.consumeClick()) { event
 const openingID = ref('')
 let openVersion = 0
 let galleryZoomTransitionPending = false
-/** 20/30/35 列点击时退到上一级列数，并将被点击的图片滚到视口中心。 */
+/** 20/30/40 列（兼容旧 35 列）点击时跳到 5 列，并将被点击的图片滚到视口中心。 */
 async function zoomOutAroundImage(item: InspirationRecord, targetColumns: number) {
   if (galleryZoomTransitionPending) return
   galleryZoomTransitionPending = true
@@ -524,13 +524,19 @@ async function zoomOutAroundImage(item: InspirationRecord, targetColumns: number
     gridColumns.value = targetColumns
     gridZoom.value = gridBaseColumns / targetColumns
     await nextTick()
+    // 列数变化会触发 TransitionGroup 的 240ms FLIP 移动动画；等动画结束再测量卡片最终位置。
+    await new Promise<void>(resolve => window.setTimeout(resolve, 300))
     const card = galleryRoot.value?.querySelector<HTMLElement>(`[data-inspiration-card="${item.business_id}"]`)
-    if (card?.isConnected) card.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior })
+    if (card?.isConnected) {
+      const rect = card.getBoundingClientRect()
+      const top = Math.max(0, window.scrollY + rect.top + rect.height / 2 - window.innerHeight / 2)
+      window.scrollTo({ top, behavior: 'instant' as ScrollBehavior })
+    }
   } finally {
     galleryZoomTransitionPending = false
   }
 }
-/** 1/2/3/4/5/10 列点击直接打开预览；20/30/35 列先以上一级列数展开并居中；管理模式继续勾选。 */
+/** 1/2/3/4/5/10 列点击直接打开预览；20/30/40 列先跳到 5 列并居中；管理模式继续勾选。 */
 function handleGalleryImageClick(event: MouseEvent, item: InspirationRecord) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   if (manageMode.value) {
