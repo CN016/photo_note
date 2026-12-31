@@ -10,6 +10,7 @@ import { isAndroid } from '../../../../packages/platform-adapters'
 import {
   createUploadItem, isUploadItemRetryable, INSPIRATION_UPLOAD_CONCURRENCY, type InspirationUploadItem,
 } from './uploadQueue'
+import { resetInspirationUploadHistory, upsertInspirationUploadHistory } from './uploadHistory'
 
 /** 灵感图上传队列的共享状态；放在模块级，页面卸载后任务和进度仍然保留。 */
 export interface InspirationUploadState {
@@ -42,15 +43,23 @@ export function isInspirationUploadInProgress(item: InspirationUploadItem): bool
   return item.stage === 'preparing' || item.stage === 'ready' || item.stage === 'uploading'
 }
 
-/** 服务端错误只展示明确的错误码或当前语言的通用提示，避免把内部路径带给用户。 */
-function localError(cause: unknown): string {
+/** 将错误映射为语言包键，当前条目与近一个月历史共用同一份错误语义。 */
+function localErrorKey(cause: unknown): string {
   if (cause instanceof ApiError) {
-    if (cause.code === 'network') return translate('common.errors.network')
+    if (cause.code === 'network') return 'common.errors.network'
     const key = `common.errors.${cause.code}`
-    const translated = translate(key)
-    if (translated !== key) return translated
+    if (translate(key) !== key) return key
   }
-  return translate('inspirationUpload.uploadFailed')
+  return 'inspirationUpload.uploadFailed'
+}
+
+/** 终态时写入历史；同一图片重试更新原记录，历史记录不保存文件或预览。 */
+function recordHistoryOutcome(item: InspirationUploadItem, status: 'done' | 'failed', errorKey = ''): void {
+  const id = item.historyId || `inspiration-upload-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  item.historyId = id
+  upsertInspirationUploadHistory({
+    id, fileName: item.file.name, fileSize: item.file.size, status, finishedAt: Date.now(), errorKey,
+  })
 }
 
 /** 释放缩略图对象地址，并清空条目中的引用以便浏览器回收大图。 */
@@ -133,6 +142,7 @@ async function prepareItem(item: InspirationUploadItem, token: number): Promise<
     item.stage = 'failed'
     item.previewFailed = true
     item.error = translate('inspirationUpload.previewFailed')
+    recordHistoryOutcome(item, 'failed', 'inspirationUpload.previewFailed')
     return false
   }
 }
@@ -195,11 +205,14 @@ async function uploadItem(item: InspirationUploadItem, token: number): Promise<v
     if (token !== generation) return
     item.stage = 'done'
     item.progressLabel = translate('inspirationUpload.uploaded')
+    recordHistoryOutcome(item, 'done')
   } catch (cause) {
     if (token !== generation) return
+    const errorKey = localErrorKey(cause)
     item.stage = 'failed'
     item.progressLabel = ''
-    item.error = localError(cause)
+    item.error = translate(errorKey)
+    recordHistoryOutcome(item, 'failed', errorKey)
   }
 }
 
@@ -298,4 +311,5 @@ export function resetInspirationUploads(): void {
   cancelResultCleanup()
   for (const item of inspirationUploadState.items) releasePreview(item)
   inspirationUploadState.items.splice(0, inspirationUploadState.items.length)
+  resetInspirationUploadHistory()
 }

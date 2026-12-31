@@ -27,12 +27,19 @@ describe('灵感库加号直选相册与右上角上传进度', () => {
     const app = source('./App.vue')
     expect(app).toContain('<InspirationUploadProgress v-if="auth.user && route.name === \'gallery\'')
     expect(app).toContain('resetInspirationUploads()')
+    expect(app).toContain('loadInspirationUploadHistory(auth.user.business_id, auth.orgid)')
     expect(app).toContain('!primarySwipePreview.active && navigationDrawer.progress === 0')
   })
 
-  it('进度抽屉列出一张张图片的状态，并提供失败重试和清除记录', () => {
+  it('无任务时进度入口仍作为上传记录按钮，抽屉列出一张张图片状态与近一个月历史', () => {
     const panel = source('./components/InspirationUploadProgress.vue')
     expect(panel).toContain('upload-progress-item')
+    expect(panel).toContain('inspirationUploadHistoryState')
+    expect(panel).toContain('historySection')
+    expect(panel).toContain('historyEmpty')
+    expect(panel).toContain('historyButtonLabel')
+    expect(panel).toContain('Clock')
+    expect(panel).not.toContain('v-if="totalCount"')
     expect(panel).toContain('retryFailedInspirationUploads')
     expect(panel).toContain('retryInspirationUploadItem')
     expect(panel).toContain('dismissFinishedInspirationUploads')
@@ -57,7 +64,8 @@ describe('灵感库加号直选相册与右上角上传进度', () => {
     const keys = [
       'panelTitle', 'panelListLabel', 'progressButtonActive', 'progressButtonDone', 'progressButtonFailed',
       'panelSummaryActive', 'panelSummaryDone', 'panelSummaryFailed', 'countDone', 'countUploading',
-      'countFailed', 'failedShort', 'retryItem', 'clearFinished',
+      'countFailed', 'failedShort', 'retryItem', 'clearFinished', 'activeSection', 'historySection',
+      'historyListLabel', 'historySummary', 'historyEmpty', 'historyButtonLabel', 'historyButtonLabelWithCount',
     ]
     for (const key of keys) {
       expect(zh[key], `zh ${key}`).toBeTruthy()

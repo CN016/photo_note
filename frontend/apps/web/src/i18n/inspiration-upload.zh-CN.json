@@ -23,8 +23,15 @@
   "uploadAll": "上传全部",
   "retryFailed": "重试未完成图片",
   "waitBeforeLeaving": "图片仍在准备或上传，请等待完成后再离开。",
-  "panelTitle": "上传进度",
+  "panelTitle": "上传记录",
   "panelListLabel": "上传图片列表",
+  "activeSection": "正在上传",
+  "historySection": "近一个月",
+  "historyListLabel": "近一个月上传记录",
+  "historySummary": "成功 {done} · 失败 {failed}",
+  "historyEmpty": "近一个月暂无上传记录",
+  "historyButtonLabel": "查看上传记录",
+  "historyButtonLabelWithCount": "查看上传记录，近一个月 {count} 条",
   "progressButtonActive": "查看上传进度，已完成 {done}/{total} 张",
   "progressButtonDone": "上传完成 {count} 张，查看详情",
   "progressButtonFailed": "{count} 张上传失败，查看详情",
@@ -36,5 +43,5 @@
   "countFailed": "失败 {count}",
   "failedShort": "失败 {count}",
   "retryItem": "重试 {name}",
-  "clearFinished": "清除记录"
+  "clearFinished": "清除当前结果"
 }

@@ -23,8 +23,15 @@
   "uploadAll": "Upload all",
   "retryFailed": "Retry remaining images",
   "waitBeforeLeaving": "Images are still being prepared or uploaded. Wait for the batch to finish before leaving.",
-  "panelTitle": "Upload progress",
+  "panelTitle": "Upload history",
   "panelListLabel": "Images being uploaded",
+  "activeSection": "Uploading",
+  "historySection": "Last 30 days",
+  "historyListLabel": "Uploads in the last 30 days",
+  "historySummary": "{done} succeeded · {failed} failed",
+  "historyEmpty": "No uploads in the last 30 days",
+  "historyButtonLabel": "View upload history",
+  "historyButtonLabelWithCount": "View upload history, {count} uploads in the last 30 days",
   "progressButtonActive": "View upload progress, {done}/{total} images complete",
   "progressButtonDone": "{count} images uploaded, view details",
   "progressButtonFailed": "{count} images failed to upload, view details",
@@ -36,5 +43,5 @@
   "countFailed": "{count} failed",
   "failedShort": "{count} failed",
   "retryItem": "Retry {name}",
-  "clearFinished": "Clear history"
+  "clearFinished": "Clear current results"
 }

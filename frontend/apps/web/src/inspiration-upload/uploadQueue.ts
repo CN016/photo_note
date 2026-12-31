@@ -16,6 +16,8 @@ export interface InspirationUploadItem {
   colorAnalysis: ColorAnalysis | null
   sourceImageKey: string
   workingImageKey: string
+  /** 对应的近一个月上传历史标识；重试结果会更新同一条历史记录。 */
+  historyId: string
   progressLabel: string
   error: string
 }
@@ -27,7 +29,7 @@ export const INSPIRATION_UPLOAD_CONCURRENCY = 5
 export function createUploadItem(id: number, file: File): InspirationUploadItem {
   return reactive<InspirationUploadItem>({
     id, file, stage: 'preparing', previewUrl: '', previewFailed: false,
-    imageMetadata: null, colorAnalysis: null, sourceImageKey: '', workingImageKey: '', progressLabel: '', error: '',
+    imageMetadata: null, colorAnalysis: null, sourceImageKey: '', workingImageKey: '', historyId: '', progressLabel: '', error: '',
   })
 }
 

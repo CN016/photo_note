@@ -20,6 +20,7 @@ import { beforeRouteEnter, enterRoute, leaveRoute, cancelRouteEnter, cancelRoute
 import { primarySwipePreview, usePrimarySectionSwipe } from './usePrimarySectionSwipe'
 import { prewarmAdjacentPrimarySectionPreviews } from './primarySectionPreview'
 import { resetInspirationUploads } from './inspiration-upload/uploadStore'
+import { loadInspirationUploadHistory } from './inspiration-upload/uploadHistory'
 
 import { isAndroid } from '../../../packages/platform-adapters'
 
@@ -50,6 +51,7 @@ watch(() => `${auth.sessionID}:${auth.orgid}:${auth.sessionVersion}:${auth.user?
   clearGallerySnapshot()
   resetNavigationMotion()
   resetInspirationUploads()
+  if (auth.user) loadInspirationUploadHistory(auth.user.business_id, auth.orgid)
 }, { flush: 'sync' })
 // 等待首个导航完成后再处理失效会话，避免初始路由尚未解析时覆盖公开分享页。
 watch(() => [auth.ready, auth.user] as const, async ([ready, user]) => {

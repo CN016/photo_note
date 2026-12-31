@@ -31,6 +31,7 @@ import {
   isInspirationUploadInProgress, removeInspirationUploadItem, resetInspirationUploads,
   retryInspirationUploadItem,
 } from './uploadStore'
+import { inspirationUploadHistoryState } from './uploadHistory'
 
 const file = (name: string, size = 4) => new File([new Uint8Array(size)], name, { type: 'image/jpeg' })
 
@@ -71,6 +72,8 @@ describe('灵感图共享上传队列', () => {
     expect(inspirationUploadState.items.every(item => item.progressLabel === 'inspirationUpload.uploaded')).toBe(true)
     expect(mocks.upload).toHaveBeenCalledTimes(6)
     expect(mocks.createInspiration).toHaveBeenCalledTimes(3)
+    expect(inspirationUploadHistoryState.records.map(item => item.fileName).sort()).toEqual(['a.jpg', 'b.jpg', 'c.jpg'])
+    expect(inspirationUploadHistoryState.records.every(item => item.status === 'done' && item.errorKey === '')).toBe(true)
   })
 
   it('单张保存失败不阻塞其它图片，重试只补创建记录且不重复上传已成功阶段', async () => {
@@ -87,6 +90,10 @@ describe('灵感图共享上传队列', () => {
     expect(failed.error).toBe('inspirationUpload.uploadFailed')
     expect(inspirationUploadState.items.filter(item => item.stage === 'done')).toHaveLength(2)
     expect(mocks.upload).toHaveBeenCalledTimes(6)
+    expect(inspirationUploadHistoryState.records).toHaveLength(3)
+    expect(inspirationUploadHistoryState.records.filter(item => item.status === 'failed')).toEqual([
+      expect.objectContaining({ fileName: 'b.jpg', errorKey: 'inspirationUpload.uploadFailed' }),
+    ])
     const createCalls = mocks.createInspiration.mock.calls.length
 
     retryInspirationUploadItem(failed.id)
@@ -96,6 +103,8 @@ describe('灵感图共享上传队列', () => {
     expect(failed.error).toBe('')
     expect(mocks.upload).toHaveBeenCalledTimes(6)
     expect(mocks.createInspiration).toHaveBeenCalledTimes(createCalls + 1)
+    expect(inspirationUploadHistoryState.records).toHaveLength(3)
+    expect(inspirationUploadHistoryState.records[0]).toMatchObject({ fileName: 'b.jpg', status: 'done', errorKey: '' })
   })
 
   it('预览失败的图片可重新读取后上传，清除记录只移除已结束条目', async () => {
@@ -108,6 +117,7 @@ describe('灵感图共享上传队列', () => {
     expect(bad.previewFailed).toBe(true)
     expect(bad.error).toBe('inspirationUpload.previewFailed')
     expect(inspirationUploadState.items.find(item => item.file.name === 'good.jpg')!.stage).toBe('done')
+    expect(inspirationUploadHistoryState.records.find(item => item.fileName === 'bad.jpg')).toMatchObject({ status: 'failed', errorKey: 'inspirationUpload.previewFailed' })
     const uploadCalls = mocks.upload.mock.calls.length
 
     retryInspirationUploadItem(bad.id)
@@ -116,6 +126,8 @@ describe('灵感图共享上传队列', () => {
     expect(bad.previewFailed).toBe(false)
     expect(bad.previewUrl).toBe('blob:preview')
     expect(mocks.upload).toHaveBeenCalledTimes(uploadCalls + 2)
+    expect(inspirationUploadHistoryState.records).toHaveLength(2)
+    expect(inspirationUploadHistoryState.records.find(item => item.fileName === 'bad.jpg')).toMatchObject({ status: 'done', errorKey: '' })
 
     dismissFinishedInspirationUploads()
     expect(inspirationUploadState.items).toHaveLength(0)
@@ -150,6 +162,7 @@ describe('灵感图共享上传队列', () => {
 
     resetInspirationUploads()
     expect(inspirationUploadState.items).toHaveLength(0)
+    expect(inspirationUploadHistoryState.records).toHaveLength(0)
     resolveCreate!({})
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(inspirationUploadState.items).toHaveLength(0)
