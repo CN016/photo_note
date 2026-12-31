@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../api/types'
+
+const mocks = vi.hoisted(() => ({
+  upload: vi.fn(),
+  createInspiration: vi.fn(),
+  readMetadata: vi.fn(),
+  previewUrl: vi.fn(),
+  decode: vi.fn(),
+  analyze: vi.fn(),
+  makeWorking: vi.fn(),
+  releaseCanvas: vi.fn(),
+}))
+
+vi.mock('../api/client', () => ({
+  api: { upload: mocks.upload, createInspiration: mocks.createInspiration },
+}))
+vi.mock('../../../../packages/image-processing/src', () => ({
+  readInspirationImageMetadata: mocks.readMetadata,
+  previewObjectUrl: mocks.previewUrl,
+  decodeImagePreview: mocks.decode,
+  analyzeImageColors: mocks.analyze,
+  makeWorkingJpeg: mocks.makeWorking,
+  releaseCanvas: mocks.releaseCanvas,
+}))
+vi.mock('../../../../packages/platform-adapters', () => ({ isAndroid: () => false }))
+vi.mock('../i18n', () => ({ i18n: { global: { t: (key: string) => key } } }))
+
+import {
+  dismissFinishedInspirationUploads, enqueueInspirationFiles, inspirationUploadState,
+  isInspirationUploadInProgress, removeInspirationUploadItem, resetInspirationUploads,
+  retryInspirationUploadItem,
+} from './uploadStore'
+
+const file = (name: string, size = 4) => new File([new Uint8Array(size)], name, { type: 'image/jpeg' })
+
+let baseline = 0
+
+async function waitSettled(target: number): Promise<void> {
+  await vi.waitFor(() => expect(inspirationUploadState.settledRevision).toBe(target), { timeout: 3000, interval: 5 })
+}
+
+describe('灵感图共享上传队列', () => {
+  beforeEach(() => {
+    vi.stubGlobal('URL', { revokeObjectURL: vi.fn(), createObjectURL: vi.fn(() => 'blob:test') })
+    resetInspirationUploads()
+    baseline = inspirationUploadState.settledRevision
+    mocks.upload.mockReset().mockImplementation(async (_blob: Blob, name: string) => ({ storekey: `key-${name}` }))
+    mocks.createInspiration.mockReset().mockResolvedValue({})
+    mocks.readMetadata.mockReset().mockResolvedValue({ source_file_size: 4, extra: {} })
+    mocks.previewUrl.mockReset().mockResolvedValue('blob:preview')
+    mocks.decode.mockReset().mockResolvedValue({ canvas: {} })
+    mocks.analyze.mockReset().mockReturnValue(null)
+    mocks.makeWorking.mockReset().mockResolvedValue(new Blob(['jpg'], { type: 'image/jpeg' }))
+    mocks.releaseCanvas.mockReset()
+  })
+
+  afterEach(() => {
+    resetInspirationUploads()
+    vi.unstubAllGlobals()
+  })
+
+  it('选中后自动准备并上传全部图片，全部结束时只通知一次首页刷新', async () => {
+    enqueueInspirationFiles(['a.jpg', 'b.jpg', 'c.jpg'].map(name => file(name)))
+    expect(inspirationUploadState.items).toHaveLength(3)
+    expect(inspirationUploadState.items.every(isInspirationUploadInProgress)).toBe(true)
+
+    await waitSettled(baseline + 1)
+    expect(inspirationUploadState.items.every(item => item.stage === 'done')).toBe(true)
+    expect(inspirationUploadState.items.every(item => item.sourceImageKey && item.workingImageKey)).toBe(true)
+    expect(inspirationUploadState.items.every(item => item.progressLabel === 'inspirationUpload.uploaded')).toBe(true)
+    expect(mocks.upload).toHaveBeenCalledTimes(6)
+    expect(mocks.createInspiration).toHaveBeenCalledTimes(3)
+  })
+
+  it('单张保存失败不阻塞其它图片，重试只补创建记录且不重复上传已成功阶段', async () => {
+    let createAttempts = 0
+    mocks.createInspiration.mockImplementation(async (_key: string, name: string) => {
+      if (name === 'b.jpg' && createAttempts++ === 0) throw new ApiError('internal_error', 'mock failure', 500)
+      return {}
+    })
+    enqueueInspirationFiles(['a.jpg', 'b.jpg', 'c.jpg'].map(name => file(name)))
+    await waitSettled(baseline + 1)
+
+    const failed = inspirationUploadState.items.find(item => item.file.name === 'b.jpg')!
+    expect(failed.stage).toBe('failed')
+    expect(failed.error).toBe('inspirationUpload.uploadFailed')
+    expect(inspirationUploadState.items.filter(item => item.stage === 'done')).toHaveLength(2)
+    expect(mocks.upload).toHaveBeenCalledTimes(6)
+    const createCalls = mocks.createInspiration.mock.calls.length
+
+    retryInspirationUploadItem(failed.id)
+    expect(failed.error).toBe('')
+    await waitSettled(baseline + 2)
+    expect(failed.stage).toBe('done')
+    expect(failed.error).toBe('')
+    expect(mocks.upload).toHaveBeenCalledTimes(6)
+    expect(mocks.createInspiration).toHaveBeenCalledTimes(createCalls + 1)
+  })
+
+  it('预览失败的图片可重新读取后上传，清除记录只移除已结束条目', async () => {
+    mocks.readMetadata.mockRejectedValueOnce(new Error('invalid image'))
+    enqueueInspirationFiles([file('bad.jpg'), file('good.jpg')])
+    await waitSettled(baseline + 1)
+
+    const bad = inspirationUploadState.items.find(item => item.file.name === 'bad.jpg')!
+    expect(bad.stage).toBe('failed')
+    expect(bad.previewFailed).toBe(true)
+    expect(bad.error).toBe('inspirationUpload.previewFailed')
+    expect(inspirationUploadState.items.find(item => item.file.name === 'good.jpg')!.stage).toBe('done')
+    const uploadCalls = mocks.upload.mock.calls.length
+
+    retryInspirationUploadItem(bad.id)
+    await waitSettled(baseline + 2)
+    expect(bad.stage).toBe('done')
+    expect(bad.previewFailed).toBe(false)
+    expect(bad.previewUrl).toBe('blob:preview')
+    expect(mocks.upload).toHaveBeenCalledTimes(uploadCalls + 2)
+
+    dismissFinishedInspirationUploads()
+    expect(inspirationUploadState.items).toHaveLength(0)
+    expect(inspirationUploadState.settledRevision).toBe(baseline + 2)
+  })
+
+  it('已有上传进行中再选新图片会继续排队，全部结束仍只结算一次', async () => {
+    const releases: Array<() => void> = []
+    mocks.upload.mockImplementation((_blob: Blob, name: string) => new Promise(resolve => {
+      releases.push(() => resolve({ storekey: `key-${name}` }))
+    }))
+    enqueueInspirationFiles([file('first.jpg')])
+    await vi.waitFor(() => expect(releases).toHaveLength(1))
+    enqueueInspirationFiles([file('second.jpg')])
+    expect(inspirationUploadState.items).toHaveLength(2)
+
+    for (let index = 0; index < 100 && !inspirationUploadState.items.every(item => item.stage === 'done'); index += 1) {
+      while (releases.length) releases.shift()!()
+      await new Promise(resolve => setTimeout(resolve, 2))
+    }
+    expect(inspirationUploadState.items.every(item => item.stage === 'done')).toBe(true)
+    await waitSettled(baseline + 1)
+    expect(inspirationUploadState.settledRevision).toBe(baseline + 1)
+    expect(mocks.createInspiration).toHaveBeenCalledTimes(2)
+  })
+
+  it('切换账号范围会清空队列，旧批次迟到响应不会写入新范围或触发刷新', async () => {
+    let resolveCreate: ((value: unknown) => void) | undefined
+    mocks.createInspiration.mockImplementation(() => new Promise(resolve => { resolveCreate = resolve }))
+    enqueueInspirationFiles([file('slow.jpg')])
+    await vi.waitFor(() => expect(resolveCreate).toBeTypeOf('function'))
+
+    resetInspirationUploads()
+    expect(inspirationUploadState.items).toHaveLength(0)
+    resolveCreate!({})
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(inspirationUploadState.items).toHaveLength(0)
+    expect(inspirationUploadState.settledRevision).toBe(baseline)
+  })
+
+  it('已经成功提交的条目不可从上传页误删', async () => {
+    enqueueInspirationFiles([file('ok.jpg')])
+    await waitSettled(baseline + 1)
+    removeInspirationUploadItem(inspirationUploadState.items[0]!.id)
+    expect(inspirationUploadState.items).toHaveLength(1)
+  })
+})

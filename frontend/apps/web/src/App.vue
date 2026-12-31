@@ -9,6 +9,7 @@ import { clearGallerySnapshot } from './context-menu/galleryNavigation'
 import GlobalContextMenu from './components/GlobalContextMenu.vue'
 import FeedbackWidget from './components/FeedbackWidget.vue'
 import GlobalMessageButton from './components/GlobalMessageButton.vue'
+import InspirationUploadProgress from './components/InspirationUploadProgress.vue'
 import StartupRecovery from './components/StartupRecovery.vue'
 import AppHeader from './components/AppHeader.vue'
 import PrimarySectionPreview from './components/PrimarySectionPreview.vue'
@@ -18,6 +19,7 @@ import { router, defaultAuthenticatedRoute } from './router'
 import { beforeRouteEnter, enterRoute, leaveRoute, cancelRouteEnter, cancelRouteLeave, resetNavigationMotion } from './motion/navigationMotion'
 import { primarySwipePreview, usePrimarySectionSwipe } from './usePrimarySectionSwipe'
 import { prewarmAdjacentPrimarySectionPreviews } from './primarySectionPreview'
+import { resetInspirationUploads } from './inspiration-upload/uploadStore'
 
 import { isAndroid } from '../../../packages/platform-adapters'
 
@@ -47,6 +49,7 @@ const pageAnnouncement = ref('')
 watch(() => `${auth.sessionID}:${auth.orgid}:${auth.sessionVersion}:${auth.user?.business_id ?? ''}`, () => {
   clearGallerySnapshot()
   resetNavigationMotion()
+  resetInspirationUploads()
 }, { flush: 'sync' })
 // 等待首个导航完成后再处理失效会话，避免初始路由尚未解析时覆盖公开分享页。
 watch(() => [auth.ready, auth.user] as const, async ([ready, user]) => {
@@ -113,6 +116,7 @@ watch(() => route.fullPath, async () => {
     </div>
     <StartupRecovery />
     <GlobalMessageButton v-if="!route.meta.standalone && !imageDetailRoute" />
+    <InspirationUploadProgress v-if="auth.user && route.name === 'gallery' && !route.meta.public && !primarySwipePreview.active && navigationDrawer.progress === 0" />
     <AppHeader v-if="auth.user && !route.meta.public && (!route.meta.standalone || route.name === 'delivery-tasks')" />
     <GlobalContextMenu v-if="!route.meta.standalone" />
     <RouterView v-slot="{ Component, route: pageRoute }">

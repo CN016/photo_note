@@ -22,5 +22,19 @@
   "readyToUpload": "Images upload automatically; each is saved as a separate item.",
   "uploadAll": "Upload all",
   "retryFailed": "Retry remaining images",
-  "waitBeforeLeaving": "Images are still being prepared or uploaded. Wait for the batch to finish before leaving."
+  "waitBeforeLeaving": "Images are still being prepared or uploaded. Wait for the batch to finish before leaving.",
+  "panelTitle": "Upload progress",
+  "panelListLabel": "Images being uploaded",
+  "progressButtonActive": "View upload progress, {done}/{total} images complete",
+  "progressButtonDone": "{count} images uploaded, view details",
+  "progressButtonFailed": "{count} images failed to upload, view details",
+  "panelSummaryActive": "Uploading, {done} / {total} images complete",
+  "panelSummaryDone": "{count} images saved",
+  "panelSummaryFailed": "{failed} images failed to upload, {done} complete",
+  "countDone": "{count} complete",
+  "countUploading": "{count} in progress",
+  "countFailed": "{count} failed",
+  "failedShort": "{count} failed",
+  "retryItem": "Retry {name}",
+  "clearFinished": "Clear history"
 }

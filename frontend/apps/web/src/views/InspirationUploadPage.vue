@@ -1,43 +1,30 @@
 <script setup lang="ts">
 import ContentZoom from '../components/ContentZoom.vue'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { onBeforeRouteLeave, RouterLink, useRouter } from 'vue-router'
 import { ArrowLeft, Check, Delete, Picture, Plus, UploadFilled } from '@element-plus/icons-vue'
-import { ApiError } from '../api/types'
-import { api } from '../api/client'
-import { createEditorDocument } from '../../../../packages/editor-core/src'
 import {
-  analyzeImageColors, decodeImagePreview, makeWorkingJpeg, previewObjectUrl, readInspirationImageMetadata, releaseCanvas,
-} from '../../../../packages/image-processing/src'
-import { createUploadItem, isUploadItemRetryable, runWithConcurrency, INSPIRATION_UPLOAD_CONCURRENCY, type InspirationUploadItem } from '../inspiration-upload/uploadQueue'
-import { isAndroid } from '../../../../packages/platform-adapters'
+  enqueueInspirationFiles, inspirationUploadState, isInspirationUploadInProgress,
+  pinInspirationUploadResults, removeInspirationUploadItem, retryFailedInspirationUploads, unpinInspirationUploadResults,
+} from '../inspiration-upload/uploadStore'
+import { isUploadItemRetryable, type InspirationUploadItem } from '../inspiration-upload/uploadQueue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
 const fileInput = ref<HTMLInputElement | null>(null)
-const items = ref<InspirationUploadItem[]>([])
-const preparing = ref(false)
-const uploading = ref(false)
-let nextItemID = 0
-let disposed = false
-
+const items = computed(() => inspirationUploadState.items)
+const preparing = computed(() => items.value.some(item => item.stage === 'preparing'))
+const uploading = computed(() => items.value.some(item => item.stage === 'ready' || item.stage === 'uploading'))
+const busy = computed(() => items.value.some(isInspirationUploadInProgress))
 const completedCount = computed(() => items.value.filter(item => item.stage === 'done').length)
 const selectedCount = computed(() => items.value.length)
 const hasRetryableItems = computed(() => items.value.some(isUploadItemRetryable))
 const canChooseFiles = computed(() => !preparing.value && !uploading.value)
 
-/** 将单个文件错误映射到当前语言，服务端原始文本可能包含路径等不宜直接展示的细节。 */
-function localError(cause: unknown): string {
-  if (cause instanceof ApiError) {
-    if (cause.code === 'network') return t('common.errors.network')
-    const key = `common.errors.${cause.code}`
-    const translated = t(key)
-    if (translated !== key) return translated
-  }
-  return t('inspirationUpload.uploadFailed')
-}
+// 批量新增页展示共享队列期间固定条目，避免首页的完成态自动清理移除用户正在查看的结果。
+pinInspirationUploadResults()
 
 /** 打开隐藏的多选文件框；上传和预览生成期间禁用，避免队列状态被并发修改。 */
 function chooseFiles(): void {
@@ -49,61 +36,20 @@ function onFileInput(event: Event): void {
   const input = event.target as HTMLInputElement
   const files = Array.from(input.files ?? [])
   input.value = ''
-  void addFiles(files)
+  if (files.length) enqueueInspirationFiles(files)
 }
 
-/** 支持将多张图片拖入预览区，与文件选择器使用同一预览和属性读取流程。 */
+/** 支持将多张图片拖入预览区，与文件选择器使用同一共享队列流程。 */
 function onDrop(event: DragEvent): void {
   if (!canChooseFiles.value) return
-  void addFiles(Array.from(event.dataTransfer?.files ?? []))
-}
-
-/** 按张准备预览，避免同时解码多张原尺寸图片；元数据始终从用户选中的原始 File 读取。 */
-async function addFiles(files: File[]): Promise<void> {
-  if (!files.length || !canChooseFiles.value) return
-  preparing.value = true
-  const added: InspirationUploadItem[] = []
-  try {
-    for (const file of files) {
-      // 条目必须保持响应式，否则预览完成后的 ready 状态不会重新计算上传按钮可用性。
-      const item = createUploadItem(nextItemID++, file)
-      items.value.push(item)
-      added.push(item)
-      try {
-        item.imageMetadata = await readInspirationImageMetadata(file)
-        if (disposed) return
-        item.previewUrl = await previewObjectUrl(file, 720)
-        item.stage = 'ready'
-      } catch {
-        item.stage = 'failed'
-        item.previewFailed = true
-        item.error = t('inspirationUpload.previewFailed')
-      }
-      if (disposed) {
-        releaseItemPreview(item)
-        return
-      }
-    }
-  } finally {
-    if (!disposed) preparing.value = false
-  }
-  // 选图完成后立即上传本次新增的可上传图片，不再要求用户额外确认；失败项仍保留重试按钮。
-  if (!disposed) void uploadAll(added)
-}
-
-/** 释放缩略图对象地址，避免移除文件或离开页面后继续占用浏览器资源。 */
-function releaseItemPreview(item: InspirationUploadItem): void {
-  if (!item.previewUrl) return
-  URL.revokeObjectURL(item.previewUrl)
-  item.previewUrl = ''
+  const files = Array.from(event.dataTransfer?.files ?? [])
+  if (files.length) enqueueInspirationFiles(files)
 }
 
 /** 从待上传批次移除一张图片；已成功提交的记录不能通过此按钮误删。 */
 function removeItem(item: InspirationUploadItem): void {
-  if (uploading.value || item.stage === 'done') return
-  releaseItemPreview(item)
-  items.value = items.value.filter(candidate => candidate.id !== item.id)
-  if (items.value.length > 0 && items.value.every(candidate => candidate.stage === 'done')) void router.replace({ name: 'gallery', query: { uploaded: String(Date.now()) } })
+  if (busy.value || item.stage === 'done') return
+  removeInspirationUploadItem(item.id)
 }
 
 /** 按当前语言显示文件大小；原始字节数仍完整保留在 File 属性和元数据中。 */
@@ -112,65 +58,12 @@ function formatFileSize(bytes: number): string {
   return `${new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(kilobytes)} KB`
 }
 
-/** 从一个原始 File 生成独立的工作副本，并保留后台解析原图属性需要的原图 key。 */
-async function uploadItem(item: InspirationUploadItem): Promise<void> {
-  item.stage = 'uploading'
-  item.error = ''
-  try {
-    if (!item.sourceImageKey) {
-      item.progressLabel = t('inspirationUpload.uploadingOriginal')
-      item.sourceImageKey = (await api.upload(item.file, item.file.name)).storekey
-    }
-
-    if (!item.workingImageKey) {
-      item.progressLabel = t('inspirationUpload.preparingWorkingCopy')
-      const decoded = await decodeImagePreview(item.file)
-      let working: Blob
-      try {
-        // 与旧单图流程一致地生成颜色画像，随创建数据保存，批量新增后无需逐张打开详情触发分析。
-        try { item.colorAnalysis = analyzeImageColors(decoded.canvas) }
-        catch { item.colorAnalysis = null }
-        working = await makeWorkingJpeg(decoded.canvas)
-      }
-      finally { releaseCanvas(decoded.canvas) }
-      const baseName = item.file.name.replace(/\.[^.]+$/, '') || 'inspiration'
-      item.progressLabel = t('inspirationUpload.uploadingPreview')
-      item.workingImageKey = (await api.upload(working, `${baseName}.jpg`)).storekey
-    }
-
-    item.progressLabel = t('inspirationUpload.creatingRecord')
-    const data: Record<string, unknown> = { ...createEditorDocument(), source_image_key: item.sourceImageKey }
-    if (item.colorAnalysis) data.color_analysis = item.colorAnalysis
-    const metadata = item.imageMetadata ?? { source_file_size: item.file.size, extra: {} }
-    await api.createInspiration(item.workingImageKey, item.file.name, data, metadata)
-    item.stage = 'done'
-    item.progressLabel = t('inspirationUpload.uploaded')
-  } catch (cause) {
-    item.stage = 'failed'
-    item.progressLabel = ''
-    item.error = localError(cause)
-  }
+/** 重试未完成图片；已上传的阶段 key 由共享队列复用，不会重复上传原图。 */
+function uploadAll(): void {
+  retryFailedInspirationUploads()
 }
 
-/** 最多 5 张同时处理；顺序仅影响启动先后，单项失败不会阻塞其它图片。 */
-async function uploadAll(targets?: InspirationUploadItem[]): Promise<void> {
-  if (uploading.value || preparing.value) return
-  const pending = (targets ?? items.value).filter(isUploadItemRetryable)
-  if (!pending.length) return
-  uploading.value = true
-  try {
-      // Android 旧壳的本机代理只有 4 个线程；上传同样限制为 2 路，避免长上传占满代理并饿死列表与图片请求。
-      await runWithConcurrency(pending, isAndroid() ? 2 : INSPIRATION_UPLOAD_CONCURRENCY, uploadItem)
-  } finally {
-    uploading.value = false
-  }
-  if (!disposed && items.value.length > 0 && items.value.every(item => item.stage === 'done')) {
-    // 带刷新标记返回图库，让缓存中的列表重新读取刚保存的图片。
-    await router.replace({ name: 'gallery', query: { uploaded: String(Date.now()) } })
-  }
-}
-
-/** 上传或预览准备期间阻止离开，避免正在处理的文件批次失去可见状态。 */
+/** 离开页面前确认没有仍在处理的文件；共享队列在后台页面仍会继续执行。 */
 onBeforeRouteLeave(to => {
   if (to.path === '/spaces' && items.value.some(item => item.stage !== 'done')) return false
   if (!preparing.value && !uploading.value) return true
@@ -178,10 +71,14 @@ onBeforeRouteLeave(to => {
   return false
 })
 
-/** 离开页面时释放每张预览图的对象地址；后台属性解析和创建仍使用独立的原始 File。 */
+/** 全部成功后回到灵感库；列表和日历由共享队列的结算版本刷新。 */
+watch(() => items.value.length > 0 && items.value.every(item => item.stage === 'done'), (allDone, wasDone) => {
+  if (allDone && !wasDone) void router.replace({ name: 'gallery' })
+})
+
+/** 离开页面时恢复共享队列的完成态自动清理。 */
 onBeforeUnmount(() => {
-  disposed = true
-  for (const item of items.value) releaseItemPreview(item)
+  unpinInspirationUploadResults()
 })
 </script>
 

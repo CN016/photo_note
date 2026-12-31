@@ -21,6 +21,7 @@ import CreateFab from '../components/CreateFab.vue'
 import InspirationThumbnail from '../components/InspirationThumbnail.vue'
 import InspirationCalendarSearch from '../components/InspirationCalendarSearch.vue'
 import GallerySearchPanel from '../components/GallerySearchPanel.vue'
+import { enqueueInspirationFiles, inspirationUploadState } from '../inspiration-upload/uploadStore'
 import { useAuthStore } from '../stores/auth'
 import type { InspirationLibraryFilters, InspirationProjectSummary, ProjectSummary } from '../api/types'
 import { api } from '../api/client'
@@ -56,6 +57,8 @@ onActivated(() => {
   if (applyRouteTagFilter()) { void loadPage(); return }
   // 批量上传完成返回图库时强制刷新，避免缓存列表看不到刚保存的图片。
   if (applyUploadedRefresh()) return
+  // 共享队列在其它页面完成时，回到首页同步列表和日历数量，不恢复旧快照。
+  if (applyUploadSettlementRefresh()) return
   // 在详情中左右滑到下一页后，可能加载了新的分页记录；返回图库时先并入列表，再刷新实际停留的图片。
   const detailSequence = galleryDetailSequenceForScope(scopeKey())
   if (detailSequence) {
@@ -119,6 +122,7 @@ let gridNavDragging = false
 const scopeKey = () => `${auth.sessionID}:${auth.orgid}:${auth.sessionVersion}:${auth.user?.business_id ?? ''}`
 let appliedRouteTagQuery = ''
 let appliedUploadedQuery = ''
+let appliedUploadRevision = inspirationUploadState.settledRevision
 /** 最近一次成功应用于当前列表的请求参数；详情滑动取下一页必须沿用它，不能读取仍在防抖中的表单值。 */
 let appliedRequest: ReturnType<typeof inspirationRequestOptions> | null = null
 /** 上传页完成保存后带回一次性标记，刷新列表并清理地址，避免后续导航重复刷新。 */
@@ -126,10 +130,35 @@ function applyUploadedRefresh(): boolean {
   const raw = typeof route.query.uploaded === 'string' ? route.query.uploaded : ''
   if (!raw || raw === appliedUploadedQuery) return false
   appliedUploadedQuery = raw
+  appliedUploadRevision = inspirationUploadState.settledRevision
   void router.replace({ name: 'gallery' })
   libraryRevision.value += 1
   void loadPage()
   return true
+}
+/** 共享队列全部结束时刷新图库和日历；离开首页期间结束的任务在重新激活时补刷新。 */
+function applyUploadSettlementRefresh(): boolean {
+  const revision = inspirationUploadState.settledRevision
+  if (revision === appliedUploadRevision) return false
+  appliedUploadRevision = revision
+  libraryRevision.value += 1
+  void loadPage()
+  return true
+}
+watch(() => inspirationUploadState.settledRevision, () => {
+  if (active.value && route.name === 'gallery') applyUploadSettlementRefresh()
+})
+
+/** 灵感库右下角加号直接打开系统相册/图片选择器，选中后立即进入共享上传队列。 */
+const uploadInput = ref<HTMLInputElement | null>(null)
+function openUploadPicker(): void {
+  uploadInput.value?.click()
+}
+function onUploadInput(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  input.value = ''
+  enqueueInspirationFiles(files)
 }
 /** 读取策划页标签跳转参数，只接受合法标签 UUID，并立即清理地址避免误导后续导航。 */
 function applyRouteTagFilter(): boolean {
@@ -1002,6 +1031,7 @@ onMounted(async () => {
   void loadTags()
   if (applyRouteTagFilter()) { void loadPage(); return }
   if (applyUploadedRefresh()) return
+  if (applyUploadSettlementRefresh()) return
   const saved = gallerySnapshot(scopeKey(), history.state.galleryReturnKey)
   if (!saved || saved.key !== history.state.galleryReturnKey || saved.position !== history.state.position) { void loadPage(); return }
   restoring = true
@@ -1168,7 +1198,8 @@ onBeforeUnmount(() => {
       </div>
       <div v-else class="gallery-project-picker-state">{{ t('gallery.management.projectPickerEmpty') }}</div>
     </el-dialog>
-    <CreateFab v-if="!manageMode" class="gallery-create-fab" :label="t('gallery.newImage')" to="/inspirations/new" />
+    <CreateFab v-if="!manageMode" class="gallery-create-fab" :label="t('gallery.newImage')" @select="openUploadPicker" />
+    <input ref="uploadInput" class="gallery-upload-input" type="file" accept="image/*,.heic,.heif" multiple tabindex="-1" aria-hidden="true" @change="onUploadInput" />
     <div v-if="items.length > 5" ref="gridNavTrack" class="gallery-side-nav" :class="{ visible: gridNavVisible, dragging: gridNavDragging }" role="slider" tabindex="0" :aria-label="t('gallery.listPosition')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(gridNavTop * 100)" @pointerdown="startGridNavigation" @pointermove="moveGridNavigation" @pointerup="endGridNavigation" @pointercancel="endGridNavigation" @lostpointercapture="endGridNavigation" @keydown.home.prevent="seekGalleryEdge(0)" @keydown.end.prevent="seekGalleryEdge(1)">
       <span ref="gridNavThumb" class="gallery-side-nav-thumb" :style="{ top: `${gridNavThumbTop}px` }" />
     </div>
@@ -1180,6 +1211,7 @@ onBeforeUnmount(() => {
 .gallery-page-heading { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .gallery-main { padding-top: 14px; }
 .gallery-workspace { --gallery-grid-zoom: 1; }
+.gallery-upload-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 .gallery-grid-zoom { display: block; }
 .gallery-load-sentinel { width: 100%; height: 1px; }
 .gallery-skeleton-grid { margin: 6px 0 0; pointer-events: none; }
