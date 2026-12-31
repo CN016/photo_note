@@ -31,7 +31,7 @@ import { galleryChinaDay, galleryClampMonth, galleryDayAllowed, galleryMonthOf }
 import { GALLERY_KEYBOARD_ACTIVE_CLASS, GALLERY_KEYBOARD_BOTTOM_VAR, galleryKeyboardInset, galleryKeyboardOpen } from '../galleryKeyboard'
 import {
   DEFAULT_GALLERY_COLUMNS, GALLERY_GRID_GAP, GALLERY_MOBILE_GRID_GAP, GALLERY_THUMBNAIL_RADIUS,
-  nearestGalleryColumnCount,
+  galleryClickZoomTarget, nearestGalleryColumnCount,
 } from './galleryGridLayout'
 
 const { t, locale } = useI18n()
@@ -515,12 +515,33 @@ function interceptClick(event: MouseEvent) { if (gesture.consumeClick()) { event
 
 const openingID = ref('')
 let openVersion = 0
-/** 缩放到细列或普通列后，点击图片都直接打开用户点中的那一张；管理模式继续勾选。 */
+let galleryZoomTransitionPending = false
+/** 20/30/35 列点击时退到上一级列数，并将被点击的图片滚到视口中心。 */
+async function zoomOutAroundImage(item: InspirationRecord, targetColumns: number) {
+  if (galleryZoomTransitionPending) return
+  galleryZoomTransitionPending = true
+  try {
+    gridColumns.value = targetColumns
+    gridZoom.value = gridBaseColumns / targetColumns
+    await nextTick()
+    const card = galleryRoot.value?.querySelector<HTMLElement>(`[data-inspiration-card="${item.business_id}"]`)
+    if (card?.isConnected) card.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior })
+  } finally {
+    galleryZoomTransitionPending = false
+  }
+}
+/** 1/2/3/4/5/10 列点击直接打开预览；20/30/35 列先以上一级列数展开并居中；管理模式继续勾选。 */
 function handleGalleryImageClick(event: MouseEvent, item: InspirationRecord) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   if (manageMode.value) {
     event.preventDefault()
     toggleManagedImage(item.business_id)
+    return
+  }
+  const targetColumns = galleryClickZoomTarget(gridColumns.value)
+  if (targetColumns !== null) {
+    event.preventDefault()
+    void zoomOutAroundImage(item, targetColumns)
     return
   }
   void openDetail(event, item)
@@ -595,6 +616,8 @@ const selectedImages = computed(() => items.value.filter(item => selectedImageID
 const selectedImageCount = computed(() => selectedImages.value.length)
 const activeFilterSummary = computed(() => galleryFilterSummary(gallerySearch.value, libraryFilters.value))
 const filtersActive = computed(() => activeFilterSummary.value.active)
+/** 清除筛选入口在筛选生效或图库列数离开默认五列时都显示。 */
+const resetAvailable = computed(() => filtersActive.value || gridColumns.value !== DEFAULT_GALLERY_COLUMNS)
 /** 空结果文案与清除入口共用同一份筛选归纳，避免日期、搜索与项目条件并存时误报“当天无存图”。 */
 const GALLERY_EMPTY_TITLE_KEYS: Record<GalleryEmptyReason, string> = {
   date: 'gallery.emptyDateTitle',
@@ -767,11 +790,13 @@ watch([gallerySearch, sort, libraryFilters], () => {
 watch(colorSearchActive, active => { if (active) sortMenuOpen.value = false })
 watch(() => items.value.length, length => { if (!length) sortMenuOpen.value = false })
 
-/** 清空检索条件后恢复默认的收藏时间倒序。 */
+/** 清空检索条件后恢复默认收藏时间倒序，并把图库缩放恢复到一行五张。 */
 function resetFilters() {
   libraryFilters.value = {}
   gallerySearch.value = createGallerySearchState()
   sort.value = 'created_desc'
+  gridColumns.value = DEFAULT_GALLERY_COLUMNS
+  gridZoom.value = 1
 }
 
 let searchResultScrollTimer: number | undefined
@@ -1067,7 +1092,7 @@ onBeforeUnmount(() => {
 
       <InspirationCalendarSearch v-model:filters="libraryFilters" v-model:month="calendarMonth" :revision="libraryRevision" />
 
-      <GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="filtersActive" toolbar @clear="resetFilters" @search-focus="handleSearchFocus" @search-blur="handleSearchBlur" />
+      <GallerySearchPanel v-model="gallerySearch" :tags="tags" :tags-loading="tagsLoading" :show-clear="resetAvailable" toolbar @clear="resetFilters" @search-focus="handleSearchFocus" @search-blur="handleSearchBlur" />
 
       <div v-if="items.length" class="gallery-meta">
         <div class="gallery-result-summary"><span>{{ filtersActive ? t('gallery.foundCount', { count: total }) : t('gallery.count', { count: total }) }}</span></div>

@@ -852,13 +852,13 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
     expect(clearBody.indexOf("emit('clear')")).toBeLessThan(clearBody.indexOf('nextTick'))
   })
 
-  it('首页以 filtersActive 控制清除入口（含空结果），并通过 @clear="resetFilters" 接入完整重置', () => {
+  it('首页以 resetAvailable 控制清除入口（筛选生效或缩放离开五列），并通过 @clear="resetFilters" 接入完整重置', () => {
     const pageTag = pageSearchPanelTag(page)
     expect(pageTag).not.toContain('searchPanelRef')
     expect(pageTag).toContain('v-model="gallerySearch"')
     expect(pageTag).toContain(':tags="tags"')
     expect(pageTag).toContain(':tags-loading="tagsLoading"')
-    expect(pageTag).toContain(':show-clear="filtersActive"')
+    expect(pageTag).toContain(':show-clear="resetAvailable"')
     expect(pageTag).toContain('@clear="resetFilters"')
     // 属性顺序：v-model → tags → tags-loading → show-clear → toolbar → clear。
     let cursor = 0
@@ -866,7 +866,7 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
       'v-model="gallerySearch"',
       ':tags="tags"',
       ':tags-loading="tagsLoading"',
-      ':show-clear="filtersActive"',
+      ':show-clear="resetAvailable"',
       ' toolbar ',
       '@clear="resetFilters"',
     ]) {
@@ -874,17 +874,20 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
       expect(index, `属性顺序 ${attribute}`).toBeGreaterThanOrEqual(cursor)
       cursor = index + attribute.length
     }
-    // r56：筛选生效就显示，空结果时仍可从工具栏直接清除；不再额外保留同义的 hasAnyFilters 别名。
-    expect(page).toContain(':show-clear="filtersActive"')
+    // 筛选生效或缩放离开五列就显示，空结果时仍可从工具栏直接清除；不再额外保留同义的 hasAnyFilters 别名。
+    expect(page).toContain(':show-clear="resetAvailable"')
     const summary = sliceBetween(page, 'const activeFilterSummary = computed(', 'const filtersActive')
     expect(summary).toContain('galleryFilterSummary(gallerySearch.value, libraryFilters.value)')
     expect(page).toContain('const filtersActive = computed(() => activeFilterSummary.value.active)')
+    expect(page).toContain('const resetAvailable = computed(() => filtersActive.value || gridColumns.value !== DEFAULT_GALLERY_COLUMNS)')
     expect(page).not.toContain('const hasAnyFilters')
     // 清除筛选复用首页完整重置：清空日期/搜索条件、恢复默认排序；搜索框保持常驻。
     const resetBody = sliceBetween(page, 'function resetFilters()', '/** 将双指距离吸附')
     expect(resetBody).toContain('libraryFilters.value = {}')
     expect(resetBody).toContain('gallerySearch.value = createGallerySearchState()')
     expect(resetBody).toContain("sort.value = 'created_desc'")
+    expect(resetBody).toContain('gridColumns.value = DEFAULT_GALLERY_COLUMNS')
+    expect(resetBody).toContain('gridZoom.value = 1')
     expect(resetBody).not.toContain('collapseSearch')
   })
 
@@ -961,7 +964,7 @@ describe('r43 清除筛选样式：图标按钮与 320px 窄屏间距', () => {
     expect(refined).not.toContain('.gallery-search-row.is-toolbar.has-clear')
     expect(panel).toContain('v-if="toolbar && showClear"')
     expect(panel).not.toContain("'has-clear'")
-    expect(page).toContain(':show-clear="filtersActive"')
+    expect(page).toContain(':show-clear="resetAvailable"')
   })
 })
 

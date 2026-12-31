@@ -6,6 +6,7 @@ import {
   GALLERY_GRID_GAP,
   GALLERY_MOBILE_GRID_GAP,
   GALLERY_THUMBNAIL_RADIUS,
+  galleryClickZoomTarget,
   nearestGalleryColumnCount,
 } from './galleryGridLayout'
 
@@ -28,26 +29,49 @@ describe('图库默认网格', () => {
   })
 
   it('缩放结果吸附到允许列数档位', () => {
+    expect(GALLERY_COLUMN_STEPS).toEqual([1, 2, 3, 4, 5, 10, 20, 30, 35])
     expect(nearestGalleryColumnCount(4.4)).toBe(4)
     expect(nearestGalleryColumnCount(7.6)).toBe(10)
     expect(nearestGalleryColumnCount(0)).toBe(5)
     expect(nearestGalleryColumnCount(Number.NaN)).toBe(5)
-    expect(GALLERY_COLUMN_STEPS).toContain(5)
+    expect(nearestGalleryColumnCount(35)).toBe(35)
   })
 
-  it('双指缩放到细列后，单击任意图片直接打开详情，不先收敛列数或要求二次点击', () => {
+  it('1/2/3/4/5/10 列点击直接预览，20/30/35 列点击退到上一级列数', () => {
+    expect(galleryClickZoomTarget(20)).toBe(10)
+    expect(galleryClickZoomTarget(30)).toBe(20)
+    expect(galleryClickZoomTarget(35)).toBe(30)
+    for (const columns of [1, 2, 3, 4, 5, 10]) expect(galleryClickZoomTarget(columns)).toBeNull()
+  })
+
+  it('细列点击按规则分支：高级细列展开并居中，普通列直接打开，且不再出现旧焦点行蓝条', () => {
     const page = source('./GalleryPage.vue')
     const click = sliceBetween(page, 'function handleGalleryImageClick(', '/** 点击只复用列表已发起的后台任务')
+    expect(click).toContain('const targetColumns = galleryClickZoomTarget(gridColumns.value)')
+    expect(click).toContain('void zoomOutAroundImage(item, targetColumns)')
     expect(click).toContain('void openDetail(event, item)')
-    expect(click).not.toContain('gridColumns.value')
-    expect(click).not.toContain('gridZoom.value')
     expect(click).not.toContain('denseGridClickPending')
     expect(click).not.toContain('focusedRowStart')
-    expect(click).not.toContain('scrollIntoView')
+    const zoom = sliceBetween(page, 'async function zoomOutAroundImage(', '/** 点击只复用列表已发起的后台任务')
+    expect(zoom).toContain('gridColumns.value = targetColumns')
+    expect(zoom).toContain('gridZoom.value = gridBaseColumns / targetColumns')
+    expect(zoom).toContain("scrollIntoView({ block: 'center'")
     expect(page).not.toContain('is-zoom-focus')
     expect(page).not.toContain('focusedRowStart')
     expect(page).not.toContain('denseGridClickPending')
     expect(page).not.toContain('gridFocusFrame')
+  })
+
+  it('清除筛选入口在缩放离开五列时显示，并把列数恢复为五列', () => {
+    const page = source('./GalleryPage.vue')
+    const reset = sliceBetween(page, 'function resetFilters()', 'let searchResultScrollTimer')
+    expect(reset).toContain('libraryFilters.value = {}')
+    expect(reset).toContain('gallerySearch.value = createGallerySearchState()')
+    expect(reset).toContain('sort.value = \'created_desc\'')
+    expect(reset).toContain('gridColumns.value = DEFAULT_GALLERY_COLUMNS')
+    expect(reset).toContain('gridZoom.value = 1')
+    expect(page).toContain('const resetAvailable = computed(() => filtersActive.value || gridColumns.value !== DEFAULT_GALLERY_COLUMNS)')
+    expect(page).toContain(':show-clear="resetAvailable"')
   })
 
   it('保留双指缩放、普通单击与管理模式勾选路径', () => {
