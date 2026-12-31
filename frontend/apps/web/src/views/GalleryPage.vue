@@ -112,9 +112,7 @@ const gridNavThumbTop = ref(0)
 const gridNavVisible = ref(false)
 const gridNavTrack = ref<HTMLElement>()
 const gridNavThumb = ref<HTMLElement>()
-const focusedRowStart = ref(-1)
 let gridNavFrame = 0
-let gridFocusFrame = 0
 let gridTouchDistance = 0
 let gridTouchZoom = 1
 let gridBaseColumns = DEFAULT_GALLERY_COLUMNS
@@ -517,35 +515,15 @@ function interceptClick(event: MouseEvent) { if (gesture.consumeClick()) { event
 
 const openingID = ref('')
 let openVersion = 0
-let denseGridClickPending = false
-/** 超过五列时先收敛到可点击尺寸，并将用户点中的同一张图滚到前排供下一次点击。 */
-async function handleGalleryImageClick(event: MouseEvent, item: InspirationRecord) {
+/** 缩放到细列或普通列后，点击图片都直接打开用户点中的那一张；管理模式继续勾选。 */
+function handleGalleryImageClick(event: MouseEvent, item: InspirationRecord) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   if (manageMode.value) {
     event.preventDefault()
     toggleManagedImage(item.business_id)
     return
   }
-  if (gridColumns.value <= 5) { void openDetail(event, item); return }
-  event.preventDefault()
-  if (denseGridClickPending) return
-  const link = event.currentTarget as HTMLElement
-  const itemIndex = items.value.findIndex(record => record.business_id === item.business_id)
-  if (itemIndex < 0) return
-  // 细列下的点选只锚定附近图片组，不假设用户精确命中了真正想看的那张图。
-  const rowStart = Math.floor(itemIndex / 5) * 5
-  const firstRecord = items.value[rowStart]
-  if (!firstRecord) return
-  denseGridClickPending = true
-  gridColumns.value = 5
-  gridZoom.value = gridBaseColumns / 5
-  focusedRowStart.value = rowStart
-  window.clearTimeout(gridFocusFrame)
-  gridFocusFrame = window.setTimeout(() => { focusedRowStart.value = -1 }, 1800)
-  await nextTick()
-  const rowCard = galleryRoot.value?.querySelector<HTMLElement>(`[data-inspiration-card="${firstRecord.business_id}"]`)
-  if (rowCard?.isConnected) rowCard.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior })
-  denseGridClickPending = false
+  void openDetail(event, item)
 }
 /** 点击只复用列表已发起的后台任务，不创建详情接口、下载或解码任务；未完成时等待同一 promise。 */
 async function openDetail(event: MouseEvent, item: InspirationRecord) {
@@ -1078,7 +1056,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', resizeGrid); window.removeEventListener('resize', handleSearchViewportResize); window.visualViewport?.removeEventListener('resize', handleSearchViewportResize)
   window.removeEventListener('resize', updateGalleryKeyboardViewport); window.visualViewport?.removeEventListener('resize', updateGalleryKeyboardViewport); window.visualViewport?.removeEventListener('scroll', updateGalleryKeyboardViewport)
   clearGalleryKeyboard(); document.documentElement.style.removeProperty(GALLERY_KEYBOARD_BOTTOM_VAR)
-  window.removeEventListener('scroll', gesture.cancel, true); window.removeEventListener('scroll', updateGridNavigation); window.removeEventListener('scroll', maybeLoadMore); window.clearTimeout(gridNavFrame); window.clearTimeout(gridFocusFrame); tagsVersion += 1; window.clearInterval(processingTimer); if (searchTimer !== undefined) window.clearTimeout(searchTimer); if (searchResultScrollTimer !== undefined) window.clearTimeout(searchResultScrollTimer); if (searchResultScrollFrame !== undefined) cancelAnimationFrame(searchResultScrollFrame); requestVersion += 1
+  window.removeEventListener('scroll', gesture.cancel, true); window.removeEventListener('scroll', updateGridNavigation); window.removeEventListener('scroll', maybeLoadMore); window.clearTimeout(gridNavFrame); tagsVersion += 1; window.clearInterval(processingTimer); if (searchTimer !== undefined) window.clearTimeout(searchTimer); if (searchResultScrollTimer !== undefined) window.clearTimeout(searchResultScrollTimer); if (searchResultScrollFrame !== undefined) cancelAnimationFrame(searchResultScrollFrame); requestVersion += 1
 })
 </script>
 
@@ -1146,7 +1124,7 @@ onBeforeUnmount(() => {
       <div v-if="error" class="inline-error" role="alert"><span>{{ error }}</span><el-button text :disabled="loading" @click="loadPage(errorPage)">{{ t('gallery.retry') }}</el-button></div>
 
       <ContentZoom v-if="items.length" ref="contentZoom" enabled class="gallery-grid-zoom"><TransitionGroup tag="section" name="gallery-grid" move-class="gallery-grid-move" class="inspiration-grid" :class="{ 'is-dense': gridColumns > 5 }" data-content-zoom-ignore :style="{ '--grid-columns': gridColumns }" :aria-label="t('gallery.title')">
-        <article v-for="(item, index) in items" :key="item.business_id" class="inspiration-card" :class="{ 'is-zoom-focus': focusedRowStart >= 0 && index >= focusedRowStart && index < focusedRowStart + 5, 'is-manage-selected': manageMode && selectedImageIDs.includes(item.business_id) }" tabindex="0" :aria-selected="manageMode ? selectedImageIDs.includes(item.business_id) : undefined" :data-inspiration-card="item.business_id" :style="{ '--card-index': index % 8 }">
+        <article v-for="(item, index) in items" :key="item.business_id" class="inspiration-card" :class="{ 'is-manage-selected': manageMode && selectedImageIDs.includes(item.business_id) }" tabindex="0" :aria-selected="manageMode ? selectedImageIDs.includes(item.business_id) : undefined" :data-inspiration-card="item.business_id" :style="{ '--card-index': index % 8 }">
           <span v-if="manageMode" class="manage-selection-indicator" :class="{ selected: selectedImageIDs.includes(item.business_id) }" aria-hidden="true">
             <el-icon v-if="selectedImageIDs.includes(item.business_id)"><Check /></el-icon>
           </span>
@@ -1266,7 +1244,6 @@ onBeforeUnmount(() => {
 .gallery-side-nav-thumb { position: absolute; top: 0; right: 4px; width: 7px; height: 18px; border-radius: 999px; background: var(--surface-overlay); box-shadow: 0 1px 3px rgb(0 0 0 / 22%), 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); transition: width .16s ease, right .16s ease, box-shadow .16s ease; pointer-events: none; }
 .gallery-side-nav.dragging .gallery-side-nav-thumb { right: 3px; width: 9px; box-shadow: 0 2px 7px rgb(0 0 0 / 28%), 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); }
 .inspiration-card { position: relative; border-radius: var(--gallery-thumbnail-radius, 3px); scroll-margin-top: 78px; -webkit-touch-callout: none; }
-.inspiration-card.is-zoom-focus :deep(.thumbnail-frame) { outline: 3px solid var(--accent); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .gallery-grid-move, .gallery-manage-bar-enter-active, .gallery-manage-bar-leave-active { transition: none; } .gallery-skeleton-card::after { animation: none; } }
 .inspiration-card img { -webkit-user-drag: none; }
 .inspiration-card:focus-visible { outline: none; }
