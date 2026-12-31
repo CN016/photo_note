@@ -1,5 +1,5 @@
-/** 列表详情后台队列：合并同资源任务，限制并发，取消过期条目并释放已准备的像素资源。 */
-export function createDetailPreloadQueue<T>(identity: () => string, dispose: (value: T) => void, concurrency = 2) {
+/** 列表详情后台队列：合并同资源任务，限制并发，取消过期条目并释放已准备的像素资源。并发上限可按平台动态读取。 */
+export function createDetailPreloadQueue<T>(identity: () => string, dispose: (value: T) => void, concurrency: number | (() => number) = 2) {
   type Entry = { promise: Promise<T>; value?: T; cancelled: boolean; run: () => void; reject: (error: Error) => void }
   const entries = new Map<string, Entry>()
   const queue: Entry[] = []
@@ -11,8 +11,12 @@ export function createDetailPreloadQueue<T>(identity: () => string, dispose: (va
   }
   function clear() { for (const [key, entry] of entries) remove(key, entry); queue.length = 0; scope = identity() }
   function ensureScope() { if (scope !== identity()) clear() }
+  const concurrencyLimit = () => {
+    const value = typeof concurrency === 'function' ? Math.floor(concurrency()) : concurrency
+    return Number.isFinite(value) && value > 0 ? value : 1
+  }
   function pump() {
-    while (active < concurrency && queue.length) {
+    while (active < concurrencyLimit() && queue.length) {
       const entry = queue.shift()!
       if (!entry.cancelled) { active++; entry.run() }
     }

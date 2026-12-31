@@ -5,6 +5,7 @@ import { createDetailPreloadQueue } from './detailPreloadQueue'
 import { clearPersistentImages, readPersistentImage, writePersistentImage } from './persistentImageCache'
 import { parseEditorDocument } from '../../../../packages/editor-core/src'
 import { decodeImagePreview, releaseCanvas, renderDocumentPreview } from '../../../../packages/image-processing/src'
+import { isAndroid } from '../../../../packages/platform-adapters'
 
 /** 缓存身份包含账号会话、空间与业务代次，不使用令牌作为键。 */
 function identity(): string { const info = getSessionInfo(); return info ? `${info.session_id}:${info.orgid}:${info.session_version}` : '' }
@@ -35,10 +36,10 @@ export const loadDetailImage = (key: string, version = '') => images.get(key, ve
 export const loadManagedDetailImage = (id: string, key: string, orgid?: number) => managedImages.get(JSON.stringify([id, key, orgid ?? null]))
 
 export interface PreparedInspirationDetail { record: InspirationRecord; image: HTMLImageElement; url: string }
-/** 仅将当前列表需要的预览保留为压缩对象地址；中间原始画布在后台任务结束即释放。 */
+/** 仅将当前列表需要的预览保留为压缩对象地址；中间原始画布在后台任务结束即释放。Android 旧壳代理只有 4 个线程，后台原图预取只保留 1 路，避免挤占列表、缩略图与交互请求。 */
 export const inspirationDetails = createDetailPreloadQueue<PreparedInspirationDetail>(identity, value => {
   value.image.src = ''; URL.revokeObjectURL(value.url)
-})
+}, () => (isAndroid() ? 1 : 2))
 export type InspirationDetailSeed = Pick<InspirationRecord, 'business_id' | 'updated_at' | 'image_key' | 'file_hash' | 'data'>
 export const inspirationDetailKey = (record: InspirationDetailSeed) => JSON.stringify([record.business_id, record.updated_at, record.image_key, record.file_hash, record.data])
 /** 图片内容版本优先使用服务端文件 SHA-256；历史记录缺少摘要时使用记录更新时间兜底。 */

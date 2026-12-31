@@ -6,6 +6,8 @@ import { nativeShell, supportsNotificationMonitor } from '../../../../packages/p
 import type { InspirationProjectSummary, Environment, Organization, OrganizationMember, PortfolioRecord, PortfolioPhoto, PortfolioInput } from './types'
 import type { InspirationLibraryFilters, InspirationGoalStatus, InspirationFacet } from './types'
 import type { ProjectStatus, ProjectStatusCounts, ProjectShotStatus, ProjectShotStatusCounts, ProjectShotState, ProjectReview, ProjectScheduleLink } from './types'
+import { isTransientRequestError } from './types'
+import { withImageNetwork } from './imageNetwork'
 
 /** V1 业务路由统一加版本前缀；环境变量只提供服务主机。 */
 const API_BASE = `${API_REQUEST_ORIGIN}/api/v1`
@@ -65,6 +67,20 @@ async function parseFailure(response: Response): Promise<ApiError> {
   let body: ApiErrorEnvelope | undefined
   try { body = await response.json() as ApiErrorEnvelope } catch { /* 非 JSON 错误仍以 HTTP 状态表达。 */ }
   return new ApiError(body?.error?.code ?? `http_${response.status}`, body?.error?.message ?? response.statusText, response.status, body?.error?.details)
+}
+
+/** 瞬时失败重试间隔；仅用于可安全重放的 GET/HEAD 与公开 GET，有副作用的请求不能自动重放。 */
+const TRANSIENT_RETRY_DELAYS = [350, 900, 1800]
+function isAbortError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: string }).name === 'AbortError'
+}
+/** 等待下一次重试；不占用在途请求计数，空间切换可在等待期间完成并阻止旧请求重试。 */
+async function waitRetryDelay(attempt: number): Promise<void> {
+  await new Promise<void>(resolve => setTimeout(resolve, TRANSIENT_RETRY_DELAYS[attempt]))
+}
+async function waitBeforeRetry(attempt: number, expected: string, auth: boolean): Promise<void> {
+  await waitRetryDelay(attempt)
+  assertSession(expected, auth)
 }
 
 /** 网络错误保留 Refresh Token，只有服务端明确返回未授权才会清除会话。 */
@@ -138,34 +154,61 @@ async function waitForRefreshReplacement(previousToken: string): Promise<string 
   return getRefreshToken()
 }
 
-/** 统一处理 JSON 封套、Bearer 鉴权以及过期 Access Token 的单次重试。 */
+/**
+ * 统一处理 JSON 封套、Bearer 鉴权、过期 Access Token 的单次刷新重试，
+ * 以及 GET/HEAD 在网络中断、限流和服务端瞬时故障后的有界自动重试。
+ * 空间切换、鉴权失败、资源不存在与参数错误不会自动重放。
+ */
 async function request<T>(path: string, init: RequestInit = {}, auth = true, retry = true, apiBase = API_BASE, expected = sessionStamp()): Promise<T> {
-  assertSession(expected, auth)
-  if (auth && requestsPaused) throw new ApiError('space_switch_pending', 'space_switch_pending', 409)
-  const headers = new Headers(init.headers)
-  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  if (auth && accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
-  let response: Response
-  pendingRequests += 1
-  try { response = await fetch(`${apiBase}${path}`, { ...init, headers }) }
-  catch { throw new ApiError('network', 'network', 0) }
-  finally { pendingRequests -= 1 }
-  assertSession(expected, auth)
-  if (response.status === 401 && auth && retry) {
-    const nextToken = await rotateRefreshToken()
+  const method = (init.method || 'GET').toUpperCase()
+  const canRetry = method === 'GET' || method === 'HEAD'
+  for (let attempt = 0; ; attempt += 1) {
     assertSession(expected, auth)
-    if (nextToken) return request<T>(path, init, auth, false, apiBase, expected)
-    throw new ApiError('unauthorized', 'unauthorized', 401)
+    if (auth && requestsPaused) throw new ApiError('space_switch_pending', 'space_switch_pending', 409)
+    const headers = new Headers(init.headers)
+    if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+    if (auth && accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+    let response: Response
+    pendingRequests += 1
+    try { response = await fetch(`${apiBase}${path}`, { ...init, headers }) }
+    catch (error) {
+      if (canRetry && !isAbortError(error) && attempt < TRANSIENT_RETRY_DELAYS.length) {
+        await waitBeforeRetry(attempt, expected, auth)
+        continue
+      }
+      throw new ApiError('network', 'network', 0)
+    }
+    finally { pendingRequests -= 1 }
+    assertSession(expected, auth)
+    if (response.status === 401 && auth && retry) {
+      const nextToken = await rotateRefreshToken()
+      assertSession(expected, auth)
+      if (nextToken) return request<T>(path, init, auth, false, apiBase, expected)
+      throw new ApiError('unauthorized', 'unauthorized', 401)
+    }
+    if (!response.ok) {
+      const failure = await parseFailure(response)
+      if (auth && failure.code === 'environment_unavailable') { clearTokens(); authLossHandler?.() }
+      if (canRetry && isTransientRequestError(failure) && attempt < TRANSIENT_RETRY_DELAYS.length) {
+        await waitBeforeRetry(attempt, expected, auth)
+        continue
+      }
+      throw failure
+    }
+    if (response.status === 204) return undefined as T
+    try {
+      const envelope = await response.json() as ApiEnvelope<T>
+      assertSession(expected, auth)
+      return envelope.data
+    } catch (error) {
+      if (error instanceof ApiError || error instanceof SyntaxError) throw error
+      if (canRetry && !isAbortError(error) && attempt < TRANSIENT_RETRY_DELAYS.length) {
+        await waitBeforeRetry(attempt, expected, auth)
+        continue
+      }
+      throw new ApiError('network', 'network', 0)
+    }
   }
-  if (!response.ok) {
-    const failure = await parseFailure(response)
-    if (auth && failure.code === 'environment_unavailable') { clearTokens(); authLossHandler?.() }
-    throw failure
-  }
-  if (response.status === 204) return undefined as T
-  const envelope = await response.json() as ApiEnvelope<T>
-  assertSession(expected, auth)
-  return envelope.data
 }
 
 /** 带实际字节进度的文件上传，沿用会话代次、空间切换与令牌单次刷新规则。 */
@@ -206,37 +249,78 @@ async function uploadWithProgress(file: Blob, filename: string, progress: (loade
   return envelope.data
 }
 
-/** 二进制文件流保持 Blob 类型、沿用统一的令牌恢复流程，并允许头像读取指定 HTTP 缓存策略。 */
+/**
+ * 二进制文件流保持 Blob 类型、沿用统一的令牌恢复流程，并允许头像读取指定 HTTP 缓存策略。
+ * 网络中断、连接被本机代理重置或响应体读取失败时整段 GET 自动重试；空间切换后不再重放旧请求。
+ */
 async function requestBlob(path: string, retry = true, cache: RequestCache = 'default', expected = sessionStamp()): Promise<Blob> {
-  assertSession(expected, true)
-  if (requestsPaused) throw new ApiError('space_switch_pending', 'space_switch_pending', 409)
-  const headers = new Headers()
-  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
-  let response: Response
-  pendingRequests += 1
-  try { response = await fetch(`${API_BASE}${path}`, { headers, cache }) }
-  catch { throw new ApiError('network', 'network', 0) }
-  finally { pendingRequests -= 1 }
-  assertSession(expected, true)
-  if (response.status === 401 && retry) {
-    if (await rotateRefreshToken()) { assertSession(expected, true); return requestBlob(path, false, cache, expected) }
-    throw new ApiError('unauthorized', 'unauthorized', 401)
+  for (let attempt = 0; ; attempt += 1) {
+    assertSession(expected, true)
+    if (requestsPaused) throw new ApiError('space_switch_pending', 'space_switch_pending', 409)
+    const headers = new Headers()
+    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+    let response: Response
+    pendingRequests += 1
+    try { response = await fetch(`${API_BASE}${path}`, { headers, cache }) }
+    catch (error) {
+      if (!isAbortError(error) && attempt < TRANSIENT_RETRY_DELAYS.length) {
+        await waitBeforeRetry(attempt, expected, true)
+        continue
+      }
+      throw new ApiError('network', 'network', 0)
+    }
+    finally { pendingRequests -= 1 }
+    assertSession(expected, true)
+    if (response.status === 401 && retry) {
+      if (await rotateRefreshToken()) { assertSession(expected, true); return requestBlob(path, false, cache, expected) }
+      throw new ApiError('unauthorized', 'unauthorized', 401)
+    }
+    if (!response.ok) {
+      const failure = await parseFailure(response)
+      if (failure.code === 'environment_unavailable') { clearTokens(); authLossHandler?.() }
+      if (isTransientRequestError(failure) && attempt < TRANSIENT_RETRY_DELAYS.length) {
+        await waitBeforeRetry(attempt, expected, true)
+        continue
+      }
+      throw failure
+    }
+    try {
+      const blob = await response.blob()
+      assertSession(expected, true)
+      return blob
+    } catch (error) {
+      if (error instanceof ApiError) throw error
+      if (!isAbortError(error) && attempt < TRANSIENT_RETRY_DELAYS.length) {
+        await waitBeforeRetry(attempt, expected, true)
+        continue
+      }
+      throw new ApiError('network', 'network', 0)
+    }
   }
-  if (!response.ok) {
-    const failure = await parseFailure(response)
-    if (failure.code === 'environment_unavailable') { clearTokens(); authLossHandler?.() }
-    throw failure
-  }
-  const blob = await response.blob()
-  assertSession(expected, true)
-  return blob
 }
 
-/** 客户文件仍经过分享授权接口，错误返回沿用统一 API 错误，不把失败响应保存成照片。 */
+/** 客户文件仍经过分享授权接口，错误返回沿用统一 API 错误，不把失败响应保存成照片；瞬时失败自动重试。 */
 async function deliveryPublicBlob(path: string, code: string): Promise<Blob> {
-  const response = await fetch(`${API_BASE}${path}`, {headers:deliveryCodeHeaders(code),cache:'no-store'})
-  if (!response.ok) throw await parseFailure(response)
-  return response.blob()
+  for (let attempt = 0; ; attempt += 1) {
+    let response: Response
+    try {
+      response = await fetch(`${API_BASE}${path}`, { headers: deliveryCodeHeaders(code), cache: 'no-store' })
+    } catch (error) {
+      if (!isAbortError(error) && attempt < TRANSIENT_RETRY_DELAYS.length) { await waitRetryDelay(attempt); continue }
+      throw new ApiError('network', 'network', 0)
+    }
+    if (!response.ok) {
+      const failure = await parseFailure(response)
+      if (isTransientRequestError(failure) && attempt < TRANSIENT_RETRY_DELAYS.length) { await waitRetryDelay(attempt); continue }
+      throw failure
+    }
+    try {
+      return await response.blob()
+    } catch (error) {
+      if (!isAbortError(error) && attempt < TRANSIENT_RETRY_DELAYS.length) { await waitRetryDelay(attempt); continue }
+      throw new ApiError('network', 'network', 0)
+    }
+  }
 }
 
 /** 通知令牌签发是可失败的独立操作，403/401/超时都不得触发Web清凭据或刷新。 */
@@ -265,7 +349,7 @@ export const api = {
   deliveryPurge: (id: string, photo_ids: string[], max_rating = 1) => request<{deleted:number}>(`/deliveries/${encodeURIComponent(id)}/purges`, {method:'POST',body:JSON.stringify({photo_ids,max_rating})}),
   deliverySaveOwnerPreload: (id: string, input: DeliveryPreloadInput) => request<{version:number}>(`/deliveries/${encodeURIComponent(id)}/preloads`, {method:'PUT',body:JSON.stringify(input)}),
   deliveryUpload: (id: string, body: FormData, signal?: AbortSignal) => request<{business_id:string}>(`/deliveries/${encodeURIComponent(id)}/photos`,{method:'POST',body,signal}),
-  deliveryFile: (id: string, photo: string, original = false, thumbnail = false) => requestBlob(`/deliveries/${encodeURIComponent(id)}/photos/${encodeURIComponent(photo)}/file?original=${original ? 1 : 0}&thumbnail=${thumbnail ? 1 : 0}`, true, 'no-store'),
+  deliveryFile: (id: string, photo: string, original = false, thumbnail = false) => withImageNetwork(() => requestBlob(`/deliveries/${encodeURIComponent(id)}/photos/${encodeURIComponent(photo)}/file?original=${original ? 1 : 0}&thumbnail=${thumbnail ? 1 : 0}`, true, 'no-store')),
   deliveryCreateExport: (id: string, kind: string, token = '', code = '', photo_ids: string[] = []) => request<import('./delivery').DeliveryExport>(token ? `/delivery-shares/${encodeURIComponent(token)}/exports` : `/deliveries/${encodeURIComponent(id)}/exports`,{method:'POST',headers:token?deliveryCodeHeaders(code):{},body:JSON.stringify({kind,photo_ids})},!token),
   deliveryExportStatus: (id: string, job: string, token = '', code = '') => request<import('./delivery').DeliveryExport>(token ? `/delivery-shares/${encodeURIComponent(token)}/exports/${job}` : `/deliveries/${encodeURIComponent(id)}/exports/${job}`,{headers:token?deliveryCodeHeaders(code):{}},!token),
   deliveryExportFile: (id: string, job: string, token = '', code = '') => token ? deliveryPublicBlob(`/delivery-shares/${encodeURIComponent(token)}/exports/${job}/file`,code) : requestBlob(`/deliveries/${encodeURIComponent(id)}/exports/${job}/file`,true,'no-store'),
@@ -281,7 +365,7 @@ export const api = {
     request(`/delivery-shares/${encodeURIComponent(token)}/receive`, {
       method: 'POST', headers: deliveryCodeHeaders(code), body: JSON.stringify({ batch }),
     }, false),
-  deliveryPublicFile: (token: string, code: string, photo: string, original = false, thumbnail = false) => deliveryPublicBlob(`/delivery-shares/${encodeURIComponent(token)}/photos/${encodeURIComponent(photo)}/file?original=${original?1:0}&thumbnail=${thumbnail?1:0}`, code),
+  deliveryPublicFile: (token: string, code: string, photo: string, original = false, thumbnail = false) => withImageNetwork(() => deliveryPublicBlob(`/delivery-shares/${encodeURIComponent(token)}/photos/${encodeURIComponent(photo)}/file?original=${original?1:0}&thumbnail=${thumbnail?1:0}`, code)),
   /** 作品集接口与灵感图库独立；归属由会话确定。 */
   portfolios() { return request<{items: PortfolioRecord[]}>('/portfolios') },
   portfolio(id: string) { return request<PortfolioRecord>(`/portfolios/${encodeURIComponent(id)}`) },
@@ -390,9 +474,9 @@ export const api = {
   },
   uploadWithProgress,
   /** 带鉴权下载文件字节，不将 storekey 拼成公开 URL；可选 cache 用于显式绕过旧头像缓存。 */
-  thumbnail(storekey: string): Promise<Blob> { return requestBlob(`/files/${encodeURIComponent(storekey)}/thumbnail`) },
+  thumbnail(storekey: string): Promise<Blob> { return withImageNetwork(() => requestBlob(`/files/${encodeURIComponent(storekey)}/thumbnail`)) },
   async download(storekey: string, options: { cache?: RequestCache } = {}): Promise<Blob> {
-    return requestBlob(`/files/${encodeURIComponent(storekey)}`, true, options.cache)
+    return withImageNetwork(() => requestBlob(`/files/${encodeURIComponent(storekey)}`, true, options.cache))
   },
   /** 获取管理用户列表；角色在后端逐请求校验。 */
   consoleUsers(page: number, pageSize = 20, q = '') {
@@ -424,7 +508,7 @@ export const api = {
   managementInspiration(id: string, orgid?: number) { return request<InspirationRecord>(managementPath(id, orgid)) },
   managementSaveInspiration(id: string, patch: Record<string, unknown>, orgid?: number) { return request<InspirationRecord>(managementPath(id, orgid), { method: 'PATCH', body: JSON.stringify(patch) }) },
   managementDeleteInspiration(id: string, orgid?: number) { return request<void>(managementPath(id, orgid), { method: 'DELETE' }) },
-  managementImage(id: string, key: string, orgid?: number) { const path = managementPath(id, orgid, '/file'); return requestBlob(`${path}${path.includes('?') ? '&' : '?'}storekey=${encodeURIComponent(key)}`) },
+  managementImage(id: string, key: string, orgid?: number) { const path = managementPath(id, orgid, '/file'); return withImageNetwork(() => requestBlob(`${path}${path.includes('?') ? '&' : '?'}storekey=${encodeURIComponent(key)}`)) },
   /** 按处理状态分页读取反馈。 */
   consoleFeedbacks(page: number, pageSize = 20, status: '' | 'new' | 'processed' = '') {
     const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) })

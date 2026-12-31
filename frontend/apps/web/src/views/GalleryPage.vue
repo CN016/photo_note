@@ -24,7 +24,7 @@ import GallerySearchPanel from '../components/GallerySearchPanel.vue'
 import { useAuthStore } from '../stores/auth'
 import type { InspirationLibraryFilters, InspirationProjectSummary, ProjectSummary } from '../api/types'
 import { api } from '../api/client'
-import { ApiError, type InspirationRecord, type TagRecord } from '../api/types'
+import { ApiError, isTransientRequestError, type InspirationRecord, type TagRecord } from '../api/types'
 import { createGallerySearchState, galleryEmptyReason, galleryFilterSummary, gallerySearchKind, galleryTagIDsFromQuery, inspirationRequestOptions, type GalleryEmptyReason, type GallerySort, type GallerySearchState } from '../gallerySearch'
 import { galleryChinaDay, galleryClampMonth, galleryDayAllowed, galleryMonthOf } from '../galleryCalendar'
 import { GALLERY_KEYBOARD_ACTIVE_CLASS, GALLERY_KEYBOARD_BOTTOM_VAR, galleryKeyboardInset, galleryKeyboardOpen } from '../galleryKeyboard'
@@ -621,6 +621,38 @@ let requestVersion = 0
 let searchTimer: number | undefined
 let colorSearchQueued = false
 let tagsVersion = 0
+/** 记录最近一次失败的页码，手动重试和自动恢复都必须重拉失败的那一页，不能退回第一页。 */
+const errorPage = ref(1)
+let listRetryTimer: number | undefined
+let listRetryAttempt = 0
+
+function clearListRetry(): void {
+  if (listRetryTimer !== undefined) {
+    window.clearTimeout(listRetryTimer)
+    listRetryTimer = undefined
+  }
+}
+
+/** 网络或服务端瞬时故障后按退避自动重拉失败页；页面不可见或明确离线时等待恢复事件。 */
+function scheduleListRetry(): void {
+  if (listRetryTimer !== undefined || !active.value || document.visibilityState === 'hidden') return
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+  const delay = Math.min(30_000, 3_000 * 2 ** Math.min(listRetryAttempt, 4))
+  listRetryAttempt += 1
+  listRetryTimer = window.setTimeout(() => {
+    listRetryTimer = undefined
+    retryFailedPage()
+  }, delay)
+}
+
+function retryFailedPage(): void {
+  if (!active.value || loading.value || !error.value || document.visibilityState === 'hidden') return
+  void loadPage(errorPage.value)
+}
+
+function retryFailedPageWhenVisible(): void {
+  if (document.visibilityState === 'visible') retryFailedPage()
+}
 
 /** 保留当前分页的详情任务，筛选移除的条目释放对象地址；高清图由缩略图接近视口时再预取。 */
 watch(items, records => {
@@ -635,6 +667,7 @@ function errorText(cause: unknown): string {
 
 /** 按后端分页读取列表；刷新首屏替换结果，继续翻页时追加结果。 */
 async function loadPage(nextPage = 1) {
+  clearListRetry()
   const version = ++requestVersion
   loading.value = true
   loadingMore.value = nextPage > 1
@@ -646,8 +679,17 @@ async function loadPage(nextPage = 1) {
     items.value = nextPage === 1 ? result.items : [...items.value, ...result.items]
     page.value = result.page
     total.value = result.total
+    errorPage.value = result.page
+    listRetryAttempt = 0
     appliedRequest = JSON.parse(JSON.stringify(requestOptions)) as ReturnType<typeof inspirationRequestOptions>
-  } catch (cause) { if (version === requestVersion) error.value = errorText(cause) }
+  } catch (cause) {
+    if (version === requestVersion) {
+      errorPage.value = nextPage
+      error.value = errorText(cause)
+      if (isTransientRequestError(cause)) scheduleListRetry()
+      else listRetryAttempt = 0
+    }
+  }
   finally {
     if (version === requestVersion) {
       loading.value = false
@@ -927,6 +969,7 @@ function chooseSort(value: string): void {
 /** 重试只提交当前图片任务，等待后端确认后刷新列表，防止重复点击。 */
 
 watch(() => [auth.orgid, auth.user?.business_id, auth.sessionVersion], () => {
+  clearListRetry(); listRetryAttempt = 0
   openVersion += 1; menuVersion += 1; openingID.value = ''; clearGallerySnapshot(); clearGalleryDetailSequence(); appliedRequest = null; requestVersion += 1; items.value = []; total.value = 0; libraryFilters.value = {}; gallerySearch.value = createGallerySearchState(); tags.value = []
   if (active.value && route.name === 'gallery') { void loadPage(); void loadTags() }
 })
@@ -953,6 +996,8 @@ onMounted(async () => {
   window.addEventListener('scroll', gesture.cancel, true)
   window.addEventListener('scroll', updateGridNavigation, { passive: true })
   window.addEventListener('scroll', maybeLoadMore, { passive: true })
+  window.addEventListener('online', retryFailedPage)
+  document.addEventListener('visibilitychange', retryFailedPageWhenVisible)
   updateGridNavigation()
   void loadTags()
   if (applyRouteTagFilter()) { void loadPage(); return }
@@ -996,6 +1041,9 @@ onMounted(async () => {
   if (item && card) showImageMenu(item, card, saved.x, saved.y, saved.menuScroll)
 })
 onBeforeUnmount(() => {
+  clearListRetry()
+  window.removeEventListener('online', retryFailedPage)
+  document.removeEventListener('visibilitychange', retryFailedPageWhenVisible)
   alive = false; clearGalleryDetailSequence(); inspirationDetails.clear(); openVersion += 1; menuVersion += 1; disposeMenu?.(); gesture.cancel(); manageMode.value = false; selectedImageIDs.value = []
   window.removeEventListener('resize', resizeGrid); window.removeEventListener('resize', handleSearchViewportResize); window.visualViewport?.removeEventListener('resize', handleSearchViewportResize)
   window.removeEventListener('resize', updateGalleryKeyboardViewport); window.visualViewport?.removeEventListener('resize', updateGalleryKeyboardViewport); window.visualViewport?.removeEventListener('scroll', updateGalleryKeyboardViewport)
@@ -1065,7 +1113,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="error" class="inline-error" role="alert"><span>{{ error }}</span><el-button text :disabled="loading" @click="loadPage(page)">{{ t('gallery.retry') }}</el-button></div>
+      <div v-if="error" class="inline-error" role="alert"><span>{{ error }}</span><el-button text :disabled="loading" @click="loadPage(errorPage)">{{ t('gallery.retry') }}</el-button></div>
 
       <ContentZoom v-if="items.length" ref="contentZoom" enabled class="gallery-grid-zoom"><TransitionGroup tag="section" name="gallery-grid" move-class="gallery-grid-move" class="inspiration-grid" :class="{ 'is-dense': gridColumns > 5 }" data-content-zoom-ignore :style="{ '--grid-columns': gridColumns }" :aria-label="t('gallery.title')">
         <article v-for="(item, index) in items" :key="item.business_id" class="inspiration-card" :class="{ 'is-zoom-focus': focusedRowStart >= 0 && index >= focusedRowStart && index < focusedRowStart + 5, 'is-manage-selected': manageMode && selectedImageIDs.includes(item.business_id) }" tabindex="0" :aria-selected="manageMode ? selectedImageIDs.includes(item.business_id) : undefined" :data-inspiration-card="item.business_id" :style="{ '--card-index': index % 8 }">

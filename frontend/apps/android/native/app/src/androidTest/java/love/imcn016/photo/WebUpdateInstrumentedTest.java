@@ -43,6 +43,8 @@ public class WebUpdateInstrumentedTest {
     private volatile String lastApiBody = "";
     private volatile String lastApiAuthorization = "";
     private volatile String lastApiCookie = "";
+    private volatile CountDownLatch slowArrived;
+    private volatile CountDownLatch slowRelease;
     private final AtomicInteger feedRequests = new AtomicInteger();
     private final ExecutorService server = Executors.newCachedThreadPool();
     @Before public void prepare() throws Exception {
@@ -70,7 +72,7 @@ public class WebUpdateInstrumentedTest {
             public PrivateKey getPrivateKey(String selected) { return privateKey; }
         }};
         SSLContext listenerContext = SSLContext.getInstance("TLS"); listenerContext.init(keyManagers, null, null);
-        tls = (SSLServerSocket)listenerContext.getServerSocketFactory().createServerSocket(0, 10, InetAddress.getByName("127.0.0.1"));
+        tls = (SSLServerSocket)listenerContext.getServerSocketFactory().createServerSocket(0, 64, InetAddress.getByName("127.0.0.1"));
         tls.setEnabledProtocols(new String[]{"TLSv1.2"});
         tls.setEnabledCipherSuites(new String[]{"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"});
         base = "https://127.0.0.1:" + tls.getLocalPort();
@@ -112,6 +114,9 @@ public class WebUpdateInstrumentedTest {
                 while (remaining-- > 0) { int value = input.read(); if (value < 0) throw new EOFException(); body.append((char)value); }
                 lastApiPath = request; lastApiBody = body.toString();
                 lastApiAuthorization = requestHeaders.getOrDefault("authorization",""); lastApiCookie = requestHeaders.getOrDefault("cookie","");
+            }
+            if (request.contains("/api/v1/slow ") && slowRelease != null) {
+                try { slowArrived.countDown(); slowRelease.await(10, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
             }
             if (request.contains("/latest.json ")) feedRequests.incrementAndGet();
             boolean auth = request.contains("/api/v1/auth/");
@@ -272,6 +277,34 @@ public class WebUpdateInstrumentedTest {
             assertEquals("Bearer fixture-token",lastApiAuthorization); assertEquals("",lastApiCookie);
             HttpURLConnection cross = (HttpURLConnection)new URL(local.origin()+"/api/v1/test").openConnection(); cross.setRequestProperty("Cookie","photo_nini_local="+token); cross.setRequestProperty("Origin","https://attacker.invalid"); assertEquals(403,cross.getResponseCode()); cross.disconnect();
         }
+    }
+    /** 旧壳固定 4 线程时，慢图片请求会占满本机代理并饿死列表/控制接口；新线程池必须保留响应通道。 */
+    @Test public void localServerKeepsControlRequestsResponsiveDuringSlowTransfers() throws Exception {
+        WebBundleUpdater updater = new WebBundleUpdater(isolated, config()); updater.prepare((p,n)->{}); updater.confirm();
+        try (LocalWebServer local = new LocalWebServer(isolated, updater)) {
+            String cookie = "photo_nini_local=" + local.startHeaders().get("X-Photo-Nini-Bootstrap");
+            int slowCount = 8;
+            slowArrived = new CountDownLatch(slowCount); slowRelease = new CountDownLatch(1);
+            ExecutorService clients = Executors.newCachedThreadPool();
+            List<Future<Integer>> slow = new ArrayList<>();
+            for (int index = 0; index < slowCount; index++) slow.add(clients.submit(() -> requestStatus(local.origin() + "/api/v1/slow", cookie)));
+            try {
+                assertTrue("慢请求应并发进入上游，而不是被 4 个代理线程阻塞", slowArrived.await(8, TimeUnit.SECONDS));
+                Future<Integer> fast = clients.submit(() -> requestStatus(local.origin() + "/api/v1/test", cookie));
+                assertEquals("慢请求未结束时列表等控制接口仍应响应", 200, fast.get(5, TimeUnit.SECONDS).intValue());
+            } finally {
+                slowRelease.countDown();
+                for (Future<Integer> item : slow) item.get(10, TimeUnit.SECONDS);
+                clients.shutdownNow();
+                slowRelease = null;
+            }
+        }
+    }
+    private int requestStatus(String target, String cookie) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection)new URL(target).openConnection();
+        connection.setConnectTimeout(5000); connection.setReadTimeout(20000);
+        connection.setRequestProperty("Cookie", cookie);
+        try { return connection.getResponseCode(); } finally { connection.disconnect(); }
     }
     /** 在网页收到登录结果之前，HTTP代理必须完成加密落盘；网络故障和旧401不能清除新会话。 */
     @Test public void proxyPersistsBeforeResponseAndLogoutWins() throws Exception {

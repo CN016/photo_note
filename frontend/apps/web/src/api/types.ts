@@ -619,6 +619,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 判断请求失败是否值得原样重试。
+ * 仅网络中断、超时、限流与服务端瞬时故障可重试；鉴权失败、资源不存在、参数错误或空间切换不能自动重放。
+ */
+export function isTransientRequestError(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === 'network' || error.status === 408 || error.status === 429 || (error.status >= 500 && error.status <= 599))
+}
+
 /** 独立作品集及公开作品照片的稳定接口字段。 */
 export interface PortfolioRecord { business_id: string; title: string; description: string; tag_ids: string[]; share_enabled: boolean; cover_image_key?: string }
 export interface PortfolioPhoto { business_id: string; image_key: string; title: string; tag_ids: string[]; sort_order: number; image_metadata: InspirationImageMetadata }

@@ -12,6 +12,7 @@ import {
   analyzeImageColors, decodeImagePreview, makeWorkingJpeg, previewObjectUrl, readInspirationImageMetadata, releaseCanvas,
 } from '../../../../packages/image-processing/src'
 import { createUploadItem, isUploadItemRetryable, runWithConcurrency, INSPIRATION_UPLOAD_CONCURRENCY, type InspirationUploadItem } from '../inspiration-upload/uploadQueue'
+import { isAndroid } from '../../../../packages/platform-adapters'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -158,7 +159,8 @@ async function uploadAll(targets?: InspirationUploadItem[]): Promise<void> {
   if (!pending.length) return
   uploading.value = true
   try {
-    await runWithConcurrency(pending, INSPIRATION_UPLOAD_CONCURRENCY, uploadItem)
+      // Android 旧壳的本机代理只有 4 个线程；上传同样限制为 2 路，避免长上传占满代理并饿死列表与图片请求。
+      await runWithConcurrency(pending, isAndroid() ? 2 : INSPIRATION_UPLOAD_CONCURRENCY, uploadItem)
   } finally {
     uploading.value = false
   }

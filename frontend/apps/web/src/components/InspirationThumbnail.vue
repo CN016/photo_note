@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { InspirationRecord } from '../api/types'
+import { isTransientRequestError } from '../api/types'
 import { anchorToView, clampAnchorLabelScale, parseEditorDocument, type EditorDocument } from '../../../../packages/editor-core/src'
 import { decodeImagePreview, releaseCanvas, renderDocumentPreview } from '../../../../packages/image-processing/src'
 import { loadThumbnail } from '../images/thumbnails'
@@ -44,6 +45,9 @@ let detailObserver: IntersectionObserver | null = null
 let previewVersion = 0
 let detailVersion = 0
 let detailRequested = false
+let retryTimer: number | undefined
+let retryAttempt = 0
+let retryableFailure = false
 
 const listDocumentData = computed(() => parseEditorDocument(props.record.data ?? {}))
 const documentData = computed(() => resolvedDocument.value ?? listDocumentData.value)
@@ -110,10 +114,41 @@ function detailImageLoaded(event: Event): void {
   detailLoaded()
 }
 
+/** 清除尚未触发的自动恢复定时器，避免切换记录或卸载后继续请求旧图片。 */
+function clearImageRetry(): void {
+  if (retryTimer !== undefined) {
+    window.clearTimeout(retryTimer)
+    retryTimer = undefined
+  }
+}
+
+/** 瞬时网络失败后按退避在后台恢复；离线或页面不可见时等待 online/visibility 事件。 */
+function scheduleImageRetry(): void {
+  if (retryTimer !== undefined || !element.value || document.visibilityState === 'hidden') return
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+  const delay = Math.min(30_000, 3_000 * 2 ** Math.min(retryAttempt, 4))
+  retryAttempt += 1
+  retryTimer = window.setTimeout(() => {
+    retryTimer = undefined
+    if (element.value && failed.value) void loadPreview()
+  }, delay)
+}
+
+function retryFailedImage(): void {
+  if (!element.value || !failed.value || !retryableFailure) return
+  void loadPreview()
+}
+
+function retryFailedImageWhenVisible(): void {
+  if (document.visibilityState === 'visible') retryFailedImage()
+}
+
 /** 先绘制低清预览；高清图加载完成后仅用透明度交接像素，避免布局跳动。 */
 async function loadPreview(): Promise<void> {
   const version = ++previewVersion
+  clearImageRetry()
   failed.value = false
+  retryableFailure = false
   try {
     let blob = await (props.loadImage ? props.loadImage(imageKey.value) : loadThumbnail(imageKey.value, props.record.file_hash || ''))
     if (props.showAnchors) {
@@ -130,8 +165,13 @@ async function loadPreview(): Promise<void> {
     if (version !== previewVersion) { URL.revokeObjectURL(url); return }
     if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
     previewUrl.value = url
-  } catch {
-    if (version === previewVersion) failed.value = true
+    retryAttempt = 0
+  } catch (error) {
+    if (version === previewVersion) {
+      failed.value = true
+      retryableFailure = isTransientRequestError(error)
+      if (retryableFailure) scheduleImageRetry()
+    }
   }
 }
 
@@ -175,6 +215,7 @@ function observeDetail(): void {
 }
 
 function resetImages(): void {
+  clearImageRetry()
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
   previewUrl.value = null
   detailUrl.value = null
@@ -182,6 +223,8 @@ function resetImages(): void {
   detailReady.value = false
   resolvedDocument.value = null
   detailRequested = false
+  retryAttempt = 0
+  retryableFailure = false
   detailVersion += 1
 }
 
@@ -191,6 +234,8 @@ watch(() => `${imageKey.value}:${props.record.file_hash || ''}:${props.record.up
 })
 
 onMounted(() => {
+  window.addEventListener('online', retryFailedImage)
+  document.addEventListener('visibilitychange', retryFailedImageWhenVisible)
   if (element.value) {
     const measure = () => { frameSize.value = { width: element.value!.clientWidth, height: element.value!.clientHeight } }
     measure()
@@ -201,6 +246,9 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  clearImageRetry()
+  window.removeEventListener('online', retryFailedImage)
+  document.removeEventListener('visibilitychange', retryFailedImageWhenVisible)
   previewVersion += 1
   detailVersion += 1
   resizeObserver?.disconnect()

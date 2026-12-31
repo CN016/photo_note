@@ -7,13 +7,23 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** 仅监听127.0.0.1的私有资源服务；固定来源保留登录态，随机HttpOnly凭据阻止其他应用读取页面或代理API。 */
 public final class LocalWebServer implements AutoCloseable {
     private final Context context;
     private final WebBundleUpdater bundles;
     private final ServerSocket listener;
-    private final ExecutorService workers = new ThreadPoolExecutor(4, 4, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32));
+    // 每个代理请求都会阻塞等待远端或浏览器 I/O；固定 4 线程会被大图下载和上传占满，导致列表与静态资源排队或断开。
+    // 使用可伸缩线程池承载阻塞 I/O：常态 8 线程、突发最多 32 线程，空闲线程自动回收，避免无界创建线程。
+    private final ThreadPoolExecutor workers = new ThreadPoolExecutor(8, 32, 60, TimeUnit.SECONDS, new SynchronousQueue<>(), new ThreadFactory() {
+        private final AtomicInteger sequence = new AtomicInteger();
+        @Override public Thread newThread(Runnable runnable) {
+            Thread thread = new Thread(runnable, "web-request-" + sequence.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        }
+    });
     private final String token;
     private final String origin;
     private final SessionVault vault;
@@ -26,7 +36,8 @@ public final class LocalWebServer implements AutoCloseable {
         int port = preferences.getInt("port", 0);
         // 端口被占用时拒绝启动，不能静默切换来源导致用户看似丢失登录态。
         listener = new ServerSocket(); listener.setReuseAddress(true);
-        listener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 32);
+        workers.allowCoreThreadTimeOut(true);
+        listener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 128);
         origin = "http://127.0.0.1:" + listener.getLocalPort();
         if (!preferences.edit().putInt("port", listener.getLocalPort()).putString("token", token).commit()) throw new IOException("state");
         Thread accept = new Thread(() -> {

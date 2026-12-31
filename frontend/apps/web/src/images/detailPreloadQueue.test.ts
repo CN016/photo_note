@@ -44,4 +44,16 @@ describe('列表详情预加载队列', () => {
     expect(queue.peek('one')).toBeUndefined()
     await expect(queue.preload('one', async () => 'ready')).resolves.toBe('ready')
   })
+  it('并发上限可以按平台动态读取，Android 旧壳可收紧原图预取', async () => {
+    let limit = 1
+    const finish: Array<() => void> = []
+    const queue = createDetailPreloadQueue<string>(() => 'scope', vi.fn(), () => limit)
+    const load = vi.fn(() => new Promise<string>(resolve => finish.push(() => resolve('ready'))))
+    const first = queue.preload('one', load), second = queue.preload('two', load)
+    await turn(); expect(load).toHaveBeenCalledTimes(1)
+    limit = 2
+    finish.shift()!(); await turn(); expect(load).toHaveBeenCalledTimes(2)
+    finish.forEach(done => done())
+    await Promise.all([first, second])
+  })
 })
