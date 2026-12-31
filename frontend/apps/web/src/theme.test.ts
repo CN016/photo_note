@@ -2,20 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { LIGHT_PALETTES, normalizeLightPalette } from './theme'
 
 const irisTokens = {
-  page: '#f3f2f8',
+  page: '#ffffff',
   accent: '#009AFF',
   accentHover: '#008AE6',
   accentPressed: '#007ACC',
   accentInk: '#04131F',
-  ink: '#1c1c1e',
-  inkSoft: '#3a3a3c',
+  ink: '#111111',
+  inkSoft: '#2c2c2e',
   muted: '#6e6e73',
   success: '#26734d',
   warning: '#9a6100',
   danger: '#c92a1f',
 }
 
-/** 计算 WCAG 相对亮度与对比度，防止视觉统一后遗漏淡紫蓝文字的可读性。 */
+/** 计算 WCAG 相对亮度与对比度，防止视觉统一后遗漏白底蓝强调文字的可读性。 */
 function contrastRatio(foreground: string, background: string): number {
   const luminance = (hex: string) => {
     const channels = [1, 3, 5].map(index => Number.parseInt(hex.slice(index, index + 2), 16) / 255)
@@ -27,7 +27,7 @@ function contrastRatio(foreground: string, background: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
-describe('淡紫背景与 #009AFF 强调浅色主题', () => {
+describe('白色背景与 #009AFF 强调浅色主题', () => {
   it('旧绿/青/金/蓝/天空蓝色盘统一收束为 iris', () => {
     expect(LIGHT_PALETTES).toEqual(['iris'])
     expect(normalizeLightPalette('iris')).toBe('iris')

@@ -467,7 +467,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* 项目列表使用参考图的浅紫灰背景、白色圆角卡片、淡紫蓝图标与分段筛选；状态语义保持现有流程。 */
+/* 项目列表使用白底、黑色文字、蓝色图标与白色圆角卡片；状态语义保持现有流程。 */
 .projects-main { min-height: 100svh; padding-top: 24px; padding-bottom: 84px; }
 .projects-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
 .projects-heading h1 { margin: 0; color: var(--ink); font-size: clamp(28px, 3vw, 36px); font-weight: 700; letter-spacing: -.03em; line-height: 1.12; }
@@ -499,14 +499,14 @@ onBeforeUnmount(() => {
 .project-status-filters .is-in_progress { --status-tone: var(--warning); }
 .project-status-filters .is-completed { --status-tone: var(--success); }
 .projects-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
-.project-card { display: flex; min-width: 0; flex-direction: column; padding: 8px 10px 6px 12px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 6px 18px rgb(80 82 130 / 6%); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: box-shadow .2s ease, transform .2s ease; }
-.project-card:hover { box-shadow: 0 2px 4px rgb(30 30 60 / 5%), 0 10px 26px rgb(80 82 130 / 10%); }
+.project-card { display: flex; min-width: 0; flex-direction: column; padding: 8px 10px 6px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 3%); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: box-shadow .2s ease, transform .2s ease; }
+.project-card:hover { box-shadow: 0 2px 8px rgb(0 0 0 / 6%); }
 .project-card-head { display: flex; min-width: 0; min-height: 16px; align-items: center; gap: 4px; }
 .project-card-link { display: flex; min-width: 0; flex: 1; align-items: center; color: inherit; text-decoration: none; }
 .project-card-link strong { min-width: 0; overflow: hidden; color: var(--ink); font-size: 14.5px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
 .project-card-menu { flex: 0 0 auto; align-self: center; margin: -7px -6px -7px 0; }
-.project-card-menu :deep(.el-button) { width: 32px; height: 32px; min-width: 32px; min-height: 32px; border-radius: 50%; color: var(--muted); }
-.project-card-menu :deep(.el-button:hover) { background: var(--surface-soft); color: var(--ink); }
+.project-card-menu :deep(.el-button) { width: 32px; height: 32px; min-width: 32px; min-height: 32px; border-radius: 50%; color: var(--accent); }
+.project-card-menu :deep(.el-button:hover) { background: var(--accent-soft); color: var(--accent-hover); }
 .project-card-details { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 1px 14px; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.25; }
 .project-card-detail { display: inline-flex; min-width: 0; align-items: center; gap: 4px; }
 .project-card-detail > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

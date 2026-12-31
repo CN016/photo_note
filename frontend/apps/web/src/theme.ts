@@ -10,12 +10,12 @@ const selectedTheme = shallowRef<ColorTheme>('light')
 /** 桌面侧栏与手机顶栏可能同时挂载，所有切换入口共享状态，避免图标与当前主题不一致。 */
 export function useColorTheme() { return readonly(selectedTheme) }
 
-/** iris 淡紫背景是唯一浅色色盘，强调蓝由主题层统一为用户指定的 #009AFF（深浅主题同色）；旧版色盘记录和未知值都回退到 iris。 */
+/** iris 为兼容旧记录的色盘标识：浅色统一使用白色背景与用户指定的 #009AFF 强调，未知值都回退到该标识。 */
 export function normalizeLightPalette(value: string | null): LightPalette {
   return LIGHT_PALETTES.includes(value as LightPalette) ? value as LightPalette : 'iris'
 }
 
-/** 启动时恢复明暗模式；浅色统一使用 iris 淡紫背景与参考图二靛蓝强调，旧色盘记录不再生效。 */
+/** 启动时恢复明暗模式；浅色统一使用白色背景与蓝色强调，旧色盘记录不再生效。 */
 export function initializeTheme(): ColorTheme {
   const saved = localStorage.getItem(THEME_KEY)
   const theme: ColorTheme = saved === 'dark' ? 'dark' : 'light'
@@ -31,7 +31,7 @@ export function toggleTheme(): ColorTheme {
   return next
 }
 
-/** 同步站点、组件库和浏览器顶栏；浅色固定为 iris 色盘，强调蓝等颜色全部由 CSS 令牌提供。 */
+/** 同步站点、组件库和浏览器顶栏；浅色固定为白底蓝强调，颜色全部由 CSS 令牌提供。 */
 function applyTheme(theme: ColorTheme): void {
   const root = document.documentElement
   root.dataset.theme = theme

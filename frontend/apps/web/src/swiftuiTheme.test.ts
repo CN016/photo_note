@@ -17,7 +17,7 @@ describe('全站 SwiftUI / #009AFF 主题层', () => {
     expect(swiftui).toBeGreaterThan(refined)
   })
 
-  it('覆盖全部浅色色盘、暗色主题、系统字体、淡紫背景与 #009AFF 强调令牌', () => {
+  it('覆盖全部浅色色盘、暗色主题、系统字体、白色背景与 #009AFF 强调令牌', () => {
     const theme = source('src/swiftui-theme.css')
     for (const token of [
       "data-theme='light'",
@@ -25,10 +25,11 @@ describe('全站 SwiftUI / #009AFF 主题层', () => {
       "data-theme='dark'",
       '--font-ui: -apple-system, BlinkMacSystemFont',
       '--font-editorial:',
-      '--iris: #8e9bee',
-      '--page: #f3f2f8',
-      '--app-header-color: #f3f7fe',
-      '--app-header-color: #0f1217',
+      '--iris: #009AFF',
+      '--page: #ffffff',
+      '--page: #000000',
+      '--app-header-color: #ffffff',
+      '--app-header-color: #000000',
       '--accent: #009AFF',
       '--accent-hover: #008AE6',
       '--accent-pressed: #007ACC',
@@ -38,6 +39,7 @@ describe('全站 SwiftUI / #009AFF 主题层', () => {
       '--button-ink: #04131F',
       '--focus: #009AFF',
       '--on-accent: #ffffff',
+      '--radius-control: 12px',
       '--radius-card: 22px',
       '--chart-1: #009AFF',
       '--accent-hover: #33ADFF',
@@ -48,7 +50,7 @@ describe('全站 SwiftUI / #009AFF 主题层', () => {
       '--focus: #009AFF',
       '--chart-1: #009AFF',
       '--el-radio-button-checked-text-color: var(--accent-ink)',
-      '--glass-bg: linear-gradient(180deg, rgb(255 255 255 / 97%)',
+      '--glass-bg: #ffffff',
     ]) expect(theme).toContain(token)
     for (const stale of [
       '--accent: #007AFF',
@@ -63,11 +65,17 @@ describe('全站 SwiftUI / #009AFF 主题层', () => {
       '--chart-1: #5565DF',
       '--chart-1: #007AFF',
     ]) expect(theme).not.toContain(stale)
+    expect(theme).not.toContain('--page: #f3f2f8')
+    expect(theme).not.toContain('--iris: #8e9bee')
   })
 
-  it('共享界面组件使用同一套圆角、玻璃、侧栏和移动底栏规则', () => {
+  it('共享界面组件使用同一套圆角、白底控件、侧栏和移动底栏规则', () => {
     const theme = source('src/swiftui-theme.css')
     expect(theme).toContain('body .primary-button')
+    expect(theme).toContain('body .el-button .el-icon { font-size: 15px; color: var(--accent); }')
+    expect(theme).toContain('min-height: 36px !important;')
+    expect(theme).toContain('body .icon-button,')
+    expect(theme).toContain('width: 36px; height: 36px; min-width: 36px; min-height: 36px;')
     expect(theme).toContain('body .mobile-navigation-bar')
     expect(theme).toContain('border-radius: 0 !important;')
     expect(theme).toContain('bottom: 0 !important;')
@@ -79,7 +87,7 @@ describe('全站 SwiftUI / #009AFF 主题层', () => {
     expect(theme).toContain('body .schedule-share-card')
   })
 
-  it('统计图读取全站主题的淡紫蓝色板而不是旧的绿/米色硬编码', () => {
+  it('统计图读取全站主题的蓝色板而不是旧的绿/米色硬编码', () => {
     const chart = source('src/components/StatisticsChart.vue')
     expect(chart).toContain('--chart-${index + 1}')
     expect(chart).not.toContain('#7fa995')

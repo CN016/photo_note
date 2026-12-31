@@ -18,7 +18,7 @@ let chart: echarts.ECharts | null = null
 let observer: ResizeObserver | null = null
 let themeObserver: MutationObserver | null = null
 
-/** 从当前主题变量读取颜色，使深浅模式切换时图表与页面、淡紫蓝主色一致。 */
+  /** 从当前主题变量读取颜色，使深浅模式切换时图表与页面、蓝色主色一致。 */
 function palette() {
   const styles = getComputedStyle(document.documentElement)
   const accent = styles.getPropertyValue('--accent').trim() || '#009AFF'

@@ -1,8 +1,8 @@
 /*
  * 全站 SwiftUI / HIG 主题层。
  *
- * 浅色保留淡紫背景、浅灰白背景和白色分组卡片，图标与交互强调蓝统一为用户指定的 #009AFF；
- * 深色沿用同一 #009AFF，保证深色背景与选中态上的可读性；
+ * 浅色采用白色背景、黑色正文、白色分组卡片与用户指定的 #009AFF 蓝色图标/重点文字；
+ * 深色沿用同一 #009AFF，并改为中性近黑背景；
  * 亮蓝底上的文字、图标使用深墨色 --accent-ink，主按钮在明暗两种主题下均保持 #009AFF + 深墨字，
  * 避免白字在亮蓝底上对比度不足。
  * 系统字体、语义层级、材质、圆角和触控规则在这里统一到全部业务页面。该文件在玻璃、详情和
@@ -10,30 +10,28 @@
  * 画布内容、账本分类色和业务状态数据。
  */
 
-/* 浅色：保留参考图的淡紫灰背景与白色卡片，强调蓝统一为用户指定的 #009AFF。 */
+/* 浅色：白底、黑字、蓝色图标与重点文字，卡片保持白色并使用克制的细边框。 */
 :root[data-theme='light'],
 :root[data-theme='light'][data-palette] {
   color-scheme: light;
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --font-editorial: "Times New Roman", "Songti SC", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", "SimSun", Georgia, serif;
-  --iris: #8e9bee;
-  --iris-soft: #c6ccfa;
-  --iris-deep: #6e7de3;
-  --page: #f3f2f8;
-  /* 状态栏/浏览器主题条的纯色取页面顶部实际主色；页面主体仍保留渐变。 */
-  --app-header-color: #f3f7fe;
-  --page-gradient:
-    radial-gradient(92% 54% at 50% -10%, rgb(199 203 246 / 52%) 0%, transparent 60%),
-    linear-gradient(180deg, #f7f6fb 0%, #f3f2f8 40%, #f1f0f6 100%);
+  --iris: #009AFF;
+  --iris-soft: #E6F5FF;
+  --iris-deep: #007ACC;
+  --page: #ffffff;
+  /* 状态栏/浏览器主题条与页面头部一致，浅色为纯白。 */
+  --app-header-color: #ffffff;
+  --page-gradient: #ffffff;
   --surface: #ffffff;
   --surface-overlay: #ffffff;
-  --surface-soft: #f6f5fa;
-  --surface-muted: #e7e6ee;
-  --ink: #1c1c1e;
-  --ink-soft: #3a3a3c;
+  --surface-soft: #f7f8fa;
+  --surface-muted: #eef0f3;
+  --ink: #111111;
+  --ink-soft: #2c2c2e;
   --muted: #6e6e73;
-  --line: rgb(60 60 67 / 12%);
-  --line-strong: rgb(60 60 67 / 22%);
+  --line: rgb(17 17 17 / 8%);
+  --line-strong: rgb(17 17 17 / 16%);
   --accent: #009AFF;
   --accent-hover: #008AE6;
   --accent-pressed: #007ACC;
@@ -41,80 +39,78 @@
   --accent-ink: #04131F;
   --on-accent: #ffffff;
   --on-success: #ffffff;
-  --sage: #ebecfb;
+  --sage: #f2f9ff;
   --sage-ink: #009AFF;
   --blue: #E6F5FF;
-  --mood-one: #e8e9fa;
-  --mood-hill: #9da7ef;
-  --mood-two: #f1f1f8;
-  --mood-leaf: #8b97e8;
-  --mood-five: #e9e9f6;
-  --mood-arch: #b4baf3;
+  --mood-one: #f2f9ff;
+  --mood-hill: #9bd4ff;
+  --mood-two: #f7f8fa;
+  --mood-leaf: #6fc1ff;
+  --mood-five: #f5f8fb;
+  --mood-arch: #b5deff;
   --success: #26734d;
   --success-soft: #e5f2eb;
   --warning: #9a6100;
   --warning-soft: #fbf0dd;
   --danger: #c92a1f;
   --danger-soft: #fbeae8;
-  --shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 18px 44px rgb(80 82 130 / 9%);
-  --soft-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 8px 24px rgb(80 82 130 / 7%);
+  --shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  --soft-shadow: 0 1px 2px rgb(0 0 0 / 3%);
   --focus: #009AFF;
-  --radius-control: 14px;
+  --radius-control: 12px;
   --radius-card: 22px;
   --radius-overlay: 28px;
   --glass-blur: 24px;
   --glass-saturation: 145%;
   --glass-noise: none;
-  --glass-bg: linear-gradient(180deg, rgb(255 255 255 / 97%) 0%, rgb(252 252 255 / 94%) 100%);
-  --glass-bg-strong: linear-gradient(180deg, rgb(255 255 255 / 99%) 0%, rgb(253 253 255 / 97%) 100%);
-  --glass-bg-subtle: linear-gradient(180deg, rgb(255 255 255 / 92%) 0%, rgb(250 250 255 / 88%) 100%);
-  --glass-control: rgb(255 255 255 / 96%);
-  --glass-border: rgb(60 60 67 / 9%);
-  --glass-edge: rgb(255 255 255 / 95%);
-  --glass-shade: rgb(62 68 118 / 8%);
-  --glass-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 14px 38px rgb(80 82 130 / 9%);
-  --glass-shadow-raised: 0 2px 4px rgb(30 30 60 / 5%), 0 26px 64px rgb(80 82 130 / 13%);
-  --ambient-a: rgb(190 196 245 / 30%);
-  --ambient-a-soft: rgb(190 196 245 / 12%);
-  --ambient-b: rgb(226 225 248 / 28%);
-  --ambient-b-soft: rgb(226 225 248 / 10%);
+  --glass-bg: #ffffff;
+  --glass-bg-strong: #ffffff;
+  --glass-bg-subtle: #f7f8fa;
+  --glass-control: #ffffff;
+  --glass-border: rgb(17 17 17 / 8%);
+  --glass-edge: #ffffff;
+  --glass-shade: rgb(0 0 0 / 4%);
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 3%);
+  --glass-shadow-raised: 0 4px 16px rgb(0 0 0 / 7%);
+  --ambient-a: transparent;
+  --ambient-a-soft: transparent;
+  --ambient-b: transparent;
+  --ambient-b-soft: transparent;
   --button-bg: #009AFF;
   --button-bg-hover: #008AE6;
   --button-bg-pressed: #007ACC;
   --button-ink: #04131F;
   --chart-1: #009AFF;
-  --chart-2: #7b89e6;
-  --chart-3: #a3aef0;
-  --chart-4: #c9cff8;
+  --chart-2: #5db9ff;
+  --chart-3: #a6d9ff;
+  --chart-4: #d6eeff;
   --chart-5: #7c88a8;
   --chart-6: #9d8bc0;
   --chart-7: #c59a9a;
   --chart-8: #7fa8a3;
 }
 
-/* 深色：近黑淡紫背景 + 同一 #009AFF 图标与交互；主按钮保持 #009AFF 与深墨字。 */
+/* 深色：中性近黑背景 + 同一 #009AFF 图标与交互；主按钮保持 #009AFF 与深墨字。 */
 :root[data-theme='dark'],
 :root[data-theme='dark'][data-palette] {
   color-scheme: dark;
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --font-editorial: "Times New Roman", "Songti SC", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", "SimSun", Georgia, serif;
-  --iris: #b1b9ff;
-  --iris-soft: #4a4d80;
-  --iris-deep: #7d88e8;
-  --page: #0b0a12;
-  --app-header-color: #0f1217;
-  --page-gradient:
-    radial-gradient(96% 54% at 50% -10%, rgb(0 154 255 / 28%) 0%, transparent 60%),
-    linear-gradient(180deg, #100f1b 0%, #0b0a12 40%, #07070c 100%);
-  --surface: rgb(26 26 34 / 86%);
-  --surface-overlay: #20202a;
-  --surface-soft: #15151d;
-  --surface-muted: #2a2a35;
-  --ink: #f5f5f8;
-  --ink-soft: #d2d2da;
-  --muted: #a1a1aa;
-  --line: rgb(255 255 255 / 12%);
-  --line-strong: rgb(255 255 255 / 22%);
+  --iris: #009AFF;
+  --iris-soft: #0A2238;
+  --iris-deep: #007ACC;
+  --page: #000000;
+  --app-header-color: #000000;
+  --page-gradient: #000000;
+  --surface: #141416;
+  --surface-overlay: #1c1c1e;
+  --surface-soft: #1c1c1e;
+  --surface-muted: #2c2c2e;
+  --ink: #f5f5f7;
+  --ink-soft: #d1d1d6;
+  --muted: #8e8e93;
+  --line: rgb(255 255 255 / 10%);
+  --line-strong: rgb(255 255 255 / 18%);
   --accent: #009AFF;
   --accent-hover: #33ADFF;
   --accent-pressed: #008AE6;
@@ -122,51 +118,51 @@
   --accent-ink: #04131F;
   --on-accent: #ffffff;
   --on-success: #0b0d1e;
-  --sage: #1b1d36;
+  --sage: #0f2334;
   --sage-ink: #009AFF;
   --blue: #0A2238;
-  --mood-one: #1b1c33;
-  --mood-hill: #4a5097;
-  --mood-two: #191923;
-  --mood-leaf: #454b88;
-  --mood-five: #181827;
-  --mood-arch: #5a60a4;
+  --mood-one: #0f2334;
+  --mood-hill: #1e6fa8;
+  --mood-two: #1c1c1e;
+  --mood-leaf: #2788c7;
+  --mood-five: #11161c;
+  --mood-arch: #1c5f8f;
   --success: #5fd391;
   --success-soft: rgb(49 132 87 / 20%);
   --warning: #f1b85e;
   --warning-soft: rgb(150 95 20 / 22%);
   --danger: #ff7b70;
   --danger-soft: rgb(150 50 45 / 22%);
-  --shadow: 0 1px 2px rgb(0 0 0 / 34%), 0 20px 52px rgb(0 0 0 / 38%);
-  --soft-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 28px rgb(0 0 0 / 26%);
+  --shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  --soft-shadow: 0 1px 2px rgb(0 0 0 / 24%);
   --focus: #009AFF;
-  --radius-control: 14px;
+  --radius-control: 12px;
   --radius-card: 22px;
   --radius-overlay: 28px;
   --glass-blur: 24px;
   --glass-saturation: 145%;
   --glass-noise: none;
-  --glass-bg: linear-gradient(180deg, rgb(26 26 34 / 90%) 0%, rgb(18 18 25 / 74%) 100%);
-  --glass-bg-strong: linear-gradient(180deg, rgb(38 38 48 / 96%) 0%, rgb(27 27 36 / 92%) 100%);
-  --glass-bg-subtle: linear-gradient(180deg, rgb(26 26 34 / 72%) 0%, rgb(18 18 25 / 56%) 100%);
-  --glass-control: rgb(44 44 56 / 90%);
+  --glass-bg: #141416;
+  --glass-bg-strong: #1c1c1e;
+  --glass-bg-subtle: #141416;
+  --glass-control: #1c1c1e;
   --glass-border: rgb(255 255 255 / 10%);
   --glass-edge: rgb(255 255 255 / 16%);
   --glass-shade: rgb(0 0 0 / 28%);
-  --glass-shadow: 0 1px 2px rgb(0 0 0 / 42%), 0 18px 46px rgb(0 0 0 / 34%);
-  --glass-shadow-raised: 0 2px 4px rgb(0 0 0 / 46%), 0 28px 70px rgb(0 0 0 / 50%);
-  --ambient-a: rgb(0 154 255 / 26%);
-  --ambient-a-soft: rgb(0 154 255 / 11%);
-  --ambient-b: rgb(116 102 180 / 18%);
-  --ambient-b-soft: rgb(116 102 180 / 8%);
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  --glass-shadow-raised: 0 4px 16px rgb(0 0 0 / 28%);
+  --ambient-a: transparent;
+  --ambient-a-soft: transparent;
+  --ambient-b: transparent;
+  --ambient-b-soft: transparent;
   --button-bg: #009AFF;
   --button-bg-hover: #33ADFF;
   --button-bg-pressed: #008AE6;
   --button-ink: #04131F;
   --chart-1: #009AFF;
-  --chart-2: #8e9bee;
-  --chart-3: #7580d4;
-  --chart-4: #5660a9;
+  --chart-2: #5db9ff;
+  --chart-3: #2f8fd8;
+  --chart-4: #1c5f8f;
   --chart-5: #9ba8c1;
   --chart-6: #b5a7d4;
   --chart-7: #d1a6a6;
@@ -276,7 +272,7 @@ body .standalone-menu-trigger {
 body .app-navigation .nav-item { font-size: 14px; }
 
 body .app-navigation .nav-item.active {
-  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 0;
   background: var(--accent-soft);
   box-shadow: none;
   color: var(--accent);
@@ -311,12 +307,12 @@ body .mobile-navigation-bar .mobile-nav-item {
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
-  color: var(--muted) !important;
+  color: var(--ink-soft) !important;
   font-size: 0;
 }
 
 body .mobile-navigation-bar .mobile-nav-item:hover { color: var(--accent) !important; }
-body .mobile-navigation-bar .mobile-nav-item > .el-icon { font-size: 24px; }
+body .mobile-navigation-bar .mobile-nav-item > .el-icon { font-size: 22px; }
 
 body .mobile-navigation-bar .mobile-nav-item.active {
   border-radius: 0 !important;
@@ -328,15 +324,11 @@ body .mobile-navigation-bar .mobile-nav-item.active {
 /* 移动端灵感库顶部与 Android 状态栏同色衔接，取消顶部横向分界线；下方保留柔和光场。 */
 @media (max-width: 768px) {
   :root[data-theme='light'] .gallery-workspace {
-    background:
-      radial-gradient(86% 34% at 50% 52%, rgb(199 203 246 / 28%) 0%, transparent 70%),
-      linear-gradient(180deg, #F3F7FE 0%, #F3F2F8 38%, #F1F0F6 100%) !important;
+    background: var(--surface) !important;
   }
 
   :root[data-theme='dark'] .gallery-workspace {
-    background:
-      radial-gradient(86% 34% at 50% 56%, rgb(0 154 255 / 24%) 0%, transparent 70%),
-      linear-gradient(180deg, #101318 0%, #0B0A12 42%, #07070C 100%) !important;
+    background: #000000 !important;
   }
 
   body .global-message-bar { border-bottom: 0 !important; }
@@ -348,7 +340,7 @@ body .navigation-backdrop {
   backdrop-filter: blur(8px);
 }
 
-/* 主操作统一为用户指定亮蓝胶囊与深墨字；次级操作沿用圆角玻璃。 */
+/* 主操作统一为小巧的亮蓝胶囊与深墨字，去掉厚重投影；次级操作保持白底细边。 */
 body .primary-button,
 body .primary-action,
 body .ledger-primary,
@@ -361,9 +353,13 @@ body .el-button--primary:not(.is-text):not(.is-plain):not(.is-link) {
   border-radius: 999px !important;
   background: var(--button-bg) !important;
   color: var(--button-ink) !important;
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--button-bg) 24%, transparent) !important;
+  box-shadow: none !important;
   font-weight: 600;
   letter-spacing: -.01em;
+  min-height: 36px !important;
+  padding: 0 16px !important;
+  gap: 6px;
+  font-size: 13px;
 }
 
 body .primary-button:hover:not(:disabled),
@@ -371,7 +367,7 @@ body .primary-action:hover:not(:disabled),
 body .ledger-primary:hover:not(:disabled),
 body .el-button--primary:not(.is-text):not(.is-plain):not(.is-link):hover:not(:disabled) {
   background: var(--button-bg-hover) !important;
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--button-bg) 28%, transparent) !important;
+  box-shadow: none !important;
 }
 
 body .primary-button:active:not(:disabled),
@@ -382,20 +378,54 @@ body .el-button--primary:not(.is-text):not(.is-plain):not(.is-link):active:not(:
   box-shadow: none !important;
 }
 
-body .el-button { border-radius: var(--radius-control); font-weight: 500; }
+body .el-button { border-radius: 10px; font-weight: 500; min-height: 36px; padding: 0 12px; font-size: 13px; }
 
 body .secondary-button,
 body .outline-action,
-body .icon-button,
-body .icon-action,
 body .overview-refresh {
-  border-color: var(--glass-border) !important;
+  border-color: var(--line-strong) !important;
   border-radius: var(--radius-control);
-  background: var(--glass-control) !important;
-  box-shadow: var(--soft-shadow) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  backdrop-filter: blur(16px) saturate(160%);
+  background: var(--surface) !important;
+  box-shadow: none !important;
+  color: var(--ink) !important;
 }
+
+body .icon-button,
+body .icon-action {
+  border: 1px solid var(--line) !important;
+  border-radius: 10px;
+  background: var(--surface) !important;
+  box-shadow: none !important;
+  color: var(--accent) !important;
+}
+
+/* 小巧的图标按钮与彩色图标：可点击图标用蓝色，主按钮与语义按钮保留可读前景色。 */
+body .el-button .el-icon { font-size: 15px; color: var(--accent); }
+body .primary-button .el-icon,
+body .primary-action .el-icon,
+body .ledger-primary .el-icon,
+body .el-button--primary:not(.is-text):not(.is-plain):not(.is-link) .el-icon { color: var(--button-ink); }
+body .el-button--danger .el-icon,
+body .danger-text-button .el-icon { color: var(--danger); }
+body .el-button--success .el-icon { color: var(--success); }
+body .el-button--warning .el-icon { color: var(--warning); }
+body .secondary-button .el-icon,
+body .outline-action .el-icon,
+body .overview-refresh .el-icon,
+body .quiet-button .el-icon,
+body .text-button .el-icon { color: var(--accent); }
+body .el-button.is-text:not(.el-button--danger),
+body .el-button.is-link:not(.el-button--danger) { color: var(--accent); }
+body .primary-button,
+body .secondary-button { min-height: 38px; padding: 0 16px; gap: 8px; font-size: 13px; }
+body .icon-button,
+body .icon-action { width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; font-size: 16px; }
+body .tool-button { min-height: 54px; gap: 4px; border-radius: 12px; }
+body .tool-button > .el-icon { font-size: 18px; }
+body .theme-switcher { min-height: 36px; padding: 0 8px; }
+body .theme-switcher .el-icon { font-size: 16px; }
+body .language-switcher .el-select__wrapper { min-height: 34px; }
+body .app-navigation .nav-item .el-icon { font-size: 17px; color: var(--accent); }
 
 /* 表单统一为浅色填充、细描边与系统蓝焦点环。 */
 body :is(.el-input__wrapper, .el-select__wrapper, .field input, .field textarea, .overview-month input, .month-picker, .form-field input, .form-field select, .form-field textarea) {
@@ -404,6 +434,8 @@ body :is(.el-input__wrapper, .el-select__wrapper, .field input, .field textarea,
   background: var(--glass-control) !important;
   box-shadow: inset 0 0 0 1px var(--line) !important;
 }
+body .el-input__wrapper,
+body .el-select__wrapper { min-height: 36px; }
 
 body .el-textarea__inner {
   border: 0;
@@ -423,6 +455,8 @@ body .el-select__placeholder { color: var(--ink); }
 
 body .el-input__inner::placeholder,
 body .el-select__placeholder { color: var(--muted); }
+body .el-input__prefix .el-icon,
+body .el-select__prefix .el-icon { color: var(--accent); }
 
 body .el-tag { border-radius: 999px; }
 
@@ -480,7 +514,10 @@ body .console-feedback-card,
 body .space-grid .el-card,
 body .upload-card,
 body .upload-panel,
-body .workflow-overview { background: var(--glass-bg) !important; }
+body .workflow-overview,
+body .project-script-block,
+body .script-card { background: var(--surface) !important; border: 1px solid var(--line) !important; box-shadow: 0 1px 2px rgb(0 0 0 / 3%) !important; }
+body .project-script-block:hover { box-shadow: 0 2px 8px rgb(0 0 0 / 6%) !important; }
 
 body .el-table {
   --el-table-header-bg-color: color-mix(in srgb, var(--surface-soft) 76%, var(--surface-overlay));
@@ -501,9 +538,9 @@ body .ledger-sheet {
 }
 
 body .el-overlay {
-  background-color: rgb(0 0 0 / 30%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  backdrop-filter: blur(14px) saturate(140%);
+  background-color: rgb(0 0 0 / 28%) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 :root[data-theme='dark'] body .el-overlay { background-color: rgb(0 0 0 / 56%) !important; }
@@ -520,68 +557,68 @@ body .el-notification {
 body :is(.thumbnail-frame, .gallery-image-frame, .project-cover-image, .plan-cover-image, .preview-container) {
   border-color: var(--glass-border) !important;
   background: var(--surface-soft) !important;
-  box-shadow: inset 0 1px 0 var(--glass-edge), 0 16px 42px rgb(80 82 130 / 10%);
+  box-shadow: none !important;
 }
 
-/* 登录页插画改为参考图的淡紫蓝光场，不引入照片。 */
+/* 登录页插画改为白底淡蓝色光场，不引入照片。 */
 body .auth-art {
   background:
-    radial-gradient(80% 66% at 100% 0%, color-mix(in srgb, var(--iris) 62%, transparent) 0%, transparent 65%),
-    linear-gradient(180deg, #faf9ff 0%, #f1f0fa 52%, #ebeaf7 100%) !important;
+    radial-gradient(80% 66% at 100% 0%, color-mix(in srgb, var(--iris) 14%, transparent) 0%, transparent 65%),
+    linear-gradient(180deg, #ffffff 0%, #f8fcff 52%, #f2f9ff 100%) !important;
   color: var(--ink);
 }
 
 :root[data-theme='dark'] body .auth-art {
   background:
-    radial-gradient(80% 66% at 100% 0%, color-mix(in srgb, var(--iris-soft) 72%, transparent) 0%, transparent 65%),
-    linear-gradient(180deg, #0f0e19 0%, #0c0b14 52%, #08070e 100%) !important;
+    radial-gradient(80% 66% at 100% 0%, color-mix(in srgb, var(--iris) 18%, transparent) 0%, transparent 65%),
+    linear-gradient(180deg, #111111 0%, #0a0a0b 52%, #000000 100%) !important;
 }
 
 body .mood-card > span { color: var(--ink); }
 
-/* 图片详情原先有一套独立的暖白皮肤，这里把它的局部令牌也收束到淡紫蓝体系。 */
+/* 图片详情原先有一套独立的暖白皮肤，这里把它的局部令牌也收束到白底黑字蓝色强调体系。 */
 :root[data-theme='light'] body.image-detail-route,
 :root[data-theme='light'][data-palette] body.image-detail-route {
   --surface: #ffffff;
   --surface-overlay: #ffffff;
-  --surface-soft: #f6f5fa;
-  --surface-muted: #e7e6ee;
-  --ink: #1c1c1e;
-  --ink-soft: #3a3a3c;
+  --surface-soft: #f7f8fa;
+  --surface-muted: #eef0f3;
+  --ink: #111111;
+  --ink-soft: #2c2c2e;
   --muted: #6e6e73;
-  --line: rgb(60 60 67 / 12%);
-  --line-strong: rgb(60 60 67 / 22%);
+  --line: rgb(17 17 17 / 8%);
+  --line-strong: rgb(17 17 17 / 16%);
   --glass-blur: 24px;
   --glass-saturation: 145%;
-  --glass-bg: linear-gradient(180deg, rgb(255 255 255 / 97%) 0%, rgb(252 252 255 / 94%) 100%);
-  --glass-bg-strong: linear-gradient(180deg, rgb(255 255 255 / 99%) 0%, rgb(253 253 255 / 97%) 100%);
-  --glass-bg-subtle: linear-gradient(180deg, rgb(255 255 255 / 92%) 0%, rgb(250 250 255 / 88%) 100%);
-  --glass-border: rgb(60 60 67 / 9%);
-  --glass-edge: rgb(255 255 255 / 95%);
-  --glass-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 14px 38px rgb(80 82 130 / 9%);
-  --glass-shadow-raised: 0 2px 4px rgb(30 30 60 / 5%), 0 26px 64px rgb(80 82 130 / 13%);
+  --glass-bg: #ffffff;
+  --glass-bg-strong: #ffffff;
+  --glass-bg-subtle: #f7f8fa;
+  --glass-border: rgb(17 17 17 / 8%);
+  --glass-edge: #ffffff;
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 3%);
+  --glass-shadow-raised: 0 4px 16px rgb(0 0 0 / 7%);
 }
 
 :root[data-theme='dark'] body.image-detail-route,
 :root[data-theme='dark'][data-palette] body.image-detail-route {
-  --surface: rgb(26 26 34 / 86%);
-  --surface-overlay: #20202a;
-  --surface-soft: #15151d;
-  --surface-muted: #2a2a35;
-  --ink: #f5f5f8;
-  --ink-soft: #d2d2da;
-  --muted: #a1a1aa;
-  --line: rgb(255 255 255 / 12%);
-  --line-strong: rgb(255 255 255 / 22%);
+  --surface: #141416;
+  --surface-overlay: #1c1c1e;
+  --surface-soft: #1c1c1e;
+  --surface-muted: #2c2c2e;
+  --ink: #f5f5f7;
+  --ink-soft: #d1d1d6;
+  --muted: #8e8e93;
+  --line: rgb(255 255 255 / 10%);
+  --line-strong: rgb(255 255 255 / 18%);
   --glass-blur: 24px;
   --glass-saturation: 145%;
-  --glass-bg: linear-gradient(180deg, rgb(26 26 34 / 90%) 0%, rgb(18 18 25 / 74%) 100%);
-  --glass-bg-strong: linear-gradient(180deg, rgb(38 38 48 / 96%) 0%, rgb(27 27 36 / 92%) 100%);
-  --glass-bg-subtle: linear-gradient(180deg, rgb(26 26 34 / 72%) 0%, rgb(18 18 25 / 56%) 100%);
+  --glass-bg: #141416;
+  --glass-bg-strong: #1c1c1e;
+  --glass-bg-subtle: #141416;
   --glass-border: rgb(255 255 255 / 10%);
   --glass-edge: rgb(255 255 255 / 16%);
-  --glass-shadow: 0 1px 2px rgb(0 0 0 / 42%), 0 18px 46px rgb(0 0 0 / 34%);
-  --glass-shadow-raised: 0 2px 4px rgb(0 0 0 / 46%), 0 28px 70px rgb(0 0 0 / 50%);
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  --glass-shadow-raised: 0 4px 16px rgb(0 0 0 / 28%);
 }
 
 body.image-detail-route .image-edit-dock,

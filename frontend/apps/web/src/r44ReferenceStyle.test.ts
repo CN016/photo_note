@@ -56,7 +56,7 @@ describe('底栏视觉与全站 #009AFF 主题蓝', () => {
     const itemBlock = theme.slice(theme.indexOf('body .mobile-navigation-bar .mobile-nav-item {'), theme.indexOf('body .mobile-navigation-bar .mobile-nav-item:hover'))
     expect(itemBlock).toContain('min-height: 56px;')
     expect(itemBlock).toContain('font-size: 0;')
-    expect(itemBlock).toContain('color: var(--muted) !important;')
+    expect(itemBlock).toContain('color: var(--ink-soft) !important;')
     expect(itemBlock).toContain('background: transparent !important;')
     expect(itemBlock).not.toContain('font-size: 11px;')
     expect(theme).toContain('body .mobile-navigation-bar .mobile-nav-item:hover { color: var(--accent) !important; }')
