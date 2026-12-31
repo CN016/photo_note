@@ -113,7 +113,7 @@ describe('灵感库精简布局、悬浮搜索与日历检索', () => {
     expect(page).not.toContain('.gallery-meta { margin: 2px 0 4px; }')
     expect(page).not.toContain('.gallery-sort-button { min-height: 32px; padding-inline: 4px; }')
     // 结果行上移后，移动端图库滚动滑块下移到图片区域，避免覆盖排序箭头。
-    expect(page).toContain('.gallery-side-nav { top: max(52%, 424px); right: 2px; }')
+    expect(page).toContain('.gallery-side-nav { top: max(52%, 424px); right: 0; }')
     expect(page).toContain('@media (max-width: 768px) and (max-height: 639px)')
   })
 
@@ -164,5 +164,17 @@ describe('灵感库精简布局、悬浮搜索与日历检索', () => {
     const page = source('./views/GalleryPage.vue')
     expect(page).toMatch(/searchTimer = window\.setTimeout\(\(\) => \{\s*searchTimer = undefined\s*void loadPage\(1\)\s*\}, 220\)/)
     expect(page).toContain('与色系共用同一个防抖计时器')
+  })
+
+  it('右侧快速定位条缩小视觉但保留透明触控命中区，拖动仍按原比例定位', () => {
+    const page = source('./views/GalleryPage.vue')
+    expect(page).toContain('.gallery-side-nav { position: fixed; z-index: 35; top: 42%; right: 0; width: 32px; height: 120px; border-radius: 999px; background: transparent; opacity: .5;')
+    expect(page).toContain('.gallery-side-nav::before { position: absolute; top: 0; right: 6px; bottom: 0; width: 3px;')
+    expect(page).toContain('.gallery-side-nav-thumb { position: absolute; top: 0; right: 4px; width: 7px; height: 18px;')
+    expect(page).toContain('.gallery-side-nav.dragging .gallery-side-nav-thumb { right: 3px; width: 9px;')
+    expect(page).not.toContain('.gallery-side-nav.dragging { width: 38px; height: 148px;')
+    expect(page).toContain('setPointerCapture(event.pointerId)')
+    expect(page).toContain('if (gridNavDragging.value) seekGridPosition(event)')
+    expect(page).toContain('gridNavThumb.value?.clientHeight ?? 18')
   })
 })

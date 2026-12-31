@@ -62,7 +62,7 @@ describe('灵感库日历与拍摄策划日历尺寸一致', () => {
     expect(gallery).toContain('.calendar-search-day-head strong { color: var(--ink); font-size: 10.5px;')
     expect(gallery).toContain('.calendar-search-lunar { overflow: hidden; max-width: 100%; color: var(--muted); font-size: 7px;')
     expect(gallery).toMatch(/\.calendar-search-day-count \{[^}]*font-size: 8px;/)
-    expect(gallery).toContain('.calendar-search-day.has-goal::after')
+    expect(gallery).toContain('.calendar-search-day.has-goal-progress::after')
     expect(gallery).toContain('.calendar-goal-trigger')
     expect(gallery).toContain('.calendar-search-day-count')
     // 旧的 361～420 字号特例已移除，所有手机宽度直接沿用拍摄策划的紧凑尺寸。

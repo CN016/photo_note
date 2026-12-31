@@ -118,7 +118,7 @@ let gridFocusFrame = 0
 let gridTouchDistance = 0
 let gridTouchZoom = 1
 let gridBaseColumns = DEFAULT_GALLERY_COLUMNS
-let gridNavDragging = false
+const gridNavDragging = ref(false)
 const scopeKey = () => `${auth.sessionID}:${auth.orgid}:${auth.sessionVersion}:${auth.user?.business_id ?? ''}`
 let appliedRouteTagQuery = ''
 let appliedUploadedQuery = ''
@@ -919,7 +919,7 @@ function resizeGrid() { gridBaseColumns = DEFAULT_GALLERY_COLUMNS; gridColumns.v
 function setGridNavigationPosition(ratio: number) {
   gridNavTop.value = Math.max(0, Math.min(1, ratio))
   const track = gridNavTrack.value
-  if (track) gridNavThumbTop.value = gridNavTop.value * Math.max(0, track.clientHeight - (gridNavThumb.value?.clientHeight ?? 26))
+  if (track) gridNavThumbTop.value = gridNavTop.value * Math.max(0, track.clientHeight - (gridNavThumb.value?.clientHeight ?? 18))
 }
 /** 将右侧导航轨道上的点击或拖动位置映射为图库垂直滚动位置。 */
 function seekGridPosition(event: PointerEvent) {
@@ -932,15 +932,15 @@ function seekGridPosition(event: PointerEvent) {
 /** 跳转到图库内容范围内的相对位置。 */
 function seekGalleryEdge(ratio: number) { window.scrollTo({ top: ratio * Math.max(0, document.documentElement.scrollHeight - window.innerHeight), behavior: 'instant' as ScrollBehavior }) }
 function startGridNavigation(event: PointerEvent) {
-  gridNavDragging = true; gridNavVisible.value = true
+  gridNavDragging.value = true; gridNavVisible.value = true
   window.clearTimeout(gridNavFrame);
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
   seekGridPosition(event)
 }
-function moveGridNavigation(event: PointerEvent) { if (gridNavDragging) seekGridPosition(event) }
+function moveGridNavigation(event: PointerEvent) { if (gridNavDragging.value) seekGridPosition(event) }
 function endGridNavigation() {
-  if (!gridNavDragging) return
-  gridNavDragging = false
+  if (!gridNavDragging.value) return
+  gridNavDragging.value = false
   setGridNavigationPosition(gridNavTop.value)
   window.clearTimeout(gridNavFrame)
   gridNavFrame = window.setTimeout(() => { gridNavVisible.value = false }, 1400)
@@ -1257,12 +1257,14 @@ onBeforeUnmount(() => {
 .inspiration-grid.is-dense { gap: 0; }
 .inspiration-grid.is-dense .gallery-image-note, .inspiration-grid.is-dense .inspiration-card :deep(.thumbnail-anchor-title) { display: none !important; }
 .gallery-grid-move { transition: transform .24s cubic-bezier(.2,.75,.25,1); }
-.gallery-side-nav { position: fixed; z-index: 35; top: 42%; right: 4px; width: 28px; height: 132px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 22%, transparent); opacity: .25; touch-action: none; transition: width .16s ease, height .16s ease, opacity .18s; cursor: grab; }
-.gallery-side-nav::before { position: absolute; top: 13px; right: 12px; bottom: 13px; left: 12px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 18%, transparent); content: ''; }
-.gallery-side-nav:hover, .gallery-side-nav:focus-visible, .gallery-side-nav.visible { opacity: .8; outline: none; }
-.gallery-side-nav.dragging { width: 38px; height: 148px; opacity: 1; cursor: grabbing; }
-.gallery-side-nav-thumb { position: absolute; left: 4px; width: 20px; height: 26px; border-radius: 999px; background: var(--surface-overlay); box-shadow: 0 1px 4px rgb(0 0 0 / 20%); transition: width .16s ease, height .16s ease, left .16s ease; pointer-events: none; }
-.gallery-side-nav.dragging .gallery-side-nav-thumb { left: 5px; width: 28px; height: 40px; box-shadow: 0 3px 12px rgb(0 0 0 / 26%); }
+/* 右侧快速定位：透明命中区保持触控手感，视觉只保留 3px 细轨道和 7×18px 滑块，拖动时不再膨胀成粗柱。 */
+.gallery-side-nav { position: fixed; z-index: 35; top: 42%; right: 0; width: 32px; height: 120px; border-radius: 999px; background: transparent; opacity: .5; touch-action: none; transition: opacity .18s; cursor: grab; }
+.gallery-side-nav::before { position: absolute; top: 0; right: 6px; bottom: 0; width: 3px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 18%, transparent); content: ''; }
+.gallery-side-nav:hover, .gallery-side-nav:focus-visible, .gallery-side-nav.visible { opacity: .95; outline: none; }
+.gallery-side-nav:focus-visible::before { background: var(--accent); }
+.gallery-side-nav.dragging { opacity: 1; cursor: grabbing; }
+.gallery-side-nav-thumb { position: absolute; top: 0; right: 4px; width: 7px; height: 18px; border-radius: 999px; background: var(--surface-overlay); box-shadow: 0 1px 3px rgb(0 0 0 / 22%), 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); transition: width .16s ease, right .16s ease, box-shadow .16s ease; pointer-events: none; }
+.gallery-side-nav.dragging .gallery-side-nav-thumb { right: 3px; width: 9px; box-shadow: 0 2px 7px rgb(0 0 0 / 28%), 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); }
 .inspiration-card { position: relative; border-radius: var(--gallery-thumbnail-radius, 3px); scroll-margin-top: 78px; -webkit-touch-callout: none; }
 .inspiration-card.is-zoom-focus :deep(.thumbnail-frame) { outline: 3px solid var(--accent); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .gallery-grid-move, .gallery-manage-bar-enter-active, .gallery-manage-bar-leave-active { transition: none; } .gallery-skeleton-card::after { animation: none; } }
@@ -1292,7 +1294,7 @@ onBeforeUnmount(() => {
   .inspiration-grid { gap: 3px; }
   .inspiration-grid.is-dense { gap: 0; }
   /* 结果行上移后，滚动滑块固定在 42% 处会压住排序箭头；移动端下移到图片区域（至少从网格顶部开始）。 */
-  .gallery-side-nav { top: max(52%, 424px); right: 2px; }
+  .gallery-side-nav { top: max(52%, 424px); right: 0; }
   .inspiration-card :deep(.thumbnail-frame) { border-radius: var(--gallery-thumbnail-radius, 3px) !important; }
 }
 /* 高度不足时没有足够空间把滑块放在图片区域，隐藏自定义滑块，保留系统滚动，避免遮挡控件。 */
