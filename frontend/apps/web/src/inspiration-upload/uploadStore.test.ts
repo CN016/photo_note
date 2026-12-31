@@ -17,7 +17,7 @@ vi.mock('../api/client', () => ({
 }))
 vi.mock('../../../../packages/image-processing/src', () => ({
   readInspirationImageMetadata: mocks.readMetadata,
-  previewObjectUrl: mocks.previewUrl,
+  previewJpeg: mocks.previewUrl,
   decodeImagePreview: mocks.decode,
   analyzeImageColors: mocks.analyze,
   makeWorkingJpeg: mocks.makeWorking,
@@ -43,13 +43,13 @@ async function waitSettled(target: number): Promise<void> {
 
 describe('灵感图共享上传队列', () => {
   beforeEach(() => {
-    vi.stubGlobal('URL', { revokeObjectURL: vi.fn(), createObjectURL: vi.fn(() => 'blob:test') })
+    vi.stubGlobal('URL', { revokeObjectURL: vi.fn(), createObjectURL: vi.fn(() => 'blob:preview') })
     resetInspirationUploads()
     baseline = inspirationUploadState.settledRevision
     mocks.upload.mockReset().mockImplementation(async (_blob: Blob, name: string) => ({ storekey: `key-${name}` }))
     mocks.createInspiration.mockReset().mockResolvedValue({})
     mocks.readMetadata.mockReset().mockResolvedValue({ source_file_size: 4, extra: {} })
-    mocks.previewUrl.mockReset().mockResolvedValue('blob:preview')
+    mocks.previewUrl.mockReset().mockResolvedValue(new Blob(['preview'], { type: 'image/jpeg' }))
     mocks.decode.mockReset().mockResolvedValue({ canvas: {} })
     mocks.analyze.mockReset().mockReturnValue(null)
     mocks.makeWorking.mockReset().mockResolvedValue(new Blob(['jpg'], { type: 'image/jpeg' }))
@@ -87,12 +87,12 @@ describe('灵感图共享上传队列', () => {
 
     const failed = inspirationUploadState.items.find(item => item.file.name === 'b.jpg')!
     expect(failed.stage).toBe('failed')
-    expect(failed.error).toBe('inspirationUpload.uploadFailed')
+    expect(failed.error).toBe('common.errors.internal_error')
     expect(inspirationUploadState.items.filter(item => item.stage === 'done')).toHaveLength(2)
     expect(mocks.upload).toHaveBeenCalledTimes(6)
     expect(inspirationUploadHistoryState.records).toHaveLength(3)
     expect(inspirationUploadHistoryState.records.filter(item => item.status === 'failed')).toEqual([
-      expect.objectContaining({ fileName: 'b.jpg', errorKey: 'inspirationUpload.uploadFailed' }),
+      expect.objectContaining({ fileName: 'b.jpg', errorKey: 'common.errors.internal_error' }),
     ])
     const createCalls = mocks.createInspiration.mock.calls.length
 
@@ -132,6 +132,34 @@ describe('灵感图共享上传队列', () => {
     dismissFinishedInspirationUploads()
     expect(inspirationUploadState.items).toHaveLength(0)
     expect(inspirationUploadState.settledRevision).toBe(baseline + 2)
+  })
+
+  it('完整工作副本解码失败时回退到已生成的 720px 预览并继续保存', async () => {
+    mocks.decode.mockRejectedValueOnce(new Error('full resolution decode failed'))
+    enqueueInspirationFiles([file('large.jpeg')])
+    await waitSettled(baseline + 1)
+
+    const item = inspirationUploadState.items[0]!
+    expect(item.stage).toBe('done')
+    expect(item.sourceImageKey).toBe('key-large.jpeg')
+    expect(item.workingImageKey).toBe('key-large.jpg')
+    expect(item.colorAnalysis).toBeNull()
+    expect(item.error).toBe('')
+    expect(mocks.decode).toHaveBeenCalledTimes(1)
+    expect(mocks.makeWorking).not.toHaveBeenCalled()
+    expect(mocks.upload).toHaveBeenCalledTimes(2)
+    expect(inspirationUploadHistoryState.records[0]).toMatchObject({ fileName: 'large.jpeg', status: 'done', errorKey: '' })
+  })
+
+  it('服务端内部错误使用服务端异常提示，不再误报为网络问题', async () => {
+    mocks.createInspiration.mockRejectedValue(new ApiError('internal_error', 'mock failure', 500))
+    enqueueInspirationFiles([file('server-error.jpg')])
+    await waitSettled(baseline + 1)
+
+    const item = inspirationUploadState.items[0]!
+    expect(item.stage).toBe('failed')
+    expect(item.error).toBe('common.errors.internal_error')
+    expect(inspirationUploadHistoryState.records[0]).toMatchObject({ status: 'failed', errorKey: 'common.errors.internal_error' })
   })
 
   it('已有上传进行中再选新图片会继续排队，全部结束仍只结算一次', async () => {

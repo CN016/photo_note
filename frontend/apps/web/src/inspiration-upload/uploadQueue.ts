@@ -11,6 +11,8 @@ export interface InspirationUploadItem {
   file: File
   stage: UploadStage
   previewUrl: string
+  /** 720px 预览 JPEG；完整工作副本解码失败时直接上传此图作为兜底。 */
+  previewBlob: Blob | null
   previewFailed: boolean
   imageMetadata: InspirationImageMetadata | null
   colorAnalysis: ColorAnalysis | null
@@ -28,7 +30,7 @@ export const INSPIRATION_UPLOAD_CONCURRENCY = 5
 /** 创建响应式上传条目；必须通过返回值修改状态，直接改原始对象不会触发按钮和进度更新。 */
 export function createUploadItem(id: number, file: File): InspirationUploadItem {
   return reactive<InspirationUploadItem>({
-    id, file, stage: 'preparing', previewUrl: '', previewFailed: false,
+    id, file, stage: 'preparing', previewUrl: '', previewBlob: null, previewFailed: false,
     imageMetadata: null, colorAnalysis: null, sourceImageKey: '', workingImageKey: '', historyId: '', progressLabel: '', error: '',
   })
 }

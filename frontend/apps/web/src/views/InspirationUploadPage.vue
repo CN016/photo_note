@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { onBeforeRouteLeave, RouterLink, useRouter } from 'vue-router'
 import { ArrowLeft, Check, Delete, Picture, Plus, UploadFilled } from '@element-plus/icons-vue'
+import InspirationUploadPreview from '../components/InspirationUploadPreview.vue'
 import {
   enqueueInspirationFiles, inspirationUploadState, isInspirationUploadInProgress,
   pinInspirationUploadResults, removeInspirationUploadItem, retryFailedInspirationUploads, unpinInspirationUploadResults,
@@ -22,6 +23,8 @@ const completedCount = computed(() => items.value.filter(item => item.stage === 
 const selectedCount = computed(() => items.value.length)
 const hasRetryableItems = computed(() => items.value.some(isUploadItemRetryable))
 const canChooseFiles = computed(() => !preparing.value && !uploading.value)
+const previewableItems = computed(() => items.value.filter(item => Boolean(item.previewUrl)))
+const previewID = ref<number | null>(null)
 
 // 批量新增页展示共享队列期间固定条目，避免首页的完成态自动清理移除用户正在查看的结果。
 pinInspirationUploadResults()
@@ -52,6 +55,11 @@ function removeItem(item: InspirationUploadItem): void {
   removeInspirationUploadItem(item.id)
 }
 
+/** 点击已选图片卡片打开应用内大图预览；预览支持左右滑动切换所有已生成预览的图片。 */
+function openPreview(item: InspirationUploadItem): void {
+  if (item.previewUrl) previewID.value = item.id
+}
+
 /** 按当前语言显示文件大小；原始字节数仍完整保留在 File 属性和元数据中。 */
 function formatFileSize(bytes: number): string {
   const kilobytes = bytes / 1024
@@ -71,9 +79,9 @@ onBeforeRouteLeave(to => {
   return false
 })
 
-/** 全部成功后回到灵感库；列表和日历由共享队列的结算版本刷新。 */
-watch(() => items.value.length > 0 && items.value.every(item => item.stage === 'done'), (allDone, wasDone) => {
-  if (allDone && !wasDone) void router.replace({ name: 'gallery' })
+/** 全部成功且未在浏览大图时回到灵感库；关闭预览后再自动返回，避免上传完成打断浏览。 */
+watch(() => items.value.length > 0 && items.value.every(item => item.stage === 'done') && previewID.value === null, (ready, wasReady) => {
+  if (ready && !wasReady) void router.replace({ name: 'gallery' })
 })
 
 /** 离开页面时恢复共享队列的完成态自动清理。 */
@@ -115,7 +123,9 @@ onBeforeUnmount(() => {
           <div class="upload-grid">
             <article v-for="item in items" :key="item.id" class="upload-card" :class="{ 'is-done': item.stage === 'done', 'has-error': item.stage === 'failed' }">
               <div class="upload-card-preview">
-                <img v-if="item.previewUrl" :src="item.previewUrl" :alt="item.file.name" />
+                <button v-if="item.previewUrl" type="button" class="upload-card-preview-open" :aria-label="t('inspirationUpload.viewImage', { name: item.file.name })" @click="openPreview(item)">
+                  <img :src="item.previewUrl" :alt="item.file.name" />
+                </button>
                 <div v-else class="upload-card-placeholder" role="img" :aria-label="t('inspirationUpload.previewFailed')"><el-icon aria-hidden="true"><Picture /></el-icon></div>
                 <el-button v-if="item.stage !== 'done'" class="remove-image-button" circle :disabled="uploading || preparing" :aria-label="t('inspirationUpload.removeImage', { name: item.file.name })" @click="removeItem(item)"><el-icon aria-hidden="true"><Delete /></el-icon></el-button>
                 <span v-else class="uploaded-mark" :aria-label="t('inspirationUpload.uploaded')"><el-icon aria-hidden="true"><Check /></el-icon></span>
@@ -144,6 +154,7 @@ onBeforeUnmount(() => {
       </section>
     </main></ContentZoom>
     <footer class="workspace-footer"><span>{{ t('common.brand') }}</span><span>{{ t('common.footer') }}</span></footer>
+    <InspirationUploadPreview v-if="previewID !== null" :items="previewableItems" :start-id="previewID" @close="previewID = null" />
   </div>
 </template>
 
@@ -173,6 +184,8 @@ h1 { margin: 0; color: var(--ink); font-family: var(--font-ui); font-size: clamp
 .upload-card.has-error { border-color: var(--danger); }
 .upload-card-preview { position: relative; overflow: hidden; aspect-ratio: 4 / 5; background: var(--surface-soft); }
 .upload-card-preview img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.upload-card-preview-open { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; cursor: zoom-in; }
+.upload-card-preview-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
 .upload-card-placeholder { display: grid; width: 100%; height: 100%; place-items: center; color: var(--muted); font-size: 34px; }
 .remove-image-button { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; box-shadow: 0 2px 10px rgb(0 0 0 / 13%); }
 .uploaded-mark { position: absolute; top: 10px; right: 10px; display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid var(--surface); border-radius: 50%; background: var(--success); color: var(--on-success); box-shadow: 0 2px 10px rgb(0 0 0 / 13%); }

@@ -224,8 +224,8 @@ function limitMetadataExtra(tags: Record<string, unknown>): Record<string, unkno
   ])
   for (const name of Object.keys(tags).sort()) {
     if (knownNames.has(name.split(':').at(-1) ?? name) || ['SourceFile', 'FileName', 'Directory', 'FileSize'].includes(name)) continue
-    const key = name.includes(':') ? name : `exifr:${name}`
-    extra[key] = tags[name]
+    const key = metadataText(name.includes(':') ? name : `exifr:${name}`)
+    extra[key] = sanitizeExtraValue(tags[name])
     if (new TextEncoder().encode(JSON.stringify(extra)).byteLength > maxExtraBytes) delete extra[key]
   }
   return extra
@@ -262,8 +262,27 @@ function numeric(value: unknown): number {
 /** 将解析库返回的常见标量和数组规范为可展示文本，日期保留 ISO 时间信息。 */
 function stringValue(value: unknown): string {
   if (value instanceof Date) return value.toISOString()
-  if (typeof value === 'string') return value.trim()
+  if (typeof value === 'string') return metadataText(value).trim()
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   if (Array.isArray(value)) return value.map(stringValue).filter(Boolean).join(', ')
   return ''
+}
+
+/** PostgreSQL 文本和 JSONB 均不接受 NUL；部分图片的 ICC/XMP/IPTC 字符串会带 NUL 终止符。 */
+function metadataText(value: string): string {
+  return value.replace(/\u0000/g, '')
+}
+
+/** 递归清除扩展标签中的 NUL；保留 Date、数字、布尔和二进制视图等原始类型。 */
+function sanitizeExtraValue(value: unknown): unknown {
+  if (typeof value === 'string') return metadataText(value)
+  if (Array.isArray(value)) return value.map(sanitizeExtraValue)
+  if (!value || typeof value !== 'object' || value instanceof Date) return value
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) return value
+  const sanitized: Record<string, unknown> = {}
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    sanitized[metadataText(key)] = sanitizeExtraValue(entry)
+  }
+  return sanitized
 }

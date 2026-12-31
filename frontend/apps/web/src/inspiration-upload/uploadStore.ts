@@ -4,7 +4,7 @@ import { ApiError } from '../api/types'
 import { i18n } from '../i18n'
 import { createEditorDocument } from '../../../../packages/editor-core/src'
 import {
-  analyzeImageColors, decodeImagePreview, makeWorkingJpeg, previewObjectUrl, readInspirationImageMetadata, releaseCanvas,
+  analyzeImageColors, decodeImagePreview, makeWorkingJpeg, previewJpeg, readInspirationImageMetadata, releaseCanvas,
 } from '../../../../packages/image-processing/src'
 import { isAndroid } from '../../../../packages/platform-adapters'
 import {
@@ -46,9 +46,16 @@ export function isInspirationUploadInProgress(item: InspirationUploadItem): bool
 /** 将错误映射为语言包键，当前条目与近一个月历史共用同一份错误语义。 */
 function localErrorKey(cause: unknown): string {
   if (cause instanceof ApiError) {
+    const aliases: Record<string, string> = {
+      file_too_large: 'common.errors.file_too_large', http_413: 'common.errors.file_too_large', payload_too_large: 'common.errors.file_too_large',
+      invalid_file: 'common.errors.invalid_file', http_415: 'common.errors.invalid_file',
+      invalid_image: 'common.errors.invalid_image', internal_error: 'common.errors.internal_error', invalid_response: 'common.errors.internal_error',
+    }
+    if (aliases[cause.code]) return aliases[cause.code]
     if (cause.code === 'network') return 'common.errors.network'
     const key = `common.errors.${cause.code}`
     if (translate(key) !== key) return key
+    if (cause.status >= 500) return 'common.errors.internal_error'
   }
   return 'inspirationUpload.uploadFailed'
 }
@@ -66,6 +73,7 @@ function recordHistoryOutcome(item: InspirationUploadItem, status: 'done' | 'fai
 function releasePreview(item: InspirationUploadItem): void {
   if (item.previewUrl) URL.revokeObjectURL(item.previewUrl)
   item.previewUrl = ''
+  item.previewBlob = null
 }
 
 function cancelResultCleanup(): void {
@@ -128,13 +136,15 @@ export function dismissFinishedInspirationUploads(): void {
 async function prepareItem(item: InspirationUploadItem, token: number): Promise<boolean> {
   try {
     const metadata = await readInspirationImageMetadata(item.file)
-    const previewUrl = await previewObjectUrl(item.file, 720)
+    const previewBlob = await previewJpeg(item.file, 720)
+    const previewUrl = URL.createObjectURL(previewBlob)
     if (token !== generation) {
       URL.revokeObjectURL(previewUrl)
       return false
     }
     item.imageMetadata = metadata
     item.previewUrl = previewUrl
+    item.previewBlob = previewBlob
     item.stage = 'ready'
     return true
   } catch {
@@ -168,6 +178,7 @@ async function uploadItem(item: InspirationUploadItem, token: number): Promise<v
   if (token !== generation) return
   item.stage = 'uploading'
   item.error = ''
+  let phase: 'source' | 'working' | 'record' = 'source'
   try {
     if (!item.sourceImageKey) {
       item.progressLabel = translate('inspirationUpload.uploadingOriginal')
@@ -177,16 +188,24 @@ async function uploadItem(item: InspirationUploadItem, token: number): Promise<v
     }
 
     if (!item.workingImageKey) {
+      phase = 'working'
       item.progressLabel = translate('inspirationUpload.preparingWorkingCopy')
-      const decoded = await decodeImagePreview(item.file)
       let working: Blob
       try {
-        // 与单个上传流程一致地生成颜色画像；批量新增后无需逐张打开详情触发分析。
-        try { item.colorAnalysis = analyzeImageColors(decoded.canvas) }
-        catch { item.colorAnalysis = null }
-        working = await makeWorkingJpeg(decoded.canvas)
-      } finally {
-        releaseCanvas(decoded.canvas)
+        const decoded = await decodeImagePreview(item.file)
+        try {
+          // 与单个上传流程一致地生成颜色画像；批量新增后无需逐张打开详情触发分析。
+          try { item.colorAnalysis = analyzeImageColors(decoded.canvas) }
+          catch { item.colorAnalysis = null }
+          working = await makeWorkingJpeg(decoded.canvas)
+        } finally {
+          releaseCanvas(decoded.canvas)
+        }
+      } catch {
+        // 超高分/特殊编码原图在完整解码时可能失败；保留原始 File 不变，退回已成功生成的 720px JPEG 工作副本。
+        if (!item.previewBlob) throw new Error('working_copy_unavailable')
+        item.colorAnalysis = null
+        working = item.previewBlob
       }
       if (token !== generation) return
       const baseName = item.file.name.replace(/\.[^.]+$/, '') || 'inspiration'
@@ -197,6 +216,7 @@ async function uploadItem(item: InspirationUploadItem, token: number): Promise<v
     }
 
     if (token !== generation) return
+    phase = 'record'
     item.progressLabel = translate('inspirationUpload.creatingRecord')
     const data: Record<string, unknown> = { ...createEditorDocument(), source_image_key: item.sourceImageKey }
     if (item.colorAnalysis) data.color_analysis = item.colorAnalysis
@@ -208,7 +228,7 @@ async function uploadItem(item: InspirationUploadItem, token: number): Promise<v
     recordHistoryOutcome(item, 'done')
   } catch (cause) {
     if (token !== generation) return
-    const errorKey = localErrorKey(cause)
+    const errorKey = !(cause instanceof ApiError) && phase === 'working' ? 'inspirationUpload.processingFailed' : localErrorKey(cause)
     item.stage = 'failed'
     item.progressLabel = ''
     item.error = translate(errorKey)

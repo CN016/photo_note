@@ -65,6 +65,7 @@
     "file_too_large": "The file exceeds the server's upload limit.",
     "invalid_file": "This file could not be read. Try another image.",
     "invalid_image": "This image format or content is not supported.",
+    "internal_error": "The service encountered an error. Please try again later.",
     "conflict": "This content was changed elsewhere. Refresh and try again.",
     "not_found": "We couldn't find that item."
   },

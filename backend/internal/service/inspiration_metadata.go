@@ -189,10 +189,62 @@ func MergeInspirationImageMetadata(client, server model.InspirationImageMetadata
 	return merged
 }
 
-// NormalizeImageMetadata 限制客户端扩展属性体积并将空扩展对象规范为 JSON 对象。
+// NormalizeImageMetadata 清理 PostgreSQL 不接受的 NUL 字符，限制客户端扩展属性体积并将空扩展对象规范为 JSON 对象。
 func NormalizeImageMetadata(metadata model.InspirationImageMetadata) model.InspirationImageMetadata {
 	metadata.Extra = normalizeMetadataExtra(metadata.Extra)
+	for _, field := range []*string{
+		metadata.ImageID, metadata.ColorSpace, metadata.Compression, metadata.Title, metadata.Subject,
+		metadata.Author, metadata.Comments, metadata.Copyright, metadata.Software, metadata.DateAcquired,
+		metadata.DateTimeOriginal, metadata.DateTimeDigitized, metadata.CameraMake, metadata.CameraModel,
+		metadata.CameraSerialNumber, metadata.LensMake, metadata.LensModel, metadata.LensSerialNumber,
+		metadata.FlashMake, metadata.FlashModel, metadata.FlashSerialNumber, metadata.ExposureProgram,
+		metadata.FlashMode, metadata.MeteringMode, metadata.LightSource, metadata.WhiteBalance, metadata.Contrast,
+		metadata.Saturation, metadata.Sharpness, metadata.EXIFVersion, metadata.GPSTimestamp,
+	} {
+		if field != nil {
+			*field = strings.ReplaceAll(*field, "\x00", "")
+		}
+	}
+	for index := range metadata.Tags {
+		metadata.Tags[index] = strings.ReplaceAll(metadata.Tags[index], "\x00", "")
+	}
 	return metadata
+}
+
+// sanitizeMetadataJSONValue 递归清理扩展属性中字符串键值里的 NUL；数字使用 json.Number 保留原始精度。
+func sanitizeMetadataJSONValue(value any) any {
+	switch typed := value.(type) {
+	case string:
+		return strings.ReplaceAll(typed, "\x00", "")
+	case []any:
+		for index := range typed {
+			typed[index] = sanitizeMetadataJSONValue(typed[index])
+		}
+		return typed
+	case map[string]any:
+		sanitized := make(map[string]any, len(typed))
+		for key, item := range typed {
+			sanitized[strings.ReplaceAll(key, "\x00", "")] = sanitizeMetadataJSONValue(item)
+		}
+		return sanitized
+	default:
+		return value
+	}
+}
+
+// normalizeMetadataExtraValue 解码单个扩展属性并清除其中的 NUL；无效 JSON 返回空值由调用方丢弃。
+func normalizeMetadataExtraValue(raw json.RawMessage) json.RawMessage {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return nil
+	}
+	encoded, err := json.Marshal(sanitizeMetadataJSONValue(value))
+	if err != nil {
+		return nil
+	}
+	return encoded
 }
 
 var knownExifTags = map[string]struct{}{}
@@ -605,7 +657,7 @@ func mergeMetadataExtra(client, server model.JSONB) model.JSONB {
 	return model.JSONB(encoded)
 }
 
-// normalizeMetadataExtra 过滤无命名空间或无效 JSON 标签，并按稳定顺序保留 1 MiB 内的属性。
+// normalizeMetadataExtra 过滤无命名空间或无效 JSON 标签，清理 NUL，并按稳定顺序保留 1 MiB 内的属性。
 func normalizeMetadataExtra(extra model.JSONB) model.JSONB {
 	var values map[string]json.RawMessage
 	if json.Unmarshal(extra, &values) != nil || values == nil {
@@ -613,17 +665,22 @@ func normalizeMetadataExtra(extra model.JSONB) model.JSONB {
 	}
 	keys := make([]string, 0, len(values))
 	for key, value := range values {
-		if strings.Contains(key, ":") && len(value) > 0 && json.Valid(value) {
+		if strings.Contains(strings.ReplaceAll(key, "\x00", ""), ":") && len(value) > 0 && json.Valid(value) {
 			keys = append(keys, key)
 		}
 	}
 	sort.Strings(keys)
 	result := make(map[string]json.RawMessage)
 	for _, key := range keys {
-		result[key] = values[key]
+		sanitizedValue := normalizeMetadataExtraValue(values[key])
+		if len(sanitizedValue) == 0 {
+			continue
+		}
+		sanitizedKey := strings.ReplaceAll(key, "\x00", "")
+		result[sanitizedKey] = sanitizedValue
 		encoded, err := json.Marshal(result)
 		if err != nil || len(encoded) > maxImageMetadataExtraBytes {
-			delete(result, key)
+			delete(result, sanitizedKey)
 		}
 	}
 	encoded, err := json.Marshal(result)

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, Clock, RefreshRight, Upload, WarningFilled } from '@element-plus/icons-vue'
+import { Check, Clock, Picture, RefreshRight, Upload, WarningFilled } from '@element-plus/icons-vue'
+import InspirationUploadPreview from './InspirationUploadPreview.vue'
 import {
   dismissFinishedInspirationUploads, inspirationUploadState, isInspirationUploadInProgress,
   pinInspirationUploadResults, retryFailedInspirationUploads, retryInspirationUploadItem, unpinInspirationUploadResults,
@@ -14,6 +15,8 @@ const open = ref(false)
 /** 抽屉打开期间固定当前结果，避免用户正在查看详情时完成态被自动清理。 */
 let pinned = false
 const items = computed(() => inspirationUploadState.items)
+const previewableItems = computed(() => items.value.filter(item => Boolean(item.previewUrl)))
+const previewID = ref<number | null>(null)
 const activeItems = computed(() => items.value.filter(isInspirationUploadInProgress))
 const doneCount = computed(() => items.value.filter(item => item.stage === 'done').length)
 const failedCount = computed(() => items.value.filter(item => item.stage === 'failed').length)
@@ -44,6 +47,7 @@ const triggerLabel = computed(() => {
 })
 
 watch(open, visible => {
+  if (!visible) previewID.value = null
   if (visible && !pinned) {
     pinInspirationUploadResults()
     pinned = true
@@ -81,7 +85,26 @@ function formatHistoryTime(finishedAt: number): string {
 
 /** 只有本次会话仍持有失败文件时才能重试；刷新后的历史失败记录保持只读。 */
 function currentFailedItem(recordId: string): InspirationUploadItem | undefined {
-  return items.value.find(item => item.historyId === recordId && item.stage === 'failed')
+  const item = currentItemForRecord(recordId)
+  return item?.stage === 'failed' ? item : undefined
+}
+
+/** 当前会话仍保留文件与预览的条目；刷新后的历史记录没有可预览文件。 */
+function currentItemForRecord(recordId: string): InspirationUploadItem | undefined {
+  return items.value.find(item => item.historyId === recordId)
+}
+
+/** 打开单张预览；预览内部可继续左右滑动切换当前所有可选图片。 */
+function openPreview(item: InspirationUploadItem | undefined): void {
+  if (item?.previewUrl) previewID.value = item.id
+}
+
+function openAllPreview(): void {
+  openPreview(previewableItems.value[0])
+}
+
+function previewRecord(record: InspirationUploadHistoryRecord): void {
+  openPreview(currentItemForRecord(record.id))
 }
 
 function canRetryRecord(record: InspirationUploadHistoryRecord): boolean {
@@ -131,6 +154,12 @@ function clearFinished(): void {
     append-to-body
   >
     <div class="upload-progress-panel">
+      <div v-if="previewableItems.length" class="upload-progress-preview-entry">
+        <el-button plain @click="openAllPreview">
+          <el-icon aria-hidden="true"><Picture /></el-icon>{{ t('inspirationUpload.browseImages', { count: previewableItems.length }) }}
+        </el-button>
+      </div>
+
       <section v-if="busy" class="upload-progress-summary" role="status" aria-live="polite">
         <p>{{ activeSummary }}</p>
         <el-progress :percentage="percentage" :status="progressStatus" :show-text="false" :stroke-width="6" />
@@ -145,10 +174,10 @@ function clearFinished(): void {
         <header class="upload-progress-section-head"><h3>{{ t('inspirationUpload.activeSection') }}</h3></header>
         <ul class="upload-progress-list" :aria-label="t('inspirationUpload.panelListLabel')">
           <li v-for="item in activeItems" :key="item.id" class="upload-progress-item" :class="`is-${item.stage}`">
-            <div class="upload-progress-thumb">
-              <img v-if="item.previewUrl" :src="item.previewUrl" alt="" />
-              <el-icon v-else aria-hidden="true"><Upload /></el-icon>
-            </div>
+            <button v-if="item.previewUrl" type="button" class="upload-progress-thumb is-button" :aria-label="t('inspirationUpload.viewImage', { name: item.file.name })" @click="openPreview(item)">
+              <img :src="item.previewUrl" alt="" />
+            </button>
+            <div v-else class="upload-progress-thumb"><el-icon aria-hidden="true"><Upload /></el-icon></div>
             <div class="upload-progress-copy">
               <strong :title="item.file.name">{{ item.file.name }}</strong>
               <span :class="{ 'is-pending': item.stage === 'uploading' }" role="status">{{ stageText(item) }}</span>
@@ -172,6 +201,17 @@ function clearFinished(): void {
               <span :class="{ 'is-error': record.status === 'failed', 'is-done': record.status === 'done' }">{{ historyStatusText(record) }}</span>
               <time class="upload-progress-time" :datetime="new Date(record.finishedAt).toISOString()">{{ formatHistoryTime(record.finishedAt) }}</time>
             </div>
+            <el-button
+              v-if="currentItemForRecord(record.id)?.previewUrl"
+              class="upload-progress-preview"
+              text
+              circle
+              :aria-label="t('inspirationUpload.viewImage', { name: record.fileName })"
+              :title="t('inspirationUpload.viewImage', { name: record.fileName })"
+              @click="previewRecord(record)"
+            >
+              <el-icon aria-hidden="true"><Picture /></el-icon>
+            </el-button>
             <el-button
               v-if="canRetryRecord(record)"
               class="upload-progress-retry"
@@ -197,6 +237,7 @@ function clearFinished(): void {
       </footer>
     </div>
   </el-drawer>
+  <InspirationUploadPreview v-if="previewID !== null" :items="previewableItems" :start-id="previewID" @close="previewID = null" />
 </template>
 
 <style scoped>
@@ -209,6 +250,8 @@ function clearFinished(): void {
 .upload-progress-icon { flex: 0 0 auto; font-size: 20px; }
 .upload-progress-text { font-weight: 600; line-height: 1; white-space: nowrap; }
 .upload-progress-panel { display: flex; min-height: 100%; flex-direction: column; gap: 16px; }
+.upload-progress-preview-entry { display: flex; justify-content: flex-start; }
+.upload-progress-preview-entry :deep(.el-button) { min-height: 38px; margin: 0; }
 .upload-progress-summary { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-control, 12px); background: var(--surface-soft); }
 .upload-progress-summary p { margin: 0; color: var(--ink); font-size: 14px; font-weight: 500; line-height: 1.5; }
 .upload-progress-counts { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--ink-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -220,6 +263,8 @@ function clearFinished(): void {
 .upload-progress-item { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .upload-progress-item.is-failed { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); }
 .upload-progress-thumb { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; overflow: hidden; border-radius: 8px; background: var(--surface-soft); color: var(--muted); font-size: 18px; }
+.upload-progress-thumb.is-button { padding: 0; border: 0; font: inherit; cursor: zoom-in; }
+.upload-progress-thumb.is-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .upload-progress-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .upload-progress-history-icon { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border-radius: 10px; background: var(--surface-soft); color: var(--muted); font-size: 19px; }
 .upload-progress-history-icon.is-done { background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--success); }
@@ -232,6 +277,7 @@ function clearFinished(): void {
 .upload-progress-copy span.is-error { color: var(--danger); }
 .upload-progress-time { color: var(--muted); font-size: 11px; line-height: 1.3; }
 .upload-progress-retry { flex: 0 0 auto; color: var(--danger); }
+.upload-progress-preview { flex: 0 0 auto; color: var(--ink-soft); }
 .upload-progress-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 12px; color: var(--muted); font-size: 12px; text-align: center; }
 .upload-progress-empty .el-icon { font-size: 24px; opacity: .7; }
 .upload-progress-empty p { margin: 0; }

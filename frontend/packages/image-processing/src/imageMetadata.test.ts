@@ -55,6 +55,23 @@ describe('readInspirationImageMetadata', () => {
     expect(failed.extra).toEqual({})
   })
 
+  it('strips NUL characters from known metadata and extension tags before upload', async () => {
+    parse.mockResolvedValue({
+      ifd0: { Make: 'Canon\u0000', Model: 'EOS R5\u0000' },
+      iptc: { Keywords: ['night\u0000', 'street'] },
+      xmp: { CustomTag: 'value\u0000', Nested: { 'bad\u0000key': 'nested\u0000value' } },
+    })
+
+    const metadata = await readInspirationImageMetadata(photo())
+
+    expect(metadata.camera_make).toBe('Canon')
+    expect(metadata.camera_model).toBe('EOS R5')
+    expect(metadata.tags).toEqual(['night', 'street'])
+    expect(metadata.extra['exifr:xmp:CustomTag']).toBe('value')
+    expect(metadata.extra['exifr:xmp:Nested']).toEqual({ 'badkey': 'nestedvalue' })
+    expect(JSON.stringify(metadata)).not.toContain('\\u0000')
+  })
+
   it('preserves a finite zero last-modified value reported by the File API', async () => {
     parse.mockResolvedValue(null)
     const file = new File([new Uint8Array([1])], 'epoch.jpg', { lastModified: 0 })

@@ -57,6 +57,30 @@ describe('灵感库加号直选相册与右上角上传进度', () => {
     expect(page).not.toContain('let disposed')
   })
 
+  it('已选照片可在应用内全屏浏览并左右滑动切换，上传页与进度抽屉共用同一预览', () => {
+    const preview = source('./components/InspirationUploadPreview.vue')
+    const page = source('./views/InspirationUploadPage.vue')
+    const panel = source('./components/InspirationUploadProgress.vue')
+    expect(preview).toContain('@touchstart.passive="onTouchStart"')
+    expect(preview).toContain('@touchmove="onTouchMove"')
+    expect(preview).toContain('@touchend="onTouchEnd"')
+    expect(preview).toContain('Math.abs(deltaX) >= 56')
+    expect(preview).toContain('ArrowLeft')
+    expect(preview).toContain('ArrowRight')
+    expect(preview).toContain('aria-modal="true"')
+    expect(preview).toContain('event.key === \'ArrowLeft\'')
+    expect(preview).toContain('event.key === \'ArrowRight\'')
+    expect(preview).toContain('previousBodyOverflow')
+    expect(page).toContain('<InspirationUploadPreview v-if="previewID !== null"')
+    expect(page).toContain('class="upload-card-preview-open"')
+    expect(page).toContain('@click="openPreview(item)"')
+    expect(panel).toContain('<InspirationUploadPreview v-if="previewID !== null"')
+    expect(panel).toContain('inspirationUpload.browseImages')
+    expect(panel).toContain('openPreview(item)')
+    expect(panel).toContain('previewRecord(record)')
+    expect(panel).toContain('if (!visible) previewID.value = null')
+  })
+
   it('上传进度新增文案中英文同键且完整', () => {
     const zh = JSON.parse(source('./i18n/inspiration-upload.zh-CN.json')) as Record<string, string>
     const en = JSON.parse(source('./i18n/inspiration-upload.en-US.json')) as Record<string, string>
@@ -66,6 +90,8 @@ describe('灵感库加号直选相册与右上角上传进度', () => {
       'panelSummaryActive', 'panelSummaryDone', 'panelSummaryFailed', 'countDone', 'countUploading',
       'countFailed', 'failedShort', 'retryItem', 'clearFinished', 'activeSection', 'historySection',
       'historyListLabel', 'historySummary', 'historyEmpty', 'historyButtonLabel', 'historyButtonLabelWithCount',
+      'previewDialogLabel', 'previewCounter', 'previewSwipeHint', 'previewPrevious', 'previewNext', 'previewClose',
+      'viewImage', 'browseImages', 'processingFailed',
     ]
     for (const key of keys) {
       expect(zh[key], `zh ${key}`).toBeTruthy()

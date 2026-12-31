@@ -343,3 +343,52 @@ func tinyPNG(t *testing.T) []byte {
 
 func localKey(id uuid.UUID) string       { return "local_20261016_" + id.String() + ".png" }
 func stringPointer(value string) *string { return &value }
+
+func TestNormalizeImageMetadataRemovesNullCharacters(t *testing.T) {
+	metadata := model.InspirationImageMetadata{
+		ImageID:    stringPointer("image\u0000id"),
+		CameraMake: stringPointer("Canon\u0000"),
+		Title:      stringPointer("title\u0000\r\n"),
+		Tags:       []string{"night\u0000", "street"},
+		Extra:      model.JSONB(`{"exifr:xmp:Note":"a\u0000b","exifr:xmp:Nested":{"k\u0000ey":["v\u0000",1,true]},"Invalid":"x"}`),
+	}
+
+	normalized := NormalizeImageMetadata(metadata)
+
+	if normalized.ImageID == nil || *normalized.ImageID != "imageid" {
+		t.Fatalf("image_id was not sanitized: %v", normalized.ImageID)
+	}
+	if normalized.CameraMake == nil || *normalized.CameraMake != "Canon" {
+		t.Fatalf("camera_make was not sanitized: %v", normalized.CameraMake)
+	}
+	if normalized.Title == nil {
+		t.Fatal("title was dropped during sanitization")
+	}
+	if *normalized.Title != "title\r\n" {
+		t.Fatalf("title should preserve non-NUL control characters: %q", *normalized.Title)
+	}
+	if len(normalized.Tags) != 2 || normalized.Tags[0] != "night" || normalized.Tags[1] != "street" {
+		t.Fatalf("metadata tags were not sanitized: %#v", normalized.Tags)
+	}
+	var extra map[string]json.RawMessage
+	if err := json.Unmarshal(normalized.Extra, &extra); err != nil {
+		t.Fatalf("sanitized extra is invalid JSON: %v", err)
+	}
+	if _, exists := extra["Invalid"]; exists {
+		t.Fatal("extension keys without namespace must still be dropped")
+	}
+	if string(extra["exifr:xmp:Note"]) != `"ab"` {
+		t.Fatalf("extra string was not sanitized: %s", extra["exifr:xmp:Note"])
+	}
+	var nested map[string]any
+	if err := json.Unmarshal(extra["exifr:xmp:Nested"], &nested); err != nil {
+		t.Fatalf("nested extra is invalid: %v", err)
+	}
+	values, ok := nested["key"].([]any)
+	if !ok || len(values) != 3 || values[0] != "v" || values[1] != float64(1) || values[2] != true {
+		t.Fatalf("nested extra values were not preserved after sanitizing: %#v", nested)
+	}
+	if strings.Contains(string(normalized.Extra), `\u0000`) {
+		t.Fatalf("normalized extra still contains NUL escape: %s", normalized.Extra)
+	}
+}

@@ -102,13 +102,19 @@ async function decodeThroughImageElement(file: Blob, maxDimension: number): Prom
   } finally { URL.revokeObjectURL(url) }
 }
 
-/** 下载后的原图 Blob 转为可懒加载的浏览器对象地址，调用方负责释放地址。 */
-export async function previewObjectUrl(file: Blob, maxDimension = 720): Promise<string> {
+/** 将原图解码为受边长限制的 JPEG 预览 Blob，供上传兜底与对象地址共用。 */
+export async function previewJpeg(file: Blob, maxDimension = 720): Promise<Blob> {
   const preview = await decodeImagePreview(file, maxDimension)
   try {
-    const image = await canvasToBlob(preview.canvas, 'image/jpeg', 0.86)
-    return URL.createObjectURL(image)
-  } finally { releaseCanvas(preview.canvas) }
+    return await canvasToBlob(preview.canvas, 'image/jpeg', 0.86)
+  } finally {
+    releaseCanvas(preview.canvas)
+  }
+}
+
+/** 下载后的原图 Blob 转为可懒加载的浏览器对象地址，调用方负责释放地址。 */
+export async function previewObjectUrl(file: Blob, maxDimension = 720): Promise<string> {
+  return URL.createObjectURL(await previewJpeg(file, maxDimension))
 }
 
 /** 生成独立的轻量 JPEG 工作副本；用户原始字节不会被此编码结果覆盖。 */
