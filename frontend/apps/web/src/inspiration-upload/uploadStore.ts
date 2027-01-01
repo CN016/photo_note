@@ -10,7 +10,7 @@ import { isAndroid } from '../../../../packages/platform-adapters'
 import {
   createUploadItem, isUploadItemRetryable, INSPIRATION_UPLOAD_CONCURRENCY, type InspirationUploadItem,
 } from './uploadQueue'
-import { resetInspirationUploadHistory, upsertInspirationUploadHistory } from './uploadHistory'
+import { resetInspirationUploadHistory, resolveFailedInspirationUploadHistory, upsertInspirationUploadHistory } from './uploadHistory'
 
 /** 灵感图上传队列的共享状态；放在模块级，页面卸载后任务和进度仍然保留。 */
 export interface InspirationUploadState {
@@ -64,6 +64,8 @@ function localErrorKey(cause: unknown): string {
 function recordHistoryOutcome(item: InspirationUploadItem, status: 'done' | 'failed', errorKey = ''): void {
   const id = item.historyId || `inspiration-upload-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
   item.historyId = id
+  // 同名文件已重新保存成功时，旧的失败记录不再代表当前状态。
+  if (status === 'done') resolveFailedInspirationUploadHistory(item.file.name)
   upsertInspirationUploadHistory({
     id, fileName: item.file.name, fileSize: item.file.size, status, finishedAt: Date.now(), errorKey,
   })
@@ -221,7 +223,16 @@ async function uploadItem(item: InspirationUploadItem, token: number): Promise<v
     const data: Record<string, unknown> = { ...createEditorDocument(), source_image_key: item.sourceImageKey }
     if (item.colorAnalysis) data.color_analysis = item.colorAnalysis
     const metadata = item.imageMetadata ?? { source_file_size: item.file.size, extra: {} }
-    await api.createInspiration(item.workingImageKey, item.file.name, data, metadata)
+    try {
+      await api.createInspiration(item.workingImageKey, item.file.name, data, metadata)
+    } catch (cause) {
+      // 某些图片的扩展标签会让整份元数据无法被服务端解码；只重试创建记录，文件 key 与编辑数据保持不变。
+      // 排除空间切换等状态错误，避免在会话失效时用降级元数据再次提交。
+      const metadataRejected = cause instanceof ApiError
+        && ['invalid_request', 'validation_failed', 'request_too_large'].includes(cause.code)
+      if (!metadataRejected) throw cause
+      await api.createInspiration(item.workingImageKey, item.file.name, data, { source_file_size: item.file.size, extra: {} })
+    }
     if (token !== generation) return
     item.stage = 'done'
     item.progressLabel = translate('inspirationUpload.uploaded')

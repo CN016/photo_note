@@ -5,7 +5,7 @@ import { Check, Clock, Picture, RefreshRight, Upload, WarningFilled } from '@ele
 import InspirationUploadPreview from './InspirationUploadPreview.vue'
 import {
   dismissFinishedInspirationUploads, inspirationUploadState, isInspirationUploadInProgress,
-  pinInspirationUploadResults, retryFailedInspirationUploads, retryInspirationUploadItem, unpinInspirationUploadResults,
+  enqueueInspirationFiles, pinInspirationUploadResults, retryFailedInspirationUploads, retryInspirationUploadItem, unpinInspirationUploadResults,
 } from '../inspiration-upload/uploadStore'
 import { inspirationUploadHistoryState, type InspirationUploadHistoryRecord } from '../inspiration-upload/uploadHistory'
 import type { InspirationUploadItem } from '../inspiration-upload/uploadQueue'
@@ -17,6 +17,7 @@ let pinned = false
 const items = computed(() => inspirationUploadState.items)
 const previewableItems = computed(() => items.value.filter(item => Boolean(item.previewUrl)))
 const previewID = ref<number | null>(null)
+const reselectInput = ref<HTMLInputElement | null>(null)
 const activeItems = computed(() => items.value.filter(isInspirationUploadInProgress))
 const doneCount = computed(() => items.value.filter(item => item.stage === 'done').length)
 const failedCount = computed(() => items.value.filter(item => item.stage === 'failed').length)
@@ -118,6 +119,19 @@ function retryRecord(record: InspirationUploadHistoryRecord): void {
 
 function retryAll(): void {
   retryFailedInspirationUploads()
+}
+
+/** 历史失败记录不保留原文件，只能让用户从相册重新选择同名或其它照片再上传。 */
+function reselectHistory(record: InspirationUploadHistoryRecord): void {
+  void record
+  reselectInput.value?.click()
+}
+
+function onReselectFiles(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  input.value = ''
+  if (files.length) enqueueInspirationFiles(files)
 }
 
 function clearFinished(): void {
@@ -223,6 +237,13 @@ function clearFinished(): void {
             >
               <el-icon aria-hidden="true"><RefreshRight /></el-icon>
             </el-button>
+            <el-button
+              v-else-if="record.status === 'failed'"
+              class="upload-progress-reselect"
+              text
+              :aria-label="t('inspirationUpload.reselectItem', { name: record.fileName })"
+              @click="reselectHistory(record)"
+            >{{ t('inspirationUpload.reselectImage') }}</el-button>
           </li>
         </ul>
         <div v-else class="upload-progress-empty">
@@ -235,6 +256,7 @@ function clearFinished(): void {
         <el-button v-if="failedCount" type="primary" @click="retryAll">{{ t('inspirationUpload.retryFailed') }}</el-button>
         <el-button @click="clearFinished">{{ t('inspirationUpload.clearFinished') }}</el-button>
       </footer>
+      <input ref="reselectInput" class="upload-progress-reselect-input" type="file" accept="image/*,.heic,.heif" multiple aria-hidden="true" tabindex="-1" @change="onReselectFiles" />
     </div>
   </el-drawer>
   <InspirationUploadPreview v-if="previewID !== null" :items="previewableItems" :start-id="previewID" @close="previewID = null" />
@@ -278,6 +300,8 @@ function clearFinished(): void {
 .upload-progress-time { color: var(--muted); font-size: 11px; line-height: 1.3; }
 .upload-progress-retry { flex: 0 0 auto; color: var(--danger); }
 .upload-progress-preview { flex: 0 0 auto; color: var(--ink-soft); }
+.upload-progress-reselect { flex: 0 0 auto; margin: 0; color: var(--accent); }
+.upload-progress-reselect-input { display: none; }
 .upload-progress-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 12px; color: var(--muted); font-size: 12px; text-align: center; }
 .upload-progress-empty .el-icon { font-size: 24px; opacity: .7; }
 .upload-progress-empty p { margin: 0; }

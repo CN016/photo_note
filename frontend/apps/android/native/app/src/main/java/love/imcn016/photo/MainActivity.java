@@ -320,10 +320,18 @@ public class MainActivity extends AppCompatActivity {
                 if (fileResult != null || prompt.type == FilePrompt.Type.FOLDER) return GeckoResult.fromValue(prompt.dismiss());
                 filePrompt = prompt; fileResult = new GeckoResult<>();
                 GeckoResult<PromptResponse> result = fileResult;
-                Intent intent = MediaPicker.createIntent(MainActivity.this, prompt.mimeTypes,
-                    prompt.type == FilePrompt.Type.MULTIPLE);
-                try { fileLauncher.launch(intent); }
-                catch (Exception error) { filePrompt = null; fileResult = null; result.complete(prompt.dismiss()); }
+                boolean multiple = prompt.type == FilePrompt.Type.MULTIPLE;
+                boolean inAppGallery = MediaPicker.usesInAppGallery(prompt.mimeTypes);
+                try { fileLauncher.launch(inAppGallery
+                    ? ImageGalleryActivity.createIntent(MainActivity.this, multiple)
+                    : MediaPicker.createIntent(MainActivity.this, prompt.mimeTypes, multiple)); }
+                catch (Exception error) {
+                    if (inAppGallery) {
+                        try { fileLauncher.launch(MediaPicker.createIntent(MainActivity.this, prompt.mimeTypes, multiple)); return result; }
+                        catch (Exception ignored) { /* 回退选择器也无法启动时按取消处理，保持页面可继续操作。 */ }
+                    }
+                    filePrompt = null; fileResult = null; result.complete(prompt.dismiss());
+                }
                 return result;
             }
         });

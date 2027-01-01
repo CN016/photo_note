@@ -31,7 +31,7 @@ import {
   isInspirationUploadInProgress, removeInspirationUploadItem, resetInspirationUploads,
   retryInspirationUploadItem,
 } from './uploadStore'
-import { inspirationUploadHistoryState } from './uploadHistory'
+import { inspirationUploadHistoryState, upsertInspirationUploadHistory } from './uploadHistory'
 
 const file = (name: string, size = 4) => new File([new Uint8Array(size)], name, { type: 'image/jpeg' })
 
@@ -160,6 +160,38 @@ describe('灵感图共享上传队列', () => {
     expect(item.stage).toBe('failed')
     expect(item.error).toBe('common.errors.internal_error')
     expect(inspirationUploadHistoryState.records[0]).toMatchObject({ status: 'failed', errorKey: 'common.errors.internal_error' })
+  })
+
+  it('服务端拒绝包含扩展属性的元数据时仅用最小元数据重试创建记录', async () => {
+    mocks.readMetadata.mockResolvedValueOnce({ source_file_size: 4, title: 'broken metadata', extra: { 'exifr:xmp:Custom': 'value' } })
+    mocks.createInspiration.mockRejectedValueOnce(new ApiError('invalid_request', 'metadata type mismatch', 400))
+    enqueueInspirationFiles([file('metadata.jpg')])
+    await waitSettled(baseline + 1)
+
+    const item = inspirationUploadState.items[0]!
+    expect(item.stage).toBe('done')
+    expect(mocks.upload).toHaveBeenCalledTimes(2)
+    expect(mocks.createInspiration).toHaveBeenCalledTimes(2)
+    expect(mocks.createInspiration.mock.calls[1]![3]).toEqual({ source_file_size: 4, extra: {} })
+    expect(inspirationUploadHistoryState.records[0]).toMatchObject({ fileName: 'metadata.jpg', status: 'done', errorKey: '' })
+  })
+
+  it('同名图片重新上传成功后清除旧的失败历史', async () => {
+    upsertInspirationUploadHistory({
+      id: 'old-failed-1805', fileName: '1805.jpg', fileSize: 4, status: 'failed', finishedAt: Date.now() - 1000,
+      errorKey: 'inspirationUpload.uploadFailed',
+    })
+    upsertInspirationUploadHistory({
+      id: 'other-failed', fileName: 'other.jpg', fileSize: 4, status: 'failed', finishedAt: Date.now() - 900,
+      errorKey: 'inspirationUpload.uploadFailed',
+    })
+    enqueueInspirationFiles([file('1805.jpg')])
+    await waitSettled(baseline + 1)
+
+    expect(inspirationUploadHistoryState.records.filter(record => record.fileName === '1805.jpg')).toEqual([
+      expect.objectContaining({ status: 'done', errorKey: '' }),
+    ])
+    expect(inspirationUploadHistoryState.records.some(record => record.id === 'other-failed')).toBe(true)
   })
 
   it('已有上传进行中再选新图片会继续排队，全部结束仍只结算一次', async () => {

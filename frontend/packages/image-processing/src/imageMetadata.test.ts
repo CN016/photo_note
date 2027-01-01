@@ -72,6 +72,26 @@ describe('readInspirationImageMetadata', () => {
     expect(JSON.stringify(metadata)).not.toContain('\\u0000')
   })
 
+  it('rounds fractional integer metadata and drops values outside the server int32 range', async () => {
+    parse.mockResolvedValue({
+      ifd0: { ImageWidth: '4000.6', ImageHeight: 3000.2, BitsPerSample: [8, 8, 8] },
+      xmp: { Rating: '4.6' },
+    })
+
+    const metadata = await readInspirationImageMetadata(photo())
+
+    expect(metadata.image_width).toBe(4001)
+    expect(metadata.image_height).toBe(3000)
+    expect(metadata.bit_depth).toBe(24)
+    expect(metadata.rating).toBe(5)
+    expect(Number.isInteger(metadata.image_width)).toBe(true)
+    expect(Number.isInteger(metadata.rating)).toBe(true)
+
+    parse.mockResolvedValue({ ifd0: { ImageWidth: 3000000000 } })
+    const huge = await readInspirationImageMetadata(photo())
+    expect(huge.image_width).toBeUndefined()
+  })
+
   it('preserves a finite zero last-modified value reported by the File API', async () => {
     parse.mockResolvedValue(null)
     const file = new File([new Uint8Array([1])], 'epoch.jpg', { lastModified: 0 })

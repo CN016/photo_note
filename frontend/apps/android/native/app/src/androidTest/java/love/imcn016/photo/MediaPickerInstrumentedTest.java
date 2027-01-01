@@ -43,4 +43,13 @@ public class MediaPickerInstrumentedTest {
         assertEquals(MediaPicker.Kind.VIDEO, MediaPicker.classify(new String[]{"video/*", ".mp4"}));
         assertEquals(MediaPicker.Kind.MEDIA, MediaPicker.classify(new String[]{"image/*", "video/*"}));
     }
+
+    @Test public void pureImageRequestsUseInAppGalleryAndOtherKindsStayOnSystemPickers() {
+        assertTrue(MediaPicker.usesInAppGallery(new String[]{"image/*", ".heic", ".heif"}));
+        assertTrue(MediaPicker.usesInAppGallery(new String[]{"image/jpeg", "image/png"}));
+        assertFalse(MediaPicker.usesInAppGallery(new String[]{"video/*", ".mp4"}));
+        assertFalse(MediaPicker.usesInAppGallery(new String[]{"image/*", "video/*"}));
+        assertFalse(MediaPicker.usesInAppGallery(new String[]{"image/*", ".pdf"}));
+        assertFalse(MediaPicker.usesInAppGallery(new String[0]));
+    }
 }

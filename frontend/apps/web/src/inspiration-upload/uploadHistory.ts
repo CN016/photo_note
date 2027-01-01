@@ -106,3 +106,15 @@ export function upsertInspirationUploadHistory(record: InspirationUploadHistoryR
   pruneState()
   persistHistory()
 }
+
+/** 同名图片重新上传成功后移除旧的失败记录，避免已解决的失败长期留在近一个月列表。 */
+export function resolveFailedInspirationUploadHistory(fileName: string): void {
+  let changed = false
+  for (let index = inspirationUploadHistoryState.records.length - 1; index >= 0; index -= 1) {
+    const record = inspirationUploadHistoryState.records[index]!
+    if (record.status !== 'failed' || record.fileName !== fileName) continue
+    inspirationUploadHistoryState.records.splice(index, 1)
+    changed = true
+  }
+  if (changed) persistHistory()
+}

@@ -23,4 +23,24 @@
     <string name="notice_monitor_running">正在检查新消息</string>
     <string name="notice_new">你有新消息</string>
     <string name="notice_open">点击打开消息中心</string>
+    <string name="gallery_picker_title">选择照片</string>
+    <string name="gallery_picker_cancel">取消</string>
+    <string name="gallery_picker_done">完成（%1$d）</string>
+    <string name="gallery_picker_loading">正在读取照片…</string>
+    <string name="gallery_picker_empty">相册里还没有可选择的照片</string>
+    <string name="gallery_picker_permission_title">允许访问照片</string>
+    <string name="gallery_picker_permission_message">为了在应用内浏览并选择照片，需要读取你的相册。只有你选中的照片才会用于上传。</string>
+    <string name="gallery_picker_permission_allow">允许访问</string>
+    <string name="gallery_picker_permission_settings">打开系统设置</string>
+    <string name="gallery_picker_partial_access">当前只显示已允许访问的照片。点此允许访问全部照片。</string>
+    <string name="gallery_picker_preview_back">返回</string>
+    <string name="gallery_picker_previous">上一张</string>
+    <string name="gallery_picker_next">下一张</string>
+    <string name="gallery_picker_select">选择这张</string>
+    <string name="gallery_picker_deselect">取消选择</string>
+    <string name="gallery_picker_counter">%1$d / %2$d</string>
+    <string name="gallery_picker_image_description">第 %1$d 张照片：%2$s</string>
+    <string name="gallery_picker_checkbox_description">选择照片：%1$s</string>
+    <string name="gallery_picker_preview_description">第 %1$d 张，共 %2$d 张：%3$s</string>
+    <string name="gallery_picker_load_failed">无法读取这张照片</string>
 </resources>

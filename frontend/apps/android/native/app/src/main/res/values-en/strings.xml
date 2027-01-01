@@ -23,4 +23,24 @@
     <string name="notice_monitor_running">Checking for new messages</string>
     <string name="notice_new">You have new messages</string>
     <string name="notice_open">Tap to open the message center</string>
+    <string name="gallery_picker_title">Choose photos</string>
+    <string name="gallery_picker_cancel">Cancel</string>
+    <string name="gallery_picker_done">Done (%1$d)</string>
+    <string name="gallery_picker_loading">Loading photos…</string>
+    <string name="gallery_picker_empty">No photos are available in your gallery</string>
+    <string name="gallery_picker_permission_title">Allow photo access</string>
+    <string name="gallery_picker_permission_message">LightNote needs to read your gallery to browse and select photos here. Only the photos you select are used for upload.</string>
+    <string name="gallery_picker_permission_allow">Allow access</string>
+    <string name="gallery_picker_permission_settings">Open settings</string>
+    <string name="gallery_picker_partial_access">Only allowed photos are shown. Tap to allow access to all photos.</string>
+    <string name="gallery_picker_preview_back">Back</string>
+    <string name="gallery_picker_previous">Previous</string>
+    <string name="gallery_picker_next">Next</string>
+    <string name="gallery_picker_select">Select this photo</string>
+    <string name="gallery_picker_deselect">Deselect</string>
+    <string name="gallery_picker_counter">%1$d / %2$d</string>
+    <string name="gallery_picker_image_description">Photo %1$d: %2$s</string>
+    <string name="gallery_picker_checkbox_description">Select photo: %1$s</string>
+    <string name="gallery_picker_preview_description">Photo %1$d of %2$d: %3$s</string>
+    <string name="gallery_picker_load_failed">Could not read this photo</string>
 </resources>

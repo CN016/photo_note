@@ -68,4 +68,9 @@ final class MediaPicker {
                 : new String[]{kind == Kind.IMAGE ? "image/*" : "video/*"})
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
     }
+
+    /** 纯图片请求使用应用内相册，避免系统选择器的预览重影并在选图阶段统一提供左右滑预览。 */
+    static boolean usesInAppGallery(String[] accepts) {
+        return classify(accepts) == Kind.IMAGE;
+    }
 }

@@ -120,8 +120,9 @@ function mapKnownTags(tags: Record<string, unknown>): Partial<InspirationImageMe
   const get = (...names: string[]) => names.map(name => tags[name]).find(value => value !== undefined && value !== null)
   const result: Partial<InspirationImageMetadata> = {}
   assignString(result, 'image_id', get('ImageUniqueID', 'ImageID'))
-  assignNumber(result, 'image_width', get('ImageWidth', 'PixelXDimension', 'width'))
-  assignNumber(result, 'image_height', get('ImageHeight', 'PixelYDimension', 'height'))
+  // 服务端及数据库列使用整数；部分图片的 XMP/TIFF 值可能是带小数的宽高或评分，不能原样提交导致整个请求无法解码。
+  assignInteger(result, 'image_width', get('ImageWidth', 'PixelXDimension', 'width'))
+  assignInteger(result, 'image_height', get('ImageHeight', 'PixelYDimension', 'height'))
   const jfifResolutionUnit = get('jfif:ResolutionUnit')
   const exifResolutionUnit = get('ifd0:ResolutionUnit')
   const genericResolutionUnit = get('ResolutionUnit')
@@ -138,8 +139,8 @@ function mapKnownTags(tags: Record<string, unknown>): Partial<InspirationImageMe
   const bits = get('BitsPerSample', 'BitDepth', 'BitDepthPerSample')
   if (Array.isArray(bits)) {
     const total = bits.reduce<number>((sum, item) => sum + numeric(item), 0)
-    assignNumber(result, 'bit_depth', bits.length === 1 ? total * metadataSampleCount(tags) : total)
-  } else assignNumber(result, 'bit_depth', numeric(bits) * metadataSampleCount(tags))
+    assignInteger(result, 'bit_depth', bits.length === 1 ? total * metadataSampleCount(tags) : total)
+  } else assignInteger(result, 'bit_depth', numeric(bits) * metadataSampleCount(tags))
   const colorValue = get('ColorSpace', 'ProfileDescription', 'ColorModel')
   if (typeof colorValue === 'string' && colorValue.toLowerCase().includes('srgb')) assignString(result, 'color_space', 'sRGB')
   else if (colorValue !== undefined && colorValue !== null) assignString(result, 'color_space', colorValue)
@@ -153,7 +154,7 @@ function mapKnownTags(tags: Record<string, unknown>): Partial<InspirationImageMe
   assignString(result, 'compression', typeof compression === 'number' ? (compressions[compression] ?? compression) : compression)
   assignString(result, 'title', get('Title', 'ObjectName', 'DocumentName'))
   assignString(result, 'subject', get('Subject', 'Description', 'Caption-Abstract'))
-  assignNumber(result, 'rating', get('Rating'))
+  assignInteger(result, 'rating', get('Rating'))
   const keywords = get('Keywords', 'HierarchicalSubject')
   if (Array.isArray(keywords)) result.tags = keywords.map(stringValue).filter(Boolean)
   else if (keywords !== undefined && keywords !== null) result.tags = [stringValue(keywords)].filter(Boolean)
@@ -242,6 +243,15 @@ function assignString(target: Partial<InspirationImageMetadata>, key: keyof Insp
 function assignNumber(target: Partial<InspirationImageMetadata>, key: keyof InspirationImageMetadata, value: unknown, multiplier = 1): void {
   const converted = numeric(value) * multiplier
   if (Number.isFinite(converted) && value !== undefined && value !== null) Object.assign(target, { [key]: converted })
+}
+
+/** 对服务端整数字段取整并限制在 int32 范围，避免异常标签值引发接口 JSON 解码失败。 */
+function assignInteger(target: Partial<InspirationImageMetadata>, key: keyof InspirationImageMetadata, value: unknown): void {
+  const converted = numeric(value)
+  if (!Number.isFinite(converted) || value === undefined || value === null) return
+  const rounded = Math.round(converted)
+  if (rounded < -2147483648 || rounded > 2147483647) return
+  Object.assign(target, { [key]: rounded })
 }
 
 /** 用显式样本数或 PNG 颜色类型推导每像素通道数，统一转换为总位深。 */

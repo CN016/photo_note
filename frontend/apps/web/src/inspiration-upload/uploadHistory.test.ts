@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   INSPIRATION_UPLOAD_HISTORY_STORAGE_PREFIX, inspirationUploadHistoryState, loadInspirationUploadHistory,
-  resetInspirationUploadHistory, upsertInspirationUploadHistory, type InspirationUploadHistoryRecord,
+  resetInspirationUploadHistory, resolveFailedInspirationUploadHistory, upsertInspirationUploadHistory, type InspirationUploadHistoryRecord,
 } from './uploadHistory'
 
 const records = () => inspirationUploadHistoryState.records
@@ -101,5 +101,18 @@ describe('灵感图上传历史', () => {
     vi.unstubAllGlobals()
     expect(() => loadInspirationUploadHistory('user-a', -1)).not.toThrow()
     expect(records()).toHaveLength(0)
+  })
+
+  it('同名上传成功后只清除对应失败项，其他失败与成功历史保持不变', () => {
+    loadInspirationUploadHistory('user-a', -1)
+    upsertInspirationUploadHistory({ ...record('failed-1805', 'failed', Date.now() - 3000, 'inspirationUpload.uploadFailed'), fileName: '1805.jpg' })
+    upsertInspirationUploadHistory({ ...record('failed-1805-old', 'failed', Date.now() - 4000, 'inspirationUpload.uploadFailed'), fileName: '1805.jpg' })
+    upsertInspirationUploadHistory({ ...record('other-failure', 'failed', Date.now() - 2000, 'common.errors.network'), fileName: 'other.jpg' })
+    const success = record('success-1805', 'done', Date.now())
+    upsertInspirationUploadHistory({ ...success, fileName: '1805.jpg' })
+    resolveFailedInspirationUploadHistory('1805.jpg')
+
+    expect(records().map(item => item.id)).toEqual(['success-1805', 'other-failure'])
+    expect(JSON.parse(values.get(storageKey('user-a', -1))!).records.map((item: { id: string }) => item.id)).toEqual(['success-1805', 'other-failure'])
   })
 })

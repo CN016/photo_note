@@ -79,6 +79,9 @@ describe('灵感库加号直选相册与右上角上传进度', () => {
     expect(panel).toContain('openPreview(item)')
     expect(panel).toContain('previewRecord(record)')
     expect(panel).toContain('if (!visible) previewID.value = null')
+    expect(panel).toContain('reselectHistory(record)')
+    expect(panel).toContain('class="upload-progress-reselect-input"')
+    expect(panel).toContain('enqueueInspirationFiles(files)')
   })
 
   it('上传进度新增文案中英文同键且完整', () => {
@@ -91,7 +94,7 @@ describe('灵感库加号直选相册与右上角上传进度', () => {
       'countFailed', 'failedShort', 'retryItem', 'clearFinished', 'activeSection', 'historySection',
       'historyListLabel', 'historySummary', 'historyEmpty', 'historyButtonLabel', 'historyButtonLabelWithCount',
       'previewDialogLabel', 'previewCounter', 'previewSwipeHint', 'previewPrevious', 'previewNext', 'previewClose',
-      'viewImage', 'browseImages', 'processingFailed',
+      'viewImage', 'browseImages', 'processingFailed', 'reselectImage', 'reselectItem',
     ]
     for (const key of keys) {
       expect(zh[key], `zh ${key}`).toBeTruthy()
@@ -99,9 +102,17 @@ describe('灵感库加号直选相册与右上角上传进度', () => {
     }
   })
 
-  it('Android 壳现有图片文件框已支持系统相册多选，本流程无需新增原生桥接', () => {
+  it('Android 纯图片请求改走应用内相册，视频与文档仍保留系统选择器', () => {
     const picker = source('../../android/native/app/src/main/java/love/imcn016/photo/MediaPicker.java')
     const activity = source('../../android/native/app/src/main/java/love/imcn016/photo/MainActivity.java')
+    const gallery = source('../../android/native/app/src/main/java/love/imcn016/photo/ImageGalleryActivity.java')
+    expect(picker).toContain('usesInAppGallery')
+    expect(activity).toContain('MediaPicker.usesInAppGallery(prompt.mimeTypes)')
+    expect(activity).toContain('ImageGalleryActivity.createIntent')
+    expect(gallery).toContain('READ_MEDIA_IMAGES')
+    expect(gallery).toContain('ImageGalleryGesture.targetIndex')
+    expect(gallery).toContain('MotionEvent.ACTION_DOWN')
+    expect(gallery).toContain('previewImage.setImageBitmap(result)')
     expect(picker).toContain('PickMultipleVisualMedia')
     expect(picker).toContain('ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context)')
     expect(activity).toContain('prompt.mimeTypes')
