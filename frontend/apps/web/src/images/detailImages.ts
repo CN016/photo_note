@@ -100,35 +100,11 @@ export function takeDetailRecord(id: string): InspirationRecord | null {
   const value = handoff; handoff = null
   return value?.scope === identity() && value.expires > Date.now() && value.record.business_id === id ? value.record : null
 }
-
-/** 图库进入详情时可直接复用的已解码预览；对象由来源列表持有，详情不撤销其地址。 */
-export interface DetailPreviewSeed {
-  image: HTMLImageElement
-  url: string
-  /** true 表示像素已经过旋转/裁切/颜色渲染（详情预取结果）；false 为列表低清原图预览。 */
-  rendered: boolean
-  /** 记录内容版本，详情只接受同一版本的预览，避免编辑保存后误用旧图。 */
-  updatedAt: string
-}
-let previewHandoff: { scope: string; expires: number; id: string; seed: DetailPreviewSeed } | null = null
-
-/** 向紧接着打开的同空间详情交接首帧预览；真实工作图仍由详情页读取和校验。 */
-export function prepareDetailPreview(id: string, seed: DetailPreviewSeed): void {
-  previewHandoff = { scope: identity(), expires: Date.now() + 5000, id, seed }
-}
-
-/** 取走与当前图片和内容版本匹配的首帧预览；过期、跨空间或版本不符时返回 null。 */
-export function takeDetailPreview(id: string, updatedAt: string): DetailPreviewSeed | null {
-  const value = previewHandoff; previewHandoff = null
-  return value?.scope === identity() && value.expires > Date.now() && value.id === id
-    && value.seed.updatedAt === updatedAt ? value.seed : null
-}
-
 let previous = identity()
 function clearChangedScope() {
   if (identity() === previous) return
   previous = identity(); images.clear(); managedImages.clear(); deliveryImages.clear(); inspirationDetails.clear()
-  pendingRecords.clear(); handoff = null; previewHandoff = null
+  pendingRecords.clear(); handoff = null
   void clearPersistentImages()
 }
 window.addEventListener('photo-nini-session-updated', clearChangedScope)

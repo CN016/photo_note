@@ -79,7 +79,7 @@ describe('灵感图详情左右滑动', () => {
     expect(editor).toContain('const detailPagerNext = computed(')
     expect(editor).toContain('translate3d(${-(detailPagerIndex.value * (detailPageWidth.value + DETAIL_PAGE_GAP)) + detailPagerOffset.value}px, 0, 0)')
     // 相邻图预览与下一页分页提前准备；只保留相邻与交接目标，标题/当前图不被意外裁掉。
-    expect(editor).toContain("import { inspirationImageVersion, loadDetailImage, loadManagedDetailImage, peekInspirationRecord, preloadInspirationDetail, takeDetailPreview, takeDetailRecord, type PreparedInspirationDetail } from '../images/detailImages'")
+    expect(editor).toContain("import { inspirationImageVersion, loadDetailImage, loadManagedDetailImage, peekInspirationRecord, preloadInspirationDetail, takeDetailRecord, type PreparedInspirationDetail } from '../images/detailImages'")
     expect(editor).toContain('function ensureDetailNeighbors(): void')
     expect(editor).toContain('const record = sequence.records.find(item => item.business_id === id)')
     expect(editor).toContain('void preloadInspirationDetail(record).then(prepared => {')
@@ -116,8 +116,7 @@ describe('灵感图详情左右滑动', () => {
     // 减少动态效果时跳过轨道动画；直接打开/编辑态保持原有加载与编辑路径。
     expect(editor).toContain('function detailPrefersReducedMotion(): boolean')
     expect(editor).toContain('if (!nextId || detailPrefersReducedMotion()) { void navigateDetail(delta); return }')
-    expect(editor).toContain('if (isExisting.value) void loadExisting()')
-    expect(editor).toContain('function scheduleDetailNeighbors(delay = 90): void')
+    expect(editor).toContain('if (isExisting.value) { ensureDetailNeighbors(); void loadExisting() }')
     // 轨道样式与策划翻页一致：视口裁切、页 100% 宽、320ms 缓动，拖动/瞬时收起无过渡。
     expect(editor).toContain('.detail-stage-pager { position: relative; overflow: hidden; }')
     expect(editor).toContain('.detail-stage-track { display: flex; gap: 12px; will-change: transform; transition: transform .3s cubic-bezier(.22, .61, .36, 1); }')

@@ -30,7 +30,7 @@ beforeEach(async () => {
     scrollTo: vi.fn(), matchMedia: () => ({ matches: false, addEventListener: vi.fn() }) })
   vi.stubGlobal('document', {
     documentElement: { scrollHeight: 4200 },
-    body: { style: { minHeight: '', overflowAnchor: '' }, classList: { add: vi.fn(), remove: vi.fn(), contains: vi.fn(() => false) }, appendChild: vi.fn() },
+    body: { style: { minHeight: '', overflowAnchor: '' }, classList: { add: vi.fn(), remove: vi.fn() }, appendChild: vi.fn() },
     addEventListener: vi.fn(),
     createElement: () => ({ style: {}, setAttribute: vi.fn(), remove: vi.fn() }),
   })
@@ -102,24 +102,5 @@ describe('可中断窗口动画', () => {
     open(detail()); motion.resetNavigationMotion()
     expect(fixture.timelines[0].kill).toHaveBeenCalledOnce()
     expect(document.body.style.minHeight).toBe('')
-  })
-  it('详情工作图解码等待共享开合结束，非共享进入时立即返回', async () => {
-    vi.useFakeTimers()
-    try {
-      const active = vi.mocked(document.body.classList.contains)
-      active.mockReturnValue(false)
-      await expect(motion.waitForSharedOpenSettle()).resolves.toBeUndefined()
-      active.mockReturnValue(true)
-      let settled = false
-      const waiting = motion.waitForSharedOpenSettle().then(() => { settled = true })
-      await vi.advanceTimersByTimeAsync(16)
-      expect(settled).toBe(false)
-      active.mockReturnValue(false)
-      await vi.advanceTimersByTimeAsync(16)
-      await waiting
-      expect(settled).toBe(true)
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })

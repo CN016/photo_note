@@ -47,12 +47,6 @@ export function createDetailPreloadQueue<T>(identity: () => string, dispose: (va
     return promise
   }
   function peek(key: string): Promise<T> | undefined { ensureScope(); return entries.get(key)?.promise }
-  /** 读取已经完成的预取结果；仍在下载/解码、已取消或失败时返回 undefined，且不创建新任务。 */
-  function peekValue(key: string): T | undefined {
-    ensureScope()
-    const entry = entries.get(key)
-    return entry && !entry.cancelled ? entry.value : undefined
-  }
   function retain(keys: Set<string>) { ensureScope(); for (const [key, entry] of entries) if (!keys.has(key)) remove(key, entry) }
-  return { preload, peek, peekValue, retain, clear }
+  return { preload, peek, retain, clear }
 }

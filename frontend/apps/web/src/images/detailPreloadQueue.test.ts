@@ -44,20 +44,6 @@ describe('列表详情预加载队列', () => {
     expect(queue.peek('one')).toBeUndefined()
     await expect(queue.preload('one', async () => 'ready')).resolves.toBe('ready')
   })
-  it('已完成的结果可同步读取，仍在执行、失败或被清理后不可读取', async () => {
-    const dispose = vi.fn()
-    const queue = createDetailPreloadQueue<string>(() => 'scope', dispose, 1)
-    let finish!: (value: string) => void
-    const active = queue.preload('one', () => new Promise(resolve => { finish = resolve }))
-    await turn(); expect(queue.peekValue('one')).toBeUndefined()
-    finish('ready'); await active
-    expect(queue.peekValue('one')).toBe('ready')
-    await expect(queue.preload('two', async () => { throw new Error('network') })).rejects.toThrow('network')
-    expect(queue.peekValue('two')).toBeUndefined()
-    queue.retain(new Set())
-    expect(queue.peekValue('one')).toBeUndefined()
-    expect(dispose).toHaveBeenCalledWith('ready')
-  })
   it('并发上限可以按平台动态读取，Android 旧壳可收紧原图预取', async () => {
     let limit = 1
     const finish: Array<() => void> = []

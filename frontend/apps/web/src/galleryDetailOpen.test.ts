@@ -5,55 +5,52 @@ const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'u
 const gallery = source('./views/GalleryPage.vue')
 const editor = source('./views/EditorPage.vue')
 
-describe('灵感库点击照片进入详情', () => {
-  it('点击立即开始路由跳转，不等待后台预览下载、解码或编码', () => {
+/** 2026-11-17 00:26 的打开版本：先准备 1600px 详情预览，再以 160ms 线性共享元素动画展开。 */
+describe('灵感库进入详情（恢复 2026-11-17 线性开合版本）', () => {
+  it('点击先等待详情预览任务完成，再以已渲染预览启动共享元素动画', () => {
     const start = gallery.indexOf('async function openDetail')
     const end = gallery.indexOf('const items = ref', start)
     const body = gallery.slice(start, end)
-    // 点击捕获阶段已记录缩略图快照；进入函数同步完成防重入、预取结果检查与来源序列保存。
-    expect(body).toContain('event.preventDefault()')
-    expect(body).toContain('const detailKey = inspirationDetailKey(item)')
-    expect(body).toContain('const prepared = inspirationDetails.peekValue(detailKey)')
+    expect(body).toContain('const pending = inspirationDetails.peek(inspirationDetailKey(item)) ?? preloadInspirationDetail(item)')
+    expect(body).toContain('const prepared = await pending')
+    expect(body).toContain('if (version !== openVersion || !active.value || !alive || scope !== scopeKey() || !marker.isConnected) return')
     expect(body).toContain('prepareListImage(marker, prepared.image)')
     expect(body).toContain('capturePreparedOrigin(marker)')
     expect(body).toContain('prepareDetailRecord(prepared.record)')
-    // 就绪时交接已渲染预览；未就绪时只交接列表已显示的低清预览，不再另起重复的高清解码。
-    expect(body).toContain('prepareDetailPreview(item.business_id, {')
-    expect(body).toContain("visibleImage.classList.contains('thumbnail-detail')")
-    expect(body).not.toContain('preloadInspirationDetail(')
-    expect(body).not.toContain('await pending')
-    expect(body).not.toContain('await prepared')
     expect(body).toContain('await router.push(')
-    // 跳转前不存在等待预取的 await；唯一的 await 是 router.push 与导航结果处理。
+    // 恢复旧版本：路由跳转前必须等待详情预览任务，而不是先跳转再用临时预览。
     const beforePush = body.slice(0, body.indexOf('await router.push('))
-    expect(beforePush).not.toContain('await ')
+    expect(beforePush).toContain('await pending')
+    expect(body).not.toContain('prepareDetailPreview')
+    expect(gallery).not.toContain('prepareDetailPreview')
   })
 
-  it('详情页复用点击交接的记录，并加入列表仍在进行的元数据请求', () => {
+  it('详情页沿用 2026-11-17 的 160ms 线性开合与 20ms 像素交接', () => {
+    const timing = source('./motion/motionTiming.ts')
+    expect(timing).toContain('export const IMAGE_EXPAND_SECONDS = 0.16')
+    expect(timing).toContain('export const IMAGE_HANDOFF_SECONDS = 0.02')
+    expect(timing).toContain("export const IMAGE_EXPAND_EASE = 'none'")
+    const navigation = source('./motion/navigationMotion.ts')
+    expect(navigation).toContain('duration: WINDOW_MOTION_DURATION, ease: IMAGE_EXPAND_EASE')
+    expect(navigation).not.toContain('waitForSharedOpenSettle')
+    const motion = source('./motion/imageMotion.ts')
+    expect(motion).toContain('export function detailImageReady(canvas: HTMLCanvasElement): void')
+    expect(motion).not.toContain('pendingReadyTargets')
+    expect(motion).not.toContain('waitForMotionImagesRemoved')
+  })
+
+  it('详情页恢复立即加载工作图与相邻预览，不再使用临时预览和空闲调度', () => {
+    expect(editor).toContain("import { inspirationImageVersion, loadDetailImage, loadManagedDetailImage, peekInspirationRecord, preloadInspirationDetail, takeDetailRecord, type PreparedInspirationDetail } from '../images/detailImages'")
     expect(editor).toContain('const handed = !managementMode.value ? takeDetailRecord(itemId.value) : null')
     expect(editor).toContain('const pendingRecord = !managementMode.value ? peekInspirationRecord(itemId.value) : undefined')
     expect(editor).toContain('const loaded = handed ?? await (pendingRecord ?? api.inspiration(itemId.value))')
-    expect(editor).toContain("const previewSeed = !managementMode.value ? takeDetailPreview(itemId.value, loaded.updated_at || '') : null")
-    // 列表低清预览只用于无旋转/裁切/颜色偏移的文档；已渲染的详情预取始终可作为最终布局预览。
-    expect(editor).toContain('const provisional: PreparedInspirationDetail | null = previewSeed')
-    expect(editor).toContain("detailStageViewport.value?.querySelector<HTMLElement>('.detail-stage-preview.is-handoff .detail-preview-frame')")
-    expect(editor).toContain('if (previewFrame) detailImageReady(previewFrame)')
-    expect(editor).toContain('await waitForSharedOpenSettle()')
-    expect(editor).toContain('await waitForMotionImagesRemoved()')
-    // 相邻页后台预取等在共享进入动画与交接淡出之后启动，避免 PNG 编码阻塞入场。
-    expect(editor).toContain('function scheduleDetailNeighbors(delay = 90): void')
-    expect(editor).toContain("if (typeof window.requestIdleCallback === 'function')")
-    expect(editor).toContain('if (isExisting.value) void loadExisting()')
-    // 普通详情与列表预取使用同一内容版本读取工作图，命中同一份在途/持久化缓存。
     expect(editor).toContain("download: (key: string) => managementMode.value ? loadManagedDetailImage(itemId.value, key, managementOrgID.value) : loadDetailImage(key, record.value ? inspirationImageVersion(record.value) : '')")
-  })
-
-  it('进入动画优先使用已加载的高清详情预览，避免放大低清缩略图', () => {
-    const motion = source('./motion/imageMotion.ts')
-    expect(motion).toContain("marker.querySelector<HTMLImageElement>('.thumbnail-frame img.thumbnail-detail.ready')")
-    // 详情预览层可先于真实画布成为交接目标；快照层尚未挂载时先记住目标，attach 后立即对齐。
-    expect(motion).toContain('export function detailImageReady(target: HTMLCanvasElement | HTMLElement): void')
-    expect(motion).toContain('pendingReadyTargets.set(root, target)')
-    expect(motion).toContain('applyDetailReady(root, state, pending)')
+    expect(editor).toContain('if (isExisting.value) { ensureDetailNeighbors(); void loadExisting() }')
+    expect(editor).not.toContain('takeDetailPreview')
+    expect(editor).not.toContain('waitForSharedOpenSettle')
+    expect(editor).not.toContain('waitForMotionImagesRemoved')
+    expect(editor).not.toContain('scheduleDetailNeighbors')
+    expect(editor).not.toContain('const provisional')
+    expect(editor).not.toContain('prepareDetailPreview')
   })
 })

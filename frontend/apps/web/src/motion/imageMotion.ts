@@ -16,11 +16,9 @@ export function copyVisibleImage(source: HTMLCanvasElement | HTMLImageElement): 
     return canvas
   } catch { canvas.width = 0; canvas.height = 0; return null }
 }
-interface ImageLayer { layer: HTMLDivElement; pixels: HTMLCanvasElement; ready: HTMLElement | null; opened: boolean; closing: boolean; started: number }
+interface ImageLayer { layer: HTMLDivElement; pixels: HTMLCanvasElement; ready: HTMLCanvasElement | null; opened: boolean; closing: boolean; started: number }
 const layers = new Map<HTMLElement, ImageLayer>()
 const preparedImages = new WeakMap<HTMLElement, HTMLCanvasElement | HTMLImageElement>()
-/** 共享开合挂载快照前就已就绪的详情视觉目标（真实画布或最终布局预览层）。 */
-const pendingReadyTargets = new WeakMap<HTMLElement, HTMLElement>()
 
 /** 仅为下一次点击保留已渲染的详情像素，由列表负责取消和释放。 */
 export function prepareListImage(marker: HTMLElement, canvas: HTMLCanvasElement | HTMLImageElement): void { preparedImages.set(marker, canvas) }
@@ -77,46 +75,27 @@ export function attachListImage(root: HTMLElement): void {
   if (!pendingPreview) return
   const image = pendingPreview; pendingPreview = null
   const frame = pendingFrame; pendingFrame = null
-  const state = attach(root, image, 'preview')
+  attach(root, image, 'preview')
   if (frame) gsap.set(image, transformRect(image, sourceImageRect(image.width, image.height, frame.width, frame.height, root.offsetWidth, root.offsetHeight)))
-  const pending = pendingReadyTargets.get(root)
-  if (pending) {
-    pendingReadyTargets.delete(root)
-    applyDetailReady(root, state, pending)
-  }
 }
 
-/** 将快照几何对齐到已经呈现的详情视觉目标；目标可以是真实画布或最终布局的预览层。 */
-function applyDetailReady(root: HTMLElement, state: ImageLayer, target: HTMLElement): void {
-  if (state.closing || target.isConnected === false) return
-  state.ready = target
+/** 详情真正渲染出像素后再交接，慢网时继续显示列表预览，不在动画结束时切成空白。 */
+export function detailImageReady(canvas: HTMLCanvasElement): void {
+  const root = canvas.closest<HTMLElement>('.route-page-frame')
+  const state = root && layers.get(root)
+  if (!root || !state || state.closing) return
+  state.ready = canvas
   // 进入与返回使用同一个真实画布边界；根节点正在缩放时须换算回局部坐标，禁止铺满窗口裁图。
-  const bounds = target.getBoundingClientRect(), frame = root.getBoundingClientRect()
+  const target = canvas.getBoundingClientRect(), frame = root.getBoundingClientRect()
   const sx = frame.width / Math.max(1, root.offsetWidth), sy = frame.height / Math.max(1, root.offsetHeight)
   // 解码和布局可能在缩放途中完成，禁止瞬间改写图片框。边界过渡与剩余开合时间对齐；
   // 迟到的详情先对齐再交接像素，避免同一帧既改屏占比又移除快照。
   gsap.to(state.pixels, {
-    ...transformRect(state.pixels, { x: (bounds.left - frame.left) / sx, y: (bounds.top - frame.top) / sy, width: bounds.width / sx, height: bounds.height / sy }),
+    ...transformRect(state.pixels, { x: (target.left - frame.left) / sx, y: (target.top - frame.top) / sy, width: target.width / sx, height: target.height / sy }),
     duration: Math.max(IMAGE_HANDOFF_SECONDS, IMAGE_EXPAND_SECONDS - (performance.now() - state.started) / 1000),
     ease: IMAGE_EXPAND_EASE, overwrite: true,
     onComplete: () => { if (state.opened && !state.closing) reveal(root, state) },
   })
-}
-
-/**
- * 详情最终视觉目标就绪后再交接，慢网时继续显示列表预览，不在动画结束时切成空白。
- * 共享开合的快照层若尚未挂载，先记住目标，待 attachListImage 后立即按剩余时长对齐。
- */
-export function detailImageReady(target: HTMLCanvasElement | HTMLElement): void {
-  const root = target.closest<HTMLElement>('.route-page-frame')
-  if (!root) return
-  const state = layers.get(root)
-  if (!state) {
-    if (document.body.classList.contains('route-motion-active')) pendingReadyTargets.set(root, target)
-    return
-  }
-  if (state.closing) return
-  applyDetailReady(root, state, target)
 }
 function reveal(root: HTMLElement, state: ImageLayer): void {
   if (!state.ready || state.closing || !state.ready.isConnected) return
@@ -157,20 +136,4 @@ export function removeMotionImage(root: HTMLElement): void {
 export function resetMotionImages(): void {
   discardPendingImage()
   for (const root of [...layers.keys()]) removeMotionImage(root)
-}
-
-/**
- * 等待共享开合快照层全部移除（或超时）。
- * 详情已用预览层接管画面时，后续重解码等快照淡出后再开始，避免主线程工作打断交接动画。
- */
-export function waitForMotionImagesRemoved(timeoutMs = 260): Promise<void> {
-  if (!layers.size) return Promise.resolve()
-  const started = Date.now()
-  return new Promise(resolve => {
-    const check = () => {
-      if (!layers.size || Date.now() - started >= timeoutMs) { resolve(); return }
-      globalThis.setTimeout(check, 16)
-    }
-    globalThis.setTimeout(check, 16)
-  })
 }

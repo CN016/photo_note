@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { capturePreparedOrigin } from '../motion/navigationMotion'
 import { prepareListImage } from '../motion/imageMotion'
-import { inspirationDetails, inspirationDetailKey, prepareDetailPreview, prepareDetailRecord } from '../images/detailImages'
+import { inspirationDetails, inspirationDetailKey, preloadInspirationDetail, prepareDetailRecord } from '../images/detailImages'
 import ContentZoom from '../components/ContentZoom.vue'
 import { computed, nextTick, onActivated, onDeactivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -841,12 +841,7 @@ function handleGalleryImageClick(event: MouseEvent, item: InspirationRecord) {
   }
   void openDetail(event, item)
 }
-/**
- * 点击照片立即开始进入详情，不再等待后台高清预览下载、解码和编码完成。
- * 点击捕获阶段已记录列表缩略图快照，慢网时先用它启动共享元素动画；若后台预览已就绪，
- * 则同步升级为 1600px 编辑预览并交接记录，详情页无需重复请求。未就绪时把列表已显示的
- * 预览图交给详情页作为临时首帧，不在此处另起高清预取，避免与详情工作图解码争用主线程。
- */
+/** 点击只复用列表已发起的后台任务，不创建详情接口、下载或解码任务；未完成时等待同一 promise。 */
 async function openDetail(event: MouseEvent, item: InspirationRecord) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
@@ -854,30 +849,13 @@ async function openDetail(event: MouseEvent, item: InspirationRecord) {
   const marker = event.currentTarget as HTMLElement
   const version = ++openVersion, scope = scopeKey()
   openingID.value = item.business_id
-  const detailKey = inspirationDetailKey(item)
-  const prepared = inspirationDetails.peekValue(detailKey)
-  if (prepared) {
-    // 预览已完成：同步替换为清晰快照并交接待展示记录，路由跳转不再有额外等待。
+  try {
+    const pending = inspirationDetails.peek(inspirationDetailKey(item)) ?? preloadInspirationDetail(item)
+    const prepared = await pending
+    if (version !== openVersion || !active.value || !alive || scope !== scopeKey() || !marker.isConnected) return
     prepareListImage(marker, prepared.image)
     capturePreparedOrigin(marker)
     prepareDetailRecord(prepared.record)
-    prepareDetailPreview(item.business_id, {
-      image: prepared.image, url: prepared.url, rendered: true, updatedAt: item.updated_at || '',
-    })
-  } else {
-    // 高清预取未完成：只交接当前已显示的低清预览，不启动重复的高清解码；详情页会读取完整工作图。
-    const visibleImage = marker.querySelector<HTMLImageElement>('.thumbnail-frame img.thumbnail-detail.ready')
-      ?? marker.querySelector<HTMLImageElement>('.thumbnail-frame img')
-    if (visibleImage?.complete && visibleImage.naturalWidth) {
-      prepareDetailPreview(item.business_id, {
-        image: visibleImage,
-        url: visibleImage.currentSrc || visibleImage.src,
-        rendered: visibleImage.classList.contains('thumbnail-detail'),
-        updatedAt: item.updated_at || '',
-      })
-    }
-  }
-  try {
     // 每次从图库打开详情都重新绑定来源序列；列表仍在加载/防抖中时宁可不启用滑动，避免使用过期顺序。
     clearGalleryDetailSequence()
     let detailToken = ''

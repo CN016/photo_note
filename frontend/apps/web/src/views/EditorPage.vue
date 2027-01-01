@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { inspirationImageVersion, loadDetailImage, loadManagedDetailImage, peekInspirationRecord, preloadInspirationDetail, takeDetailPreview, takeDetailRecord, type PreparedInspirationDetail } from '../images/detailImages'
+import { inspirationImageVersion, loadDetailImage, loadManagedDetailImage, peekInspirationRecord, preloadInspirationDetail, takeDetailRecord, type PreparedInspirationDetail } from '../images/detailImages'
 import EditorToolSurface from '../components/EditorToolSurface.vue'
 import ColorPaletteRing from '../components/ColorPaletteRing.vue'
 import ImageAnchorMarker from '../components/ImageAnchorMarker.vue'
-import { captureDetailImage, copyVisibleImage, detailImageReady, waitForMotionImagesRemoved } from '../motion/imageMotion'
-import { waitForSharedOpenSettle } from '../motion/navigationMotion'
+import { captureDetailImage, copyVisibleImage, detailImageReady } from '../motion/imageMotion'
 import { pagerSwipeDirection, SWIPE_AXIS_RATIO, SWIPE_DIRECTION_LOCK_PX, SWIPE_HELD_STILL_MS } from '../swipeSensitivity'
 import {
   PINCH_FULLSCREEN_THRESHOLD, PINCH_RETURN_SCALE, fullscreenPinchFrame, panFullscreenFrame, pinchTargetScale, pinchZoomFrame,
@@ -407,9 +406,6 @@ let detailViewportObserver: ResizeObserver | null = null
 let detailHandoffFrame = 0
 let detailPagePrefetching = false
 let detailHandoffToken = 0
-let detailNeighborTimer: number | undefined
-let detailNeighborIdle: number | undefined
-let detailNeighborVersion = 0
 
 /** 详情页只展示已采集到的属性；元数据中的空值不会占据面板空间。 */
 const imageMetadataSections = computed(() => {
@@ -1042,47 +1038,7 @@ function completeDetailHandoff(): void {
   void nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => {
     if (!detailPagerDragging.value && !detailPagerTurning.value && !detailPagerHandoff.value) detailPagerAnimate.value = true
   })))
-  scheduleDetailNeighbors()
-}
-
-/**
- * 相邻页预取包含 1600px 解码、PNG 编码和图片解码，属于后台工作。
- * 等共享进入动画结束并留出交接淡出时间后再启动，避免拖慢当前图片进入详情的最后一帧。
- */
-function scheduleDetailNeighbors(delay = 90): void {
-  const version = decodeVersion
-  const token = ++detailNeighborVersion
-  clearDetailNeighborSchedule()
-  void waitForSharedOpenSettle().then(() => {
-    if (token !== detailNeighborVersion || version !== decodeVersion) return
-    detailNeighborTimer = window.setTimeout(() => {
-      detailNeighborTimer = undefined
-      if (token !== detailNeighborVersion || version !== decodeVersion) return
-      const run = () => {
-        detailNeighborIdle = undefined
-        if (token !== detailNeighborVersion || version !== decodeVersion) return
-        ensureDetailNeighbors()
-      }
-      // 相邻预览包含 PNG 编码；优先放到浏览器空闲时段，用户正在滑动或点击时会自动让路。
-      if (typeof window.requestIdleCallback === 'function') {
-        detailNeighborIdle = window.requestIdleCallback(run, { timeout: 1500 })
-      } else {
-        detailNeighborTimer = window.setTimeout(() => { detailNeighborTimer = undefined; run() }, 160)
-      }
-    }, delay)
-  })
-}
-
-/** 取消尚未执行的相邻页预取调度；编辑、翻页或卸载时旧代次不再占用主线程。 */
-function clearDetailNeighborSchedule(): void {
-  if (detailNeighborTimer !== undefined) {
-    window.clearTimeout(detailNeighborTimer)
-    detailNeighborTimer = undefined
-  }
-  if (detailNeighborIdle !== undefined && typeof window.cancelIdleCallback === 'function') {
-    window.cancelIdleCallback(detailNeighborIdle)
-    detailNeighborIdle = undefined
-  }
+  ensureDetailNeighbors()
 }
 
 /** 单指先锁方向：纵向滚动交给浏览器，横向锁定后挂载相邻页、1:1 跟手并抑制合成 click。 */
@@ -1415,7 +1371,6 @@ async function loadExisting(): Promise<void> {
     const pendingRecord = !managementMode.value ? peekInspirationRecord(itemId.value) : undefined
     const loaded = handed ?? await (pendingRecord ?? api.inspiration(itemId.value))
     if (version !== decodeVersion) return
-    const previewSeed = !managementMode.value ? takeDetailPreview(itemId.value, loaded.updated_at || '') : null
     // 旧版策划脚本自动模板在读取时迁移展示，避免历史图片继续显示“动作与引导/点击填写”旧文案。
     loaded.data = normalizeProjectScriptTemplateData(loaded.data) ?? loaded.data
     record.value = loaded
@@ -1429,34 +1384,6 @@ async function loadExisting(): Promise<void> {
     notePersisted.value = noteDraft.value
     detailLocalRevision = 0
     history = new DocumentHistory(documentData.value)
-    // 列表低清预览只在文档没有旋转、裁切或 RGB 偏移时与最终画布等价；已渲染的详情预取不受此限制。
-    const rawPreviewCompatible = documentData.value.rotation === 0
-      && documentData.value.crop.x === 0 && documentData.value.crop.y === 0
-      && documentData.value.crop.width === 1 && documentData.value.crop.height === 1
-      && documentData.value.rgb.red === 0 && documentData.value.rgb.green === 0 && documentData.value.rgb.blue === 0
-    const provisional: PreparedInspirationDetail | null = previewSeed
-      && previewSeed.image.complete && previewSeed.image.naturalWidth > 0 && (previewSeed.rendered || rawPreviewCompatible)
-      ? { record: loaded, image: previewSeed.image, url: previewSeed.url }
-      : null
-    if (provisional) {
-      // 先用来源列表的已解码预览撑起最终画布布局，再让共享开合快照对齐到该帧，避免动画结束后再次缩放跳位。
-      detailPreviews.value = { ...detailPreviews.value, [itemId.value]: provisional }
-      detailPagerHandoff.value = true
-      await nextTick()
-      if (version !== decodeVersion) return
-      observeStage()
-      measureDetailViewport()
-      await nextTick()
-      if (version !== decodeVersion) return
-      const previewFrame = detailStageViewport.value?.querySelector<HTMLElement>('.detail-stage-preview.is-handoff .detail-preview-frame')
-      if (previewFrame) detailImageReady(previewFrame)
-      // 预览已接管最终布局，工作图下载、解码和画布渲染让到共享开合之后，避免与入场动画争用主线程。
-      await waitForSharedOpenSettle()
-      if (version !== decodeVersion) return
-      // 再等共享快照真正淡出、预览层独立呈现后开始重解码，避免解码阻塞交接的最后一帧。
-      await waitForMotionImagesRemoved()
-      if (version !== decodeVersion) return
-    }
     const workImage = await api.download(loaded.image_key)
     if (version !== decodeVersion) return
     loadedImageBlob.value = workImage
@@ -1480,8 +1407,8 @@ async function loadExisting(): Promise<void> {
     scheduleRender()
     await nextTick()
     observeStage()
-    // 相邻预览要解码 1600px 并编码 PNG，放到本次共享进入动画和交接淡出之后再由空闲阶段启动。
-    scheduleDetailNeighbors()
+    // 图库来源详情：提前准备相邻图片预览与下一页分页，翻页轨道可立即显示目标图。
+    ensureDetailNeighbors()
   } catch (cause) {
     if (version === decodeVersion) {
       error.value = localError(cause, t('editor.loadError'))
@@ -2903,7 +2830,7 @@ onMounted(() => {
   if (toolPanel.value === 'properties') {
     void nextTick(() => { toolAnchor.value = document.querySelector<HTMLElement>('.detail-more') ?? undefined })
   }
-  if (isExisting.value) void loadExisting()
+  if (isExisting.value) { ensureDetailNeighbors(); void loadExisting() }
   else { isEditing.value = true; history = new DocumentHistory(documentData.value); historyRevision.value += 1 }
 })
 
@@ -2972,8 +2899,6 @@ onBeforeUnmount(() => {
   stopAnchorEditorViewportTracking()
   clearAnchorEditorScrollRestore()
   decodeVersion += 1
-  detailNeighborVersion += 1
-  clearDetailNeighborSchedule()
   tagSearchVersion += 1
   if (tagSearchTimer !== undefined) window.clearTimeout(tagSearchTimer)
   if (noteSaveTimer !== undefined) window.clearTimeout(noteSaveTimer)
