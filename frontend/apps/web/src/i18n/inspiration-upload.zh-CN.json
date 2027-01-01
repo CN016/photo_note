@@ -52,7 +52,8 @@
   "countFailed": "失败 {count}",
   "failedShort": "失败 {count}",
   "retryItem": "重试 {name}",
-  "reselectImage": "重新选择",
-  "reselectItem": "重新选择 {name} 上传",
+  "retryImage": "重试",
+  "reselectImage": "重新上传",
+  "reselectItem": "重新上传 {name}（需重新选择照片）",
   "clearFinished": "清除当前结果"
 }

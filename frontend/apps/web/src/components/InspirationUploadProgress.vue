@@ -230,20 +230,22 @@ function clearFinished(): void {
               v-if="canRetryRecord(record)"
               class="upload-progress-retry"
               text
-              circle
               :aria-label="t('inspirationUpload.retryItem', { name: record.fileName })"
               :title="t('inspirationUpload.retryItem', { name: record.fileName })"
               @click="retryRecord(record)"
             >
-              <el-icon aria-hidden="true"><RefreshRight /></el-icon>
+              <el-icon aria-hidden="true"><RefreshRight /></el-icon><span>{{ t('inspirationUpload.retryImage') }}</span>
             </el-button>
             <el-button
               v-else-if="record.status === 'failed'"
               class="upload-progress-reselect"
               text
               :aria-label="t('inspirationUpload.reselectItem', { name: record.fileName })"
+              :title="t('inspirationUpload.reselectItem', { name: record.fileName })"
               @click="reselectHistory(record)"
-            >{{ t('inspirationUpload.reselectImage') }}</el-button>
+            >
+              <el-icon aria-hidden="true"><RefreshRight /></el-icon><span>{{ t('inspirationUpload.reselectImage') }}</span>
+            </el-button>
           </li>
         </ul>
         <div v-else class="upload-progress-empty">
@@ -298,8 +300,9 @@ function clearFinished(): void {
 .upload-progress-copy span.is-done { color: var(--success); }
 .upload-progress-copy span.is-error { color: var(--danger); }
 .upload-progress-time { color: var(--muted); font-size: 11px; line-height: 1.3; }
-.upload-progress-retry { flex: 0 0 auto; color: var(--danger); }
+.upload-progress-retry { flex: 0 0 auto; margin: 0; color: var(--danger); }
 .upload-progress-preview { flex: 0 0 auto; color: var(--ink-soft); }
+.upload-progress-retry :deep(.el-icon), .upload-progress-reselect :deep(.el-icon) { margin-right: 4px; }
 .upload-progress-reselect { flex: 0 0 auto; margin: 0; color: var(--accent); }
 .upload-progress-reselect-input { display: none; }
 .upload-progress-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 12px; color: var(--muted); font-size: 12px; text-align: center; }

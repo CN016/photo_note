@@ -52,7 +52,8 @@
   "countFailed": "{count} failed",
   "failedShort": "{count} failed",
   "retryItem": "Retry {name}",
-  "reselectImage": "Choose again",
-  "reselectItem": "Choose {name} again to upload",
+  "retryImage": "Retry",
+  "reselectImage": "Upload again",
+  "reselectItem": "Upload {name} again (choose the photo again)",
   "clearFinished": "Clear current results"
 }
