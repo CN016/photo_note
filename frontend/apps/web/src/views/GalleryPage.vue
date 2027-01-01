@@ -47,7 +47,7 @@ onBeforeRouteLeave(to => {
   // 离开图库去非详情页面时清理详情滑动序列；进入详情时保留，供详情页与返回图库使用。
   if (to.name !== 'edit-inspiration') clearGalleryDetailSequence()
 })
-onDeactivated(() => { active.value = false; openVersion += 1; menuVersion += 1; openingID.value = ''; clearGalleryFocus(); gesture.cancel(); sortMenuOpen.value = false; clearGalleryKeyboard(); if (!managementBusy.value) exitManagement() })
+onDeactivated(() => { active.value = false; openVersion += 1; menuVersion += 1; openingID.value = ''; suspendGalleryFocus(); gesture.cancel(); sortMenuOpen.value = false; clearGalleryKeyboard(); if (!managementBusy.value) exitManagement() })
 onActivated(() => {
   active.value = true
   galleryKeyboardBaseline = window.innerHeight
@@ -73,6 +73,8 @@ onActivated(() => {
   }
   // 已删除的图片返回后再次激活时不再重复请求，避免二次扣减总数。
   if (openedImageID && !items.value.some(item => item.business_id === openedImageID)) openedImageID = ''
+  // 进入详情再返回时保留这次置中浏览；详情内切换到另一张时以当前查看的图片为中心。
+  if (syncGalleryFocusTargetOnReturn(openedImageID)) scheduleGalleryFocusRecenter()
   // 详情可能保存了图片或标签，只更新对应记录；不清空列表、不重置分页或重新下载未变化的缩略图。
   if (openedImageID) {
     const id = openedImageID, scope = scopeKey()
@@ -90,6 +92,8 @@ onActivated(() => {
         const existed = items.value.some(item => item.business_id === id)
         items.value = items.value.filter(item => item.business_id !== id)
         if (existed) total.value = Math.max(0, total.value - 1)
+        // 被删除的卡片就是当前中心目标时，退出焦点并恢复真实顺序，避免留下失效的置中状态。
+        if (focusedImageID.value === id) clearGalleryFocus()
         libraryRevision.value += 1
       }
     })
@@ -125,8 +129,8 @@ function cancelGalleryFocusGhost(): void {
   focusGhostCleanup?.()
   focusGhostCleanup = undefined
 }
-/** 结束本次密集档焦点状态，恢复真实排序与原有滚动范围。 */
-function clearGalleryFocus(): void {
+/** 暂停焦点过渡与延迟定位，但保留目标、列数和留白，供进入详情等缓存页面后返回时恢复。 */
+function suspendGalleryFocus(): void {
   cancelGalleryFocusGhost()
   if (focusRecenterTimer !== undefined) {
     window.clearTimeout(focusRecenterTimer)
@@ -134,10 +138,29 @@ function clearGalleryFocus(): void {
   }
   focusRecenterVersion += 1
   galleryFocusScrollVersion += 1
-  focusedImageID.value = ''
   focusGhostID.value = ''
+}
+/** 结束本次密集档焦点状态，恢复真实排序与原有滚动范围。 */
+function clearGalleryFocus(): void {
+  suspendGalleryFocus()
+  focusedImageID.value = ''
   focusSpacerTop.value = 0
   focusSpacerBottom.value = 0
+}
+/**
+ * 从详情返回时同步焦点目标。
+ *
+ * 置中目标仍在列表时保持；详情内切换并查看了另一张图片时，中心跟随当前图片；
+ * 原目标已被删除时退出焦点。返回值表示目标是否改变，改变后需要重新对齐整行。
+ */
+function syncGalleryFocusTargetOnReturn(currentID: string): boolean {
+  if (!focusedImageID.value || gridColumns.value !== DEFAULT_GALLERY_COLUMNS) return false
+  if (currentID && currentID !== focusedImageID.value && items.value.some(item => item.business_id === currentID)) {
+    focusedImageID.value = currentID
+    return true
+  }
+  if (!items.value.some(item => item.business_id === focusedImageID.value)) clearGalleryFocus()
+  return false
 }
 const gridNavTop = ref(0)
 const gridNavThumbTop = ref(0)
@@ -802,7 +825,7 @@ function scheduleGalleryFocusRecenter() {
   cancelGalleryFocusGhost()
   const itemID = focusedImageID.value
   const targetColumns = gridColumns.value
-  if (!itemID || targetColumns !== DEFAULT_GALLERY_COLUMNS) return
+  if (!itemID || !active.value || targetColumns !== DEFAULT_GALLERY_COLUMNS) return
   const version = ++focusRecenterVersion
   if (focusRecenterTimer !== undefined) window.clearTimeout(focusRecenterTimer)
   focusRecenterTimer = window.setTimeout(() => {
@@ -915,8 +938,8 @@ const displayedItems = computed(() => focusedImageID.value
 const selectedImageCount = computed(() => selectedImages.value.length)
 const activeFilterSummary = computed(() => galleryFilterSummary(gallerySearch.value, libraryFilters.value))
 const filtersActive = computed(() => activeFilterSummary.value.active)
-/** 清除筛选入口在筛选生效或图库列数离开默认五列时都显示。 */
-const resetAvailable = computed(() => filtersActive.value || gridColumns.value !== DEFAULT_GALLERY_COLUMNS)
+/** 清除/重置入口在筛选生效、图库列数离开默认五列或点击置中后都显示。 */
+const resetAvailable = computed(() => filtersActive.value || gridColumns.value !== DEFAULT_GALLERY_COLUMNS || focusedImageID.value !== '')
 /** 空结果文案与清除入口共用同一份筛选归纳，避免日期、搜索与项目条件并存时误报“当天无存图”。 */
 const GALLERY_EMPTY_TITLE_KEYS: Record<GalleryEmptyReason, string> = {
   date: 'gallery.emptyDateTitle',
@@ -1387,7 +1410,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   clearListRetry()
-  cancelGalleryFocusGhost()
+  suspendGalleryFocus()
   window.removeEventListener('online', retryFailedPage)
   document.removeEventListener('visibilitychange', retryFailedPageWhenVisible)
   alive = false; clearGalleryDetailSequence(); inspirationDetails.clear(); openVersion += 1; menuVersion += 1; disposeMenu?.(); gesture.cancel(); manageMode.value = false; selectedImageIDs.value = []

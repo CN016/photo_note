@@ -879,7 +879,7 @@ describe('r43 清除筛选：从结果行移入首页工具栏', () => {
     const summary = sliceBetween(page, 'const activeFilterSummary = computed(', 'const filtersActive')
     expect(summary).toContain('galleryFilterSummary(gallerySearch.value, libraryFilters.value)')
     expect(page).toContain('const filtersActive = computed(() => activeFilterSummary.value.active)')
-    expect(page).toContain('const resetAvailable = computed(() => filtersActive.value || gridColumns.value !== DEFAULT_GALLERY_COLUMNS)')
+    expect(page).toContain("const resetAvailable = computed(() => filtersActive.value || gridColumns.value !== DEFAULT_GALLERY_COLUMNS || focusedImageID.value !== '')")
     expect(page).not.toContain('const hasAnyFilters')
     // 清除筛选复用首页完整重置：清空日期/搜索条件、恢复默认排序；搜索框保持常驻。
     const resetBody = sliceBetween(page, 'function resetFilters()', '/** 将双指距离吸附')
