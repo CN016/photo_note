@@ -76,13 +76,13 @@ describe('图库默认网格', () => {
 
   it('细列点击按规则分支：目标图片放到第三列并按整行居中，普通列直接打开，且不再出现旧焦点行蓝条', () => {
     const page = source('./GalleryPage.vue')
-    const click = sliceBetween(page, 'function handleGalleryImageClick(', '/** 点击只复用列表已发起的后台任务')
+    const click = sliceBetween(page, 'function handleGalleryImageClick(', 'async function openDetail(')
     expect(click).toContain('const targetColumns = galleryClickZoomTarget(gridColumns.value)')
     expect(click).toContain('void zoomOutAroundImage(item, targetColumns)')
     expect(click).toContain('void openDetail(event, item)')
     expect(click).not.toContain('denseGridClickPending')
     expect(click).not.toContain('focusedRowStart')
-    const zoom = sliceBetween(page, 'async function zoomOutAroundImage(', '/** 点击只复用列表已发起的后台任务')
+    const zoom = sliceBetween(page, 'async function zoomOutAroundImage(', 'async function openDetail(')
     expect(zoom).toContain('gridColumns.value = targetColumns')
     expect(zoom).toContain('gridZoom.value = gridBaseColumns / targetColumns')
     expect(zoom).toContain('focusedImageID.value = item.business_id')

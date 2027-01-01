@@ -1,5 +1,6 @@
 import { onBeforeUnmount, onMounted, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { swipeDistanceThreshold } from './swipeSensitivity'
 
 /** 拍摄统计页保留右滑返回灵感库；一级栏目之间的切换改由全局单指横滑负责。 */
 export function useGallerySectionSwipe(root: Ref<HTMLElement | undefined>, section: 'statistics') {
@@ -25,7 +26,9 @@ export function useGallerySectionSwipe(root: Ref<HTMLElement | undefined>, secti
     if (!point || event.touches.length || event.changedTouches.length !== 1) return
     const dx = event.changedTouches[0]!.clientX - point.x
     const dy = event.changedTouches[0]!.clientY - point.y
-    if (Math.abs(dx) < 70 || Math.abs(dy) > 35 || Math.abs(dx) < Math.abs(dy) * 2) return
+    // 轻轻向右短划即可回到灵感库；宽屏限制最大距离，仍保留纵向和斜向保护。
+    const threshold = swipeDistanceThreshold(window.innerWidth, 48)
+    if (Math.abs(dx) < threshold || Math.abs(dy) > 35 || Math.abs(dx) < Math.abs(dy) * 2) return
     if (section === 'statistics' && dx > 0) void router.push('/inspirations')
   }
   onMounted(() => {

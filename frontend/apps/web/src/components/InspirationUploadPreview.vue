@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, ArrowRight, Close } from '@element-plus/icons-vue'
+import { pagerSwipeDirection, SWIPE_HELD_STILL_MS } from '../swipeSensitivity'
 
 /** 已选待上传图片的最小展示信息；预览只读取本地上传条目，不请求服务端。 */
 interface UploadPreviewItem {
@@ -26,6 +27,9 @@ let tracking = false
 let horizontal = false
 let startX = 0
 let startY = 0
+let lastX = 0
+let lastTime = 0
+let velocity = 0
 
 const currentIndex = computed(() => props.items.findIndex(item => item.id === currentId.value))
 const current = computed(() => props.items[currentIndex.value])
@@ -56,6 +60,9 @@ function onTouchStart(event: TouchEvent): void {
   horizontal = false
   startX = touch.clientX
   startY = touch.clientY
+  lastX = touch.clientX
+  lastTime = performance.now()
+  velocity = 0
   dragX.value = 0
   dragging.value = true
 }
@@ -77,6 +84,11 @@ function onTouchMove(event: TouchEvent): void {
     horizontal = true
   }
   event.preventDefault()
+  // 记录最近一次移动速度，用于识别轻扫；停住不动超过阈值时松手不会按旧速度切换。
+  const now = performance.now()
+  velocity = (touch.clientX - lastX) / Math.max(1, now - lastTime)
+  lastX = touch.clientX
+  lastTime = now
   const limit = Math.max(120, window.innerWidth * .9)
   dragX.value = Math.max(-limit, Math.min(limit, deltaX))
 }
@@ -84,10 +96,13 @@ function onTouchMove(event: TouchEvent): void {
 function onTouchEnd(): void {
   if (!tracking) return
   const deltaX = dragX.value
+  const heldStill = performance.now() - lastTime > SWIPE_HELD_STILL_MS
   tracking = false
   dragging.value = false
   dragX.value = 0
-  if (horizontal && Math.abs(deltaX) >= 56) move(deltaX < 0 ? 1 : -1)
+  // 与图库详情、日历共用灵敏度：轻轻短划达到共享阈值即可切换，首尾仍由 move 不循环兜底。
+  const direction = horizontal ? pagerSwipeDirection(deltaX, window.innerWidth, heldStill ? 0 : velocity) : 0
+  if (direction) move(direction)
   horizontal = false
 }
 

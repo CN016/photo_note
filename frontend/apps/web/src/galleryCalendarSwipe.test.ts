@@ -45,11 +45,11 @@ describe('r47/r48 日历左右滑动翻月', () => {
     expect(calendar).toContain('if (delta > 0 && !canNextMonth.value) return')
     expect(calendar).toContain('const target = galleryClampMonth(shiftGalleryMonth(effectiveMonth.value, delta), today.value)')
     expect(calendar).toContain('if (target !== effectiveMonth.value) emit(\'update:month\', target)')
-    // 与策划脚本翻页一致的轨道参数：页间距 12px、320ms 吸附、18% 页宽/0.38px·ms⁻¹ 阈值。
+    // 与策划脚本翻页一致的轨道参数：页间距 12px、320ms 吸附；手势阈值读取共享灵敏度。
     expect(calendar).toContain('const CALENDAR_PAGE_GAP = 12')
     expect(calendar).toContain('const CALENDAR_PAGE_TRANSITION_MS = 320')
-    expect(calendar).toContain('const CALENDAR_SWIPE_THRESHOLD_RATIO = 0.18')
-    expect(calendar).toContain('const CALENDAR_SWIPE_VELOCITY = 0.38')
+    expect(calendar).toContain("import { pagerSwipeDirection, SWIPE_AXIS_RATIO, SWIPE_DIRECTION_LOCK_PX, SWIPE_HELD_STILL_MS } from '../swipeSensitivity'")
+    expect(calendar).toContain('const CALENDAR_SWIPE_MIN_START = SWIPE_DIRECTION_LOCK_PX')
     expect(calendar).toContain('translate3d(${-(calendarPageIndex.value * (calendarPageWidth.value + CALENDAR_PAGE_GAP)) + calendarTrackOffset.value}px, 0, 0)')
     expect(baseStyle).toContain('.calendar-search-track { display: flex; gap: 12px; height: 100%; will-change: transform; transition: transform .3s cubic-bezier(.22, .61, .36, 1); }')
     expect(baseStyle).toContain('.calendar-search-track.is-dragging,')
@@ -77,8 +77,7 @@ describe('r47/r48 日历左右滑动翻月', () => {
 
     const end = calendar.slice(calendar.indexOf('function endCalendarSwipe'), calendar.indexOf('function cancelCalendarSwipe'))
     expect(end).toContain('if (!gesture || gesture.axis !== \'x\' || !calendarPagesExpanded.value) return')
-    expect(end).toContain('const threshold = Math.max(24, Math.max(1, calendarPageWidth.value) * CALENDAR_SWIPE_THRESHOLD_RATIO)')
-    expect(end).toContain('if (dx <= -threshold || (velocity < -CALENDAR_SWIPE_VELOCITY && dx < -12)) delta = 1')
+    expect(end).toContain('let delta = pagerSwipeDirection(dx, calendarPageWidth.value, velocity)')
     expect(end).toContain('if (delta === 1 && !canNextMonth.value) delta = 0')
     expect(end).toContain('suppressCalendarClick()')
     expect(end).toContain('finishCalendarTurn(delta)')

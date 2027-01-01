@@ -68,4 +68,18 @@ describe('详情图预加载与交接', () => {
     await expect(promise).rejects.toThrow('space_changed')
     expect(fixture.api.download).not.toHaveBeenCalled()
   })
+  it('详情页可加入列表正在进行的元数据请求，请求结束后不再复用记录', async () => {
+    let finish!: (value: unknown) => void
+    const pendingRecord = new Promise(resolve => { finish = resolve })
+    fixture.api.inspiration.mockReturnValue(pendingRecord)
+    const preloading = details.preloadInspirationDetail(fixture.record as any)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(details.peekInspirationRecord('image-a')).toBe(pendingRecord)
+    finish(fixture.record)
+    const prepared = await preloading
+    expect(prepared.record).toEqual(fixture.record)
+    // 完成后的请求立即移除；后续打开只复用显式交接的详情记录或重新请求。
+    expect(details.peekInspirationRecord('image-a')).toBeUndefined()
+    expect(fixture.api.inspiration).toHaveBeenCalledTimes(1)
+  })
 })

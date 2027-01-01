@@ -52,27 +52,38 @@ describe('一级栏目左右滑动导航', () => {
     expect(primarySwipeDestination('schedule', { x: 280, y: 300 }, { x: 150, y: 305 }, 430)).toBeUndefined()
   })
 
-  it('距离阈值收紧到屏宽 10%（36～56px），纵向超过 44px 或斜向比例不足都不触发', () => {
-    // 430px：阈值 max(36, 43)=43px。
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 238, y: 300 }, 430)).toBeUndefined()
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 237, y: 300 }, 430)).toBe('/projects')
-    // 320px：阈值 max(36, 32)=36px，正好达到即可切换。
-    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 224, y: 300 }, 320)).toBe('/projects')
-    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 225, y: 300 }, 320)).toBeUndefined()
+  it('距离阈值为屏宽 8%（最少 16px、宽屏最多 56px），纵向超过 44px 或斜向比例不足都不触发', () => {
+    // 430px：阈值 430×0.08=34.4px。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 246, y: 300 }, 430)).toBeUndefined()
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 245, y: 300 }, 430)).toBe('/projects')
+    // 320px：阈值 320×0.08=25.6px，正好达到即可切换。
+    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 234, y: 300 }, 320)).toBe('/projects')
+    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 235, y: 300 }, 320)).toBeUndefined()
+    // 很窄的布局仍有 16px 下限。
+    expect(primarySwipeDestination('gallery', { x: 100, y: 300 }, { x: 84, y: 300 }, 180)).toBe('/projects')
+    expect(primarySwipeDestination('gallery', { x: 100, y: 300 }, { x: 85, y: 300 }, 180)).toBeUndefined()
+    // 宽屏最多要求 56px，避免为了换一页拖很长距离。
+    expect(primarySwipeDestination('gallery', { x: 900, y: 300 }, { x: 844, y: 300 }, 1600)).toBe('/projects')
+    expect(primarySwipeDestination('gallery', { x: 900, y: 300 }, { x: 845, y: 300 }, 1600)).toBeUndefined()
     // 纵向滚动或斜向拖拽不抢页面滚动。
     expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 150, y: 345 }, 430)).toBeUndefined()
     expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 230, y: 344 }, 430)).toBeUndefined()
   })
 
-  it('短促快速轻扫也能识别，慢速短拖与未到速度的轻扫仍回弹', () => {
-    // 24px / 60ms = 0.4px/ms，虽不到 43px 距离阈值仍触发。
+  it('轻轻短划即可切换，慢速短拖与未到速度的轻扫仍回弹', () => {
+    // 24px / 60ms = 0.4px/ms，虽不到 34.4px 距离阈值仍触发。
     expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 256, y: 301 }, 430, 60)).toBe('/projects')
-    // 24px / 100ms 速度不足，距离也没到阈值，不触发。
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 256, y: 301 }, 430, 100)).toBeUndefined()
-    // 慢速短拖即使超过 240ms 窗口也不触发。
+    // 24px / 200ms = 0.12px/ms，速度不足且距离也没到阈值，不触发。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 256, y: 301 }, 430, 200)).toBeUndefined()
+    // 慢速短拖不触发。
     expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 250, y: 301 }, 430, 500)).toBeUndefined()
-    // 20px 极快轻扫达到 0.4px/ms 也触发。
-    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 260, y: 301 }, 430, 45)).toBe('/delivery')
+    // 10px / 40ms = 0.25px/ms 的轻轻短划即可切换。
+    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 270, y: 301 }, 430, 40)).toBe('/delivery')
+    // 8px 是轻扫最小位移，速度足够才触发。
+    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 272, y: 300 }, 430, 40)).toBe('/delivery')
+    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 272, y: 300 }, 430, 80)).toBeUndefined()
+    // 不到 8px 的快速抖动不触发，避免点击误触。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 273, y: 300 }, 430, 20)).toBeUndefined()
   })
 })
 

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { loadDetailImage, loadManagedDetailImage, preloadInspirationDetail, takeDetailRecord, type PreparedInspirationDetail } from '../images/detailImages'
+import { inspirationImageVersion, loadDetailImage, loadManagedDetailImage, peekInspirationRecord, preloadInspirationDetail, takeDetailRecord, type PreparedInspirationDetail } from '../images/detailImages'
 import EditorToolSurface from '../components/EditorToolSurface.vue'
 import ColorPaletteRing from '../components/ColorPaletteRing.vue'
 import ImageAnchorMarker from '../components/ImageAnchorMarker.vue'
 import { captureDetailImage, copyVisibleImage, detailImageReady } from '../motion/imageMotion'
+import { pagerSwipeDirection, SWIPE_AXIS_RATIO, SWIPE_DIRECTION_LOCK_PX, SWIPE_HELD_STILL_MS } from '../swipeSensitivity'
 import {
   PINCH_FULLSCREEN_THRESHOLD, PINCH_RETURN_SCALE, fullscreenPinchFrame, panFullscreenFrame, pinchTargetScale, pinchZoomFrame,
   pointDistance, zoomFullscreenAt, type FullscreenFrame, type PinchFrame, type PinchPoints, type ZoomRect,
@@ -86,7 +87,8 @@ const managementOrgID = computed(() => route.name === 'platform-edit-inspiration
 const api = {
   ...baseApi,
   inspiration: (id: string) => managementMode.value ? baseApi.managementInspiration(id, managementOrgID.value) : baseApi.inspiration(id),
-  download: (key: string) => managementMode.value ? loadManagedDetailImage(itemId.value, key, managementOrgID.value) : loadDetailImage(key, record.value?.file_hash || ''),
+  // 普通详情与列表预取统一使用内容版本，历史记录缺少 file_hash 时也能命中同一份工作图缓存。
+  download: (key: string) => managementMode.value ? loadManagedDetailImage(itemId.value, key, managementOrgID.value) : loadDetailImage(key, record.value ? inspirationImageVersion(record.value) : ''),
   updateInspiration: (id: string, data: Record<string, unknown>, imageMetadata?: import('../api/types').InspirationImageMetadata) => managementMode.value
     ? baseApi.managementSaveInspiration(id, { data, ...(imageMetadata ? { image_metadata: imageMetadata } : {}) }, managementOrgID.value)
     : baseApi.updateInspiration(id, data, imageMetadata),
@@ -382,9 +384,8 @@ let swipeClickTimer: ReturnType<typeof setTimeout> | undefined
 /** r48 图片翻页：与策划脚本翻页一致的页间距、时长、阈值与轨道状态。 */
 const DETAIL_PAGE_GAP = 12
 const DETAIL_PAGE_TRANSITION_MS = 320
-const DETAIL_SWIPE_MIN_START = 10
-const DETAIL_SWIPE_THRESHOLD_RATIO = 0.18
-const DETAIL_SWIPE_VELOCITY = 0.38
+/** 横向方向锁定距离；轻轻短划超过该距离就开始跟手，松手阈值由共享灵敏度函数判断。 */
+const DETAIL_SWIPE_MIN_START = SWIPE_DIRECTION_LOCK_PX
 /** 详情背景向外扩展的像素；CSS 与画布裁切必须共用这一数值，避免当前页和相邻预览裁切比例不同。 */
 const DETAIL_BACKDROP_INSET = 44
 const detailStageViewport = ref<HTMLElement | null>(null)
@@ -1059,7 +1060,7 @@ function moveDetailSwipe(event: TouchEvent): void {
       detailImageLongPress.cancel()
       return
     }
-    if (Math.abs(dx) > DETAIL_SWIPE_MIN_START && Math.abs(dx) > Math.abs(dy) * 1.25) {
+    if (Math.abs(dx) >= DETAIL_SWIPE_MIN_START && Math.abs(dx) > Math.abs(dy) * SWIPE_AXIS_RATIO) {
       gesture.axis = 'x'
       detailImageLongPress.cancel()
       suppressSwipeClick()
@@ -1077,7 +1078,7 @@ function moveDetailSwipe(event: TouchEvent): void {
   if (Math.abs(dx) > DETAIL_SWIPE_MIN_START) suppressSwipeClick()
 }
 
-/** 松手后按 18% 页宽或 0.38px/ms 速度吸附翻页；首尾/未挂载目标时回弹或退回即时切换。 */
+/** 松手后按共享灵敏度（8% 页宽或 0.18px/ms 轻扫）吸附翻页；首尾/未挂载目标时回弹或退回即时切换。 */
 function endDetailSwipe(event: TouchEvent): void {
   const gesture = detailSwipeGesture
   detailSwipeGesture = null
@@ -1086,13 +1087,9 @@ function endDetailSwipe(event: TouchEvent): void {
   if (!touch) { finishDetailTurn(0); return }
   const dx = touch.clientX - gesture.startX
   const dy = touch.clientY - gesture.startY
-  const heldStill = performance.now() - gesture.lastTime > 90
+  const heldStill = performance.now() - gesture.lastTime > SWIPE_HELD_STILL_MS
   const velocity = heldStill ? 0 : gesture.velocity
-  const width = Math.max(1, detailPageWidth.value)
-  const threshold = Math.max(24, width * DETAIL_SWIPE_THRESHOLD_RATIO)
-  let delta: -1 | 0 | 1 = 0
-  if (dx <= -threshold || (velocity < -DETAIL_SWIPE_VELOCITY && dx < -12)) delta = 1
-  else if (dx >= threshold || (velocity > DETAIL_SWIPE_VELOCITY && dx > 12)) delta = -1
+  let delta = pagerSwipeDirection(dx, detailPageWidth.value, velocity)
   if (delta !== 0 && !detailPagerNeighbor(delta)) {
     const sequence = activeDetailSequence.value
     // 只有末尾分页尚未预取完成（已加载序列 < 总数）才退回即时导航兜底；首张右滑等真实边界应与策划翻页一致回弹。
@@ -1369,7 +1366,10 @@ async function loadExisting(): Promise<void> {
   colorAnalysis.value = null
   colorAnalysisError.value = ''
   try {
-    const loaded = (!managementMode.value && takeDetailRecord(itemId.value)) || await api.inspiration(itemId.value)
+    // 图库点击已交接的记录直接复用；否则加入列表预取正在进行的元数据请求，避免重复接口。
+    const handed = !managementMode.value ? takeDetailRecord(itemId.value) : null
+    const pendingRecord = !managementMode.value ? peekInspirationRecord(itemId.value) : undefined
+    const loaded = handed ?? await (pendingRecord ?? api.inspiration(itemId.value))
     if (version !== decodeVersion) return
     // 旧版策划脚本自动模板在读取时迁移展示，避免历史图片继续显示“动作与引导/点击填写”旧文案。
     loaded.data = normalizeProjectScriptTemplateData(loaded.data) ?? loaded.data

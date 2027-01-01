@@ -1,3 +1,5 @@
+import { SWIPE_FLICK_MIN_PX, SWIPE_FLICK_VELOCITY, swipeDistanceThreshold } from './swipeSensitivity'
+
 /** 四个一级栏目及其左右滑动顺序；路由与触摸手势共用同一份定义，避免导航顺序漂移。 */
 export type PrimarySection = 'inspirations' | 'projects' | 'delivery' | 'profile'
 
@@ -67,8 +69,8 @@ export interface PrimarySwipePoint {
  * 将一次完整横向滑动解析为目标一级路径。
  *
  * - 向左滑（dx 为负）切换到下一个栏目，向右滑切换到上一个栏目；首尾不循环。
- * - 距离阈值随屏宽自适应为 36～56px；达到阈值即切换，不到阈值时快速轻扫（18px 以上、
- *   240ms 内、速度至少 0.25px/ms）也会切换，避免短促滑动没有反应。
+ * - 距离阈值为屏宽 8%（至少 16px，宽屏最多 56px）；达到阈值即切换，不到阈值时快速轻扫
+ *   （8px 以上、280ms 内、速度至少 0.18px/ms）也会切换，轻轻短划即可换页。
  * - 纵向位移不超过 44px，且横向位移至少为纵向的 1.2 倍；纵向滚动、慢速短拖与斜向手势不触发。
  * - 只接收单指触摸的起止点；多指、输入框、弹层与横向滚动容器由调用方在开始前排除。
  */
@@ -86,11 +88,11 @@ export function primarySwipeDestination(
   const absDx = Math.abs(dx)
   const absDy = Math.abs(dy)
   const width = Number.isFinite(viewportWidth) ? viewportWidth : 0
-  const threshold = Math.min(56, Math.max(36, width * 0.1))
+  const threshold = swipeDistanceThreshold(width, 56)
   if (absDy > 44 || absDx < absDy * 1.2) return undefined
   const safeDuration = Math.max(1, Number.isFinite(durationMs) ? durationMs : 1000)
   const reachedDistance = absDx >= threshold
-  const quickFlick = absDx >= 18 && safeDuration <= 240 && absDx / safeDuration >= 0.25
+  const quickFlick = absDx >= SWIPE_FLICK_MIN_PX && safeDuration <= 280 && absDx / safeDuration >= SWIPE_FLICK_VELOCITY
   if (!reachedDistance && !quickFlick) return undefined
   return primarySwipeTarget(section, dx < 0 ? 1 : -1)
 }

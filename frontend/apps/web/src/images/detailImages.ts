@@ -46,11 +46,36 @@ export const inspirationDetailKey = (record: InspirationDetailSeed) => JSON.stri
 export const inspirationImageVersion = (record: Pick<InspirationRecord, 'file_hash' | 'image_key' | 'updated_at'>) =>
   record.file_hash?.trim() || record.updated_at || record.image_key
 
+interface PendingRecord { scope: string; promise: Promise<InspirationRecord> }
+/** 只保留正在进行中的详情元数据请求；完成或失败后立即移除，页面不会读取过期记录。 */
+const pendingRecords = new Map<string, PendingRecord>()
+
+/** 合并同一空间内同一张图的在途元数据请求，列表预取与详情页同时打开时不重复请求接口。 */
+function requestInspirationRecord(id: string): Promise<InspirationRecord> {
+  const scope = identity()
+  const existing = pendingRecords.get(id)
+  if (existing?.scope === scope) return existing.promise
+  const request: PendingRecord = { scope, promise: api.inspiration(id) }
+  pendingRecords.set(id, request)
+  const release = () => { if (pendingRecords.get(id) === request) pendingRecords.delete(id) }
+  request.promise.then(release, release)
+  return request.promise
+}
+
+/**
+ * 详情页可加入列表已经发起的元数据请求，避免点击后再次请求同一记录。
+ * 没有同空间在途任务时返回 undefined，由详情页自行发起请求。
+ */
+export function peekInspirationRecord(id: string): Promise<InspirationRecord> | undefined {
+  const pending = pendingRecords.get(id)
+  return pending?.scope === identity() ? pending.promise : undefined
+}
+
 /** 列表一返回即准备所有条目，包括屏幕外条目；下载合并、解码并发限制，避免同时保留大量原图画布。 */
 export function preloadInspirationDetail(item: InspirationDetailSeed): Promise<PreparedInspirationDetail> {
   return inspirationDetails.preload(inspirationDetailKey(item), async () => {
     const expected = identity()
-    const record = await api.inspiration(item.business_id)
+    const record = await requestInspirationRecord(item.business_id)
     if (expected !== identity()) throw new Error('space_changed')
     const blob = await loadDetailImage(record.image_key, inspirationImageVersion(record))
     let source: HTMLCanvasElement | null = null, output: HTMLCanvasElement | null = null, url = ''
@@ -78,7 +103,8 @@ export function takeDetailRecord(id: string): InspirationRecord | null {
 let previous = identity()
 function clearChangedScope() {
   if (identity() === previous) return
-  previous = identity(); images.clear(); managedImages.clear(); deliveryImages.clear(); inspirationDetails.clear(); handoff = null
+  previous = identity(); images.clear(); managedImages.clear(); deliveryImages.clear(); inspirationDetails.clear()
+  pendingRecords.clear(); handoff = null
   void clearPersistentImages()
 }
 window.addEventListener('photo-nini-session-updated', clearChangedScope)

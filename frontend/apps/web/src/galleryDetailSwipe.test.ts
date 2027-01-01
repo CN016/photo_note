@@ -61,27 +61,25 @@ describe('灵感图详情左右滑动', () => {
     expect(editor).toContain('endDetailSwipe(event)')
     expect(editor).toContain("if (event?.type === 'touchcancel') cancelDetailSwipe()")
     expect(editor).toContain("target.closest('button,a,input,textarea,select,[contenteditable=\"true\"],[role=\"slider\"],.image-anchor,.image-anchor-resize,.image-watermark')")
-    // r48：横向锁定后由翻页轨道 1:1 跟手，松手按 18% 页宽或 0.38px/ms 速度吸附，不再沿用旧的固定 56px 阈值。
-    expect(editor).toContain('Math.abs(dx) > DETAIL_SWIPE_MIN_START && Math.abs(dx) > Math.abs(dy) * 1.25')
-    expect(editor).toContain('const threshold = Math.max(24, width * DETAIL_SWIPE_THRESHOLD_RATIO)')
-    expect(editor).toContain('if (dx <= -threshold || (velocity < -DETAIL_SWIPE_VELOCITY && dx < -12)) delta = 1')
+    // 横向锁定后由翻页轨道 1:1 跟手；松手阈值统一读取共享灵敏度（8% 页宽或 0.18px/ms 轻扫）。
+    expect(editor).toContain('Math.abs(dx) >= DETAIL_SWIPE_MIN_START && Math.abs(dx) > Math.abs(dy) * SWIPE_AXIS_RATIO')
+    expect(editor).toContain('let delta = pagerSwipeDirection(dx, detailPageWidth.value, velocity)')
     expect(editor).toContain("window.addEventListener('keydown', onDetailKeydown)")
     expect(editor).toContain('detailImageLongPress.cancel()')
     expect(editor).toContain('suppressSwipeClick()')
   })
 
   it('r48：详情翻页复刻策划脚本的横向轨道与相邻页预取，滑动与键盘共用同一套翻页与交接', () => {
-    // 参数与策划脚本翻页一致：100% 页宽、12px 页间距、320ms 吸附、18% 页宽 / 0.38px/ms 手势阈值。
+    // 轨道参数与策划脚本翻页一致：100% 页宽、12px 页间距、320ms 吸附；手势阈值读取共享灵敏度。
     expect(editor).toContain('const DETAIL_PAGE_GAP = 12')
     expect(editor).toContain('const DETAIL_PAGE_TRANSITION_MS = 320')
-    expect(editor).toContain('const DETAIL_SWIPE_MIN_START = 10')
-    expect(editor).toContain('const DETAIL_SWIPE_THRESHOLD_RATIO = 0.18')
-    expect(editor).toContain('const DETAIL_SWIPE_VELOCITY = 0.38')
+    expect(editor).toContain("import { pagerSwipeDirection, SWIPE_AXIS_RATIO, SWIPE_DIRECTION_LOCK_PX, SWIPE_HELD_STILL_MS } from '../swipeSensitivity'")
+    expect(editor).toContain('const DETAIL_SWIPE_MIN_START = SWIPE_DIRECTION_LOCK_PX')
     expect(editor).toContain('const detailPagerPrev = computed(')
     expect(editor).toContain('const detailPagerNext = computed(')
     expect(editor).toContain('translate3d(${-(detailPagerIndex.value * (detailPageWidth.value + DETAIL_PAGE_GAP)) + detailPagerOffset.value}px, 0, 0)')
     // 相邻图预览与下一页分页提前准备；只保留相邻与交接目标，标题/当前图不被意外裁掉。
-    expect(editor).toContain("import { loadDetailImage, loadManagedDetailImage, preloadInspirationDetail, takeDetailRecord, type PreparedInspirationDetail } from '../images/detailImages'")
+    expect(editor).toContain("import { inspirationImageVersion, loadDetailImage, loadManagedDetailImage, peekInspirationRecord, preloadInspirationDetail, takeDetailRecord, type PreparedInspirationDetail } from '../images/detailImages'")
     expect(editor).toContain('function ensureDetailNeighbors(): void')
     expect(editor).toContain('const record = sequence.records.find(item => item.business_id === id)')
     expect(editor).toContain('void preloadInspirationDetail(record).then(prepared => {')

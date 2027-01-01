@@ -52,10 +52,16 @@ describe('策划脚本模块矩阵与翻页', () => {
   })
 
   it('左右滑动按距离或快速轻扫翻到相邻页，不越过首尾', () => {
+    // 400px 宽度阈值 32px；轻扫只需 8px 且速度达到 0.18px/ms。
     expect(projectScriptPageAfterSwipe(0, 3, -90, 400)).toBe(1)
     expect(projectScriptPageAfterSwipe(1, 3, 90, 400)).toBe(0)
     expect(projectScriptPageAfterSwipe(1, 3, -20, 400)).toBe(1)
     expect(projectScriptPageAfterSwipe(1, 3, -20, 400, -0.8)).toBe(2)
+    expect(projectScriptPageAfterSwipe(0, 3, -32, 400)).toBe(1)
+    expect(projectScriptPageAfterSwipe(0, 3, -31, 400)).toBe(0)
+    expect(projectScriptPageAfterSwipe(0, 3, -8, 400, -0.18)).toBe(1)
+    expect(projectScriptPageAfterSwipe(0, 3, -8, 400, -0.17)).toBe(0)
+    expect(projectScriptPageAfterSwipe(0, 3, -20, 400, -0.05)).toBe(0)
     expect(projectScriptPageAfterSwipe(0, 3, 90, 400)).toBe(0)
     expect(projectScriptPageAfterSwipe(2, 3, -90, 400)).toBe(2)
     expect(projectScriptPageAfterSwipe(0, 1, -300, 400)).toBe(0)

@@ -834,7 +834,11 @@ function handleGalleryImageClick(event: MouseEvent, item: InspirationRecord) {
   }
   void openDetail(event, item)
 }
-/** 点击只复用列表已发起的后台任务，不创建详情接口、下载或解码任务；未完成时等待同一 promise。 */
+/**
+ * 点击照片立即开始进入详情，不再等待后台高清预览下载、解码和编码完成。
+ * 点击捕获阶段已记录列表缩略图快照，慢网时先用它启动共享元素动画；若后台预览已就绪，
+ * 则同步升级为 1600px 编辑预览并交接记录，详情页无需重复请求。未就绪时只复用/启动后台任务。
+ */
 async function openDetail(event: MouseEvent, item: InspirationRecord) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
@@ -842,13 +846,20 @@ async function openDetail(event: MouseEvent, item: InspirationRecord) {
   const marker = event.currentTarget as HTMLElement
   const version = ++openVersion, scope = scopeKey()
   openingID.value = item.business_id
-  try {
-    const pending = inspirationDetails.peek(inspirationDetailKey(item)) ?? preloadInspirationDetail(item)
-    const prepared = await pending
-    if (version !== openVersion || !active.value || !alive || scope !== scopeKey() || !marker.isConnected) return
+  const detailKey = inspirationDetailKey(item)
+  const prepared = inspirationDetails.peekValue(detailKey)
+  if (prepared) {
+    // 预览已完成：同步替换为清晰快照并交接待展示记录，路由跳转不再有额外等待。
     prepareListImage(marker, prepared.image)
     capturePreparedOrigin(marker)
     prepareDetailRecord(prepared.record)
+  } else {
+    // 只复用或启动后台预取，不 await；详情页并行读取记录与工作图，慢网也不会卡在列表。
+    void (inspirationDetails.peek(detailKey) ?? preloadInspirationDetail(item)).catch(() => {
+      /* 预取失败由详情页的加载流程展示真实错误，不阻断本次进入动画。 */
+    })
+  }
+  try {
     // 每次从图库打开详情都重新绑定来源序列；列表仍在加载/防抖中时宁可不启用滑动，避免使用过期顺序。
     clearGalleryDetailSequence()
     let detailToken = ''

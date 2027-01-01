@@ -34,7 +34,9 @@ export function captureListImage(marker: HTMLElement): boolean {
   if (frame?.width && frame.height) pendingFrame = { width: frame.width, height: frame.height }
   const prepared = preparedImages.get(marker)
   if (prepared) { pendingPreview = copyVisibleImage(prepared); preparedImages.delete(marker); return pendingPreview !== null }
-  const image = marker.querySelector<HTMLImageElement>('.thumbnail-frame img')
+  // 高清详情预览已就绪时优先复制它，进入动画首帧更清晰；未就绪再回退到列表缩略图。
+  const image = marker.querySelector<HTMLImageElement>('.thumbnail-frame img.thumbnail-detail.ready')
+    ?? marker.querySelector<HTMLImageElement>('.thumbnail-frame img')
   if (image?.complete && image.naturalWidth) pendingPreview = copyVisibleImage(image)
   return pendingPreview !== null
 }

@@ -1,3 +1,5 @@
+import { pagerSwipeDirection, SWIPE_DIRECTION_LOCK_PX } from '../swipeSensitivity'
+
 /** 策划脚本模块支持的页面矩阵；有且仅有 1x2、2x2、3x3 三档。 */
 export type ProjectScriptLayoutKey = '1x2' | '2x2' | '3x3'
 
@@ -29,10 +31,8 @@ export const PROJECT_SCRIPT_PAGE_GAP = 12
 export const PINCH_LAYOUT_ZOOM_IN_RATIO = 1.08
 export const PINCH_LAYOUT_ZOOM_OUT_RATIO = 0.92
 
-/** 至少翻过一页宽度的该比例，或快速轻扫时才翻到相邻页。 */
-export const SWIPE_PAGE_THRESHOLD_RATIO = 0.18
-export const SWIPE_PAGE_MIN_START_PX = 8
-export const SWIPE_VELOCITY_THRESHOLD = 0.38
+/** 轻划锁定与排序拖动共用的最小位移；翻页阈值统一读取共享灵敏度（8% 宽度或 0.18px/ms 轻扫）。 */
+export const SWIPE_PAGE_MIN_START_PX = SWIPE_DIRECTION_LOCK_PX
 
 /** 返回指定页矩阵，非法索引回退到默认 1x2。 */
 export function projectScriptLayout(index: number): ProjectScriptLayout {
@@ -84,7 +84,7 @@ export function nextProjectScriptLayoutForPinch(currentIndex: number, scaleRatio
 }
 
 /**
- * 松手后根据拖动距离和速度决定停留页。
+ * 松手后根据拖动距离和速度决定停留页（阈值与图片详情、日历共用）。
  * deltaX 为相对按下时的水平位移（向左为负）；velocity 为 px/ms（向左为负）。
  * 只允许翻到相邻页，越界时停留在当前页；返回最终页码，调用方负责吸附动画与预加载。
  */
@@ -97,14 +97,8 @@ export function projectScriptPageAfterSwipe(
 ): number {
   const safePage = Math.max(0, Math.min(currentPage, Math.max(0, pageCount - 1)))
   if (pageCount <= 1) return 0
-  const width = Math.max(1, viewportWidth)
-  const threshold = Math.max(24, width * SWIPE_PAGE_THRESHOLD_RATIO)
-  const fastLeft = velocity < -SWIPE_VELOCITY_THRESHOLD && deltaX < -12
-  const fastRight = velocity > SWIPE_VELOCITY_THRESHOLD && deltaX > 12
-  let target = safePage
-  if (deltaX <= -threshold || fastLeft) target = safePage + 1
-  else if (deltaX >= threshold || fastRight) target = safePage - 1
-  return Math.max(0, Math.min(pageCount - 1, target))
+  const direction = pagerSwipeDirection(deltaX, viewportWidth, velocity)
+  return Math.max(0, Math.min(pageCount - 1, safePage + direction))
 }
 
 /** 首尾页继续向外拖动时使用阻尼系数，让手势跟手但不会露出空白。 */

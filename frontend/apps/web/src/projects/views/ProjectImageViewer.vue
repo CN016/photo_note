@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { anchorToView, parseEditorDocument } from '../../../../../packages/editor-core/src'
 import { decodeImagePreview, releaseCanvas, renderDocumentPreview } from '../../../../../packages/image-processing/src'
 import { api } from '../../api/client'
+import { pagerSwipeDirection, SWIPE_AXIS_RATIO, SWIPE_HELD_STILL_MS } from '../../swipeSensitivity'
 const props = defineProps<{ editor: Editor; position: number }>()
 const emit = defineEmits<{ close: [] }>()
 const route = useRoute(); const { t } = useI18n({ useScope: 'global' })
@@ -22,6 +23,7 @@ const current = computed(() => entries[index.value]); const imageURL = ref(''); 
 const loading = ref(false); const failed = ref(false)
 const anchors = ref<{ id: string; note: string; x: number; y: number }[]>([])
 let requestVersion = 0; let touchStartX = 0; let touchStartY = 0
+let touchLastX = 0; let touchLastTime = 0; let touchVelocity = 0
 /** 使用灵感图同一工作图、变换和锚点坐标算法，并释放每次预览产生的资源。 */
 async function loadImage() {
   const version = ++requestVersion
@@ -51,12 +53,28 @@ function onKey(event: KeyboardEvent) {
   else if (event.key === 'ArrowRight') { event.preventDefault(); move(1) }
   else if (event.key === 'Escape') { event.preventDefault(); emit('close') }
 }
-function onTouchStart(event: TouchEvent) { touchStartX = event.touches[0]?.clientX ?? 0; touchStartY = event.touches[0]?.clientY ?? 0 }
+function onTouchStart(event: TouchEvent) {
+  const touch = event.touches[0]; if (!touch) return
+  touchStartX = touch.clientX; touchStartY = touch.clientY
+  touchLastX = touch.clientX; touchLastTime = performance.now(); touchVelocity = 0
+}
+/** 记录最近一次移动速度，供松手时与详情、日历共用同一轻扫阈值。 */
+function onTouchMove(event: TouchEvent) {
+  const touch = event.touches[0]; if (!touch) return
+  const now = performance.now()
+  touchVelocity = (touch.clientX - touchLastX) / Math.max(1, now - touchLastTime)
+  touchLastX = touch.clientX; touchLastTime = now
+}
 function onTouchEnd(event: TouchEvent) {
   const touch = event.changedTouches[0]; if (!touch) return
   const dx = touch.clientX - touchStartX; const dy = touch.clientY - touchStartY
-  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.3) move(dx < 0 ? 1 : -1)
+  if (Math.abs(dx) < Math.abs(dy) * SWIPE_AXIS_RATIO) return
+  const heldStill = performance.now() - touchLastTime > SWIPE_HELD_STILL_MS
+  const direction = pagerSwipeDirection(dx, window.innerWidth, heldStill ? 0 : touchVelocity)
+  if (direction) move(direction)
 }
+/** 触摸被系统取消时清空速度与停顿基线，避免下一次松手沿用旧手势。 */
+function onTouchCancel() { touchLastTime = 0; touchVelocity = 0 }
 watch(index, () => { void loadImage() })
 onMounted(() => { window.addEventListener('keydown', onKey); void loadImage() })
 onBeforeUnmount(() => { requestVersion += 1; window.removeEventListener('keydown', onKey); if (imageURL.value) URL.revokeObjectURL(imageURL.value) })
@@ -64,7 +82,7 @@ onBeforeUnmount(() => { requestVersion += 1; window.removeEventListener('keydown
 <template>
   <el-dialog :model-value="true" fullscreen :show-close="false" :close-on-click-modal="false" @close="emit('close')">
     <template #header><div class="viewer-header"><span>{{ imageName }} · {{ index + 1 }} / {{ entries.length }}</span><el-button :icon="Close" :aria-label="t('projects.closePreview')" @click="emit('close')" /></div></template>
-    <div class="viewer-body" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
+    <div class="viewer-body" @touchstart.passive="onTouchStart" @touchmove.passive="onTouchMove" @touchend.passive="onTouchEnd" @touchcancel="onTouchCancel">
       <el-button class="viewer-arrow" :icon="ArrowLeft" :disabled="index === 0" :aria-label="t('projects.previousImage')" @click="move(-1)" />
       <div class="viewer-stage"><span v-if="loading" role="status">{{ t('common.loading') }}</span><span v-else-if="failed" role="alert">{{ t('projects.imageLoadFailed') }}</span><div v-else-if="imageURL" class="viewer-image"><img :src="imageURL" :alt="imageName" /><div v-for="anchor in anchors" :key="anchor.id" class="viewer-anchor" :class="{ 'label-left': anchor.x > 0.65, 'label-up': anchor.y > 0.85 }" :style="{ left: `${anchor.x * 100}%`, top: `${anchor.y * 100}%` }"><span>{{ anchor.note }}</span></div></div></div>
       <el-button class="viewer-arrow" :icon="ArrowRight" :disabled="index >= entries.length - 1" :aria-label="t('projects.nextImage')" @click="move(1)" />

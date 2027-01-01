@@ -64,7 +64,9 @@ describe('灵感库加号直选相册与右上角上传进度', () => {
     expect(preview).toContain('@touchstart.passive="onTouchStart"')
     expect(preview).toContain('@touchmove="onTouchMove"')
     expect(preview).toContain('@touchend="onTouchEnd"')
-    expect(preview).toContain('Math.abs(deltaX) >= 56')
+    // 已选照片预览与图片详情、日历共用轻扫阈值，不再需要拖过 56px。
+    expect(preview).toContain("import { pagerSwipeDirection, SWIPE_HELD_STILL_MS } from '../swipeSensitivity'")
+    expect(preview).toContain('const direction = horizontal ? pagerSwipeDirection(deltaX, window.innerWidth, heldStill ? 0 : velocity) : 0')
     expect(preview).toContain('ArrowLeft')
     expect(preview).toContain('ArrowRight')
     expect(preview).toContain('aria-modal="true"')

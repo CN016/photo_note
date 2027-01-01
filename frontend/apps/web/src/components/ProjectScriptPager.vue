@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import ProjectScriptBlock from './ProjectScriptBlock.vue'
 import type { ProjectScriptImage } from '../scripts/projectScriptData'
 import { loadThumbnail } from '../images/thumbnails'
+import { SWIPE_AXIS_RATIO, SWIPE_HELD_STILL_MS } from '../swipeSensitivity'
 import {
   DEFAULT_PROJECT_SCRIPT_LAYOUT,
   PINCH_LAYOUT_ZOOM_IN_RATIO,
@@ -411,7 +412,8 @@ function onWindowPointerMove(event: PointerEvent): void {
   const rawDx = event.clientX - swipe.startX
   const rawDy = event.clientY - swipe.startY
   if (!swipe.active) {
-    if (Math.abs(rawDx) >= SWIPE_PAGE_MIN_START_PX && Math.abs(rawDx) > Math.abs(rawDy)) {
+    // 与图片详情共用方向比例：短划可尽早锁定，同时斜向手势仍优先归还页面滚动。
+    if (Math.abs(rawDx) >= SWIPE_PAGE_MIN_START_PX && Math.abs(rawDx) > Math.abs(rawDy) * SWIPE_AXIS_RATIO) {
       swipe.active = true
       dragging.value = true
       animatePage.value = true
@@ -448,7 +450,7 @@ function finishPointer(event: PointerEvent): void {
   if (!activeSwipe) return
   if (activeSwipe.cancelled) suppressClicksBriefly()
   if (activeSwipe.active && !activeSwipe.cancelled) {
-    const heldStill = performance.now() - activeSwipe.lastTime > 90
+    const heldStill = performance.now() - activeSwipe.lastTime > SWIPE_HELD_STILL_MS
     const velocity = heldStill ? 0 : activeSwipe.velocity
     const target = projectScriptPageAfterSwipe(currentPage.value, pageCount.value, activeSwipe.rawDeltaX, viewportWidth.value, velocity)
     suppressClicksBriefly()

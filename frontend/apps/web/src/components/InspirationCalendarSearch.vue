@@ -23,6 +23,7 @@ import {
 } from '../galleryCalendar'
 import { galleryDaySubLabel, galleryLunarDayLabel } from '../galleryLunar'
 import { galleryDayGoalView, galleryGoalFocusDay, type GalleryDayGoalView } from '../galleryGoalLinkage'
+import { pagerSwipeDirection, SWIPE_AXIS_RATIO, SWIPE_DIRECTION_LOCK_PX, SWIPE_HELD_STILL_MS } from '../swipeSensitivity'
 
 /**
  * 灵感库顶部常驻日历检索：整体固定高度，按当月实际周数（4～6 行）铺满，不保留整行空白；
@@ -90,12 +91,11 @@ const weekdays = computed(() => galleryWeekdayLabels(locale.value))
 const monthLabel = computed(() => galleryMonthLabel(effectiveMonth.value, locale.value))
 /** 当前月份已是可浏览的最后一个月；下月箭头禁用，避免进入尚未发生的月份。 */
 const canNextMonth = computed(() => effectiveMonth.value < currentMonth.value)
-/** 与策划脚本翻页一致的页间距、切换时长和手势阈值。 */
+/** 与图片详情、策划脚本翻页一致的页间距与切换时长；手势阈值统一读取共享灵敏度。 */
 const CALENDAR_PAGE_GAP = 12
 const CALENDAR_PAGE_TRANSITION_MS = 320
-const CALENDAR_SWIPE_MIN_START = 10
-const CALENDAR_SWIPE_THRESHOLD_RATIO = 0.18
-const CALENDAR_SWIPE_VELOCITY = 0.38
+/** 横向方向锁定距离；轻轻短划超过该距离就开始跟手。 */
+const CALENDAR_SWIPE_MIN_START = SWIPE_DIRECTION_LOCK_PX
 const calendarViewport = ref<HTMLElement | null>(null)
 const calendarPageWidth = ref(0)
 /** 翻页只在手势/过渡期间临时挂载相邻月份；静止时只渲染当前月，DOM、读屏与既有查询都不受其它月份干扰。 */
@@ -586,7 +586,7 @@ function moveCalendarSwipe(event: TouchEvent): void {
   const dy = touch.clientY - gesture.startY
   if (gesture.axis === null) {
     if (Math.abs(dy) > CALENDAR_SWIPE_MIN_START && Math.abs(dy) >= Math.abs(dx)) { gesture.axis = 'y'; return }
-    if (Math.abs(dx) > CALENDAR_SWIPE_MIN_START && Math.abs(dx) > Math.abs(dy) * 1.25) {
+    if (Math.abs(dx) >= CALENDAR_SWIPE_MIN_START && Math.abs(dx) > Math.abs(dy) * SWIPE_AXIS_RATIO) {
       gesture.axis = 'x'
       expandCalendarPager()
     } else return
@@ -611,12 +611,9 @@ function endCalendarSwipe(event: TouchEvent): void {
   if (!touch) { finishCalendarTurn(0); return }
   const dx = touch.clientX - gesture.startX
   const dy = touch.clientY - gesture.startY
-  const heldStill = performance.now() - gesture.lastTime > 90
+  const heldStill = performance.now() - gesture.lastTime > SWIPE_HELD_STILL_MS
   const velocity = heldStill ? 0 : gesture.velocity
-  const threshold = Math.max(24, Math.max(1, calendarPageWidth.value) * CALENDAR_SWIPE_THRESHOLD_RATIO)
-  let delta: -1 | 0 | 1 = 0
-  if (dx <= -threshold || (velocity < -CALENDAR_SWIPE_VELOCITY && dx < -12)) delta = 1
-  else if (dx >= threshold || (velocity > CALENDAR_SWIPE_VELOCITY && dx > 12)) delta = -1
+  let delta = pagerSwipeDirection(dx, calendarPageWidth.value, velocity)
   if (delta === 1 && !canNextMonth.value) delta = 0
   suppressCalendarClick()
   finishCalendarTurn(delta)
