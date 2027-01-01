@@ -551,6 +551,6 @@ body .gallery-create-fab.is-batch.create-fab {
 
 @media (max-width: 768px) {
   body .gallery-create-fab.is-batch.create-fab {
-    bottom: calc(224px + env(safe-area-inset-bottom));
+    bottom: calc(156px + env(safe-area-inset-bottom));
   }
 }

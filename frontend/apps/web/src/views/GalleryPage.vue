@@ -1517,8 +1517,8 @@ onBeforeUnmount(() => {
     <Transition name="gallery-manage-bar">
       <section v-if="manageMode" class="gallery-manage-bar" role="toolbar" :aria-label="t('contextMenu.batchImage')">
         <div class="gallery-manage-summary">
-          <strong>{{ t('gallery.management.selected', { count: selectedImageCount }) }}</strong>
           <button type="button" :disabled="managementBusy" :aria-label="t('gallery.management.exit')" :title="t('gallery.management.exit')" @click="exitManagement"><el-icon aria-hidden="true"><Close /></el-icon></button>
+          <strong>{{ t('gallery.management.selected', { count: selectedImageCount }) }}</strong>
         </div>
         <div class="gallery-manage-actions">
           <button type="button" :disabled="managementBusy || !selectedImageCount" :aria-label="t('gallery.management.download')" :title="t('gallery.management.download')" @click="downloadManagedImages"><el-icon aria-hidden="true"><Download /></el-icon></button>
@@ -1577,17 +1577,47 @@ onBeforeUnmount(() => {
 .gallery-sort-button:hover:not(:disabled), .gallery-sort-button:focus-visible { background: var(--surface-soft); color: var(--ink); outline: none; }
 .gallery-sort-button:disabled { cursor: default; opacity: .72; }
 .sort-chevron { font-size: 11px; }
-.gallery-manage-bar { position: fixed; z-index: 55; bottom: calc(86px + env(safe-area-inset-bottom)); left: calc(50% + 113px); display: flex; width: min(620px, calc(100vw - 300px)); align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 10px 8px 14px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--surface-overlay) 94%, transparent); box-shadow: var(--shadow); transform: translateX(-50%); backdrop-filter: blur(20px) saturate(120%); -webkit-backdrop-filter: blur(20px) saturate(120%); }
-.gallery-manage-summary { display: flex; min-width: 0; align-items: center; gap: 8px; }
-.gallery-manage-summary strong { color: var(--ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
-.gallery-manage-summary button { display: inline-flex; width: 40px; height: 40px; min-height: 40px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
+/*
+ * 批量操作栏采用 iPhone 系统底部工具栏的材质和比例：
+ * 单一胶囊容器、背景毛玻璃、系统蓝/系统红图标、圆形按压反馈；
+ * 不再为每个图标套独立描边方块。颜色只作用于本工具栏，不改变全站色盘。
+ */
+.gallery-manage-bar {
+  --manage-bar-bg: rgb(255 255 255 / 78%); --manage-bar-bg-solid: #fff;
+  --manage-bar-label: #1c1c1e; --manage-bar-secondary: #8e8e93;
+  --manage-bar-blue: #007aff; --manage-bar-red: #ff3b30;
+  --manage-bar-hover: rgb(118 118 128 / 12%); --manage-bar-press: rgb(118 118 128 / 18%);
+  --manage-bar-separator: rgb(60 60 67 / 14%); --manage-bar-border: rgb(0 0 0 / 6%);
+  --manage-bar-edge: rgb(255 255 255 / 68%);
+  --manage-bar-shadow: 0 12px 34px rgb(0 0 0 / 18%), 0 2px 7px rgb(0 0 0 / 7%);
+  position: fixed; z-index: 55; bottom: calc(86px + env(safe-area-inset-bottom)); left: calc(50% + 113px);
+  display: flex; width: min(520px, calc(100vw - 300px)); height: 62px; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 0; padding: 8px; border: 1px solid var(--manage-bar-border); border-radius: 31px; background: var(--manage-bar-bg);
+  box-shadow: inset 0 1px 0 var(--manage-bar-edge), var(--manage-bar-shadow); transform: translateX(-50%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important; backdrop-filter: blur(28px) saturate(180%) !important;
+}
+:root[data-theme='dark'] .gallery-manage-bar {
+  --manage-bar-bg: rgb(28 28 30 / 78%); --manage-bar-bg-solid: #1c1c1e;
+  --manage-bar-label: rgb(255 255 255 / 92%); --manage-bar-secondary: #98989d;
+  --manage-bar-blue: #0a84ff; --manage-bar-red: #ff453a;
+  --manage-bar-hover: rgb(255 255 255 / 10%); --manage-bar-press: rgb(255 255 255 / 16%);
+  --manage-bar-separator: rgb(255 255 255 / 12%); --manage-bar-border: rgb(255 255 255 / 12%);
+  --manage-bar-edge: rgb(255 255 255 / 14%);
+  --manage-bar-shadow: 0 14px 38px rgb(0 0 0 / 48%), 0 2px 7px rgb(0 0 0 / 28%);
+}
+.gallery-manage-summary { display: flex; min-width: 0; align-items: center; gap: 2px; padding-right: 8px; border-right: 1px solid var(--manage-bar-separator); }
+.gallery-manage-summary strong { min-width: 0; overflow: hidden; color: var(--manage-bar-label); font-size: 15px; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.gallery-manage-summary button, .gallery-manage-actions button { display: inline-flex; flex: 0 0 auto; width: 44px; height: 44px; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--manage-bar-blue); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .16s ease, opacity .16s ease, transform .12s ease; }
+.gallery-manage-summary button { color: var(--manage-bar-secondary); }
 .gallery-manage-summary button .el-icon { font-size: 18px; }
-.gallery-manage-summary button:hover:not(:disabled), .gallery-manage-summary button:focus-visible { background: var(--surface-soft); color: var(--ink); outline: none; }
-.gallery-manage-actions { display: flex; gap: 6px; }
-.gallery-manage-actions button { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--ink-soft); cursor: pointer; font: inherit; }
-.gallery-manage-actions button .el-icon { font-size: 19px; }
-.gallery-manage-actions button:disabled { opacity: .45; cursor: default; }
-.gallery-manage-actions button.is-danger { color: var(--danger); }
+.gallery-manage-actions { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; justify-content: space-evenly; gap: 2px; }
+.gallery-manage-actions button .el-icon { font-size: 21px; }
+.gallery-manage-summary button:hover:not(:disabled), .gallery-manage-actions button:hover:not(:disabled), .gallery-manage-summary button:focus-visible, .gallery-manage-actions button:focus-visible { background: var(--manage-bar-hover); }
+.gallery-manage-summary button:hover:not(:disabled), .gallery-manage-summary button:focus-visible { color: var(--manage-bar-label); }
+.gallery-manage-summary button:focus-visible, .gallery-manage-actions button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.gallery-manage-summary button:active:not(:disabled), .gallery-manage-actions button:active:not(:disabled) { background: var(--manage-bar-press); transform: scale(.94); }
+.gallery-manage-summary button:disabled, .gallery-manage-actions button:disabled { opacity: .32; cursor: default; }
+.gallery-manage-actions button.is-danger { color: var(--manage-bar-red); }
 /* 管理圆圈随卡片宽度整体缩放：五列保持最大尺寸，十列及更密集时圆、边框、勾选图标和偏移同步缩小。 */
 .inspiration-card.is-manage-mode { container-type: inline-size; }
 .manage-selection-indicator { position: absolute; z-index: 5; top: clamp(1px, 9cqw, 7px); right: clamp(1px, 9cqw, 7px); display: grid; width: clamp(3px, 28cqw, 23px); height: clamp(3px, 28cqw, 23px); place-items: center; border: clamp(.5px, 2.6cqw, 2px) solid rgb(255 255 255 / 92%); border-radius: 50%; background: rgb(18 22 20 / 38%); color: #fff; box-shadow: 0 clamp(.5px, 1cqw, 1px) clamp(2px, 7cqw, 6px) rgb(0 0 0 / 28%); pointer-events: none; }
@@ -1621,6 +1651,9 @@ onBeforeUnmount(() => {
 .gallery-side-nav.dragging .gallery-side-nav-thumb { right: 3px; width: 9px; box-shadow: 0 2px 7px rgb(0 0 0 / 28%), 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); }
 .inspiration-card { position: relative; border-radius: var(--gallery-thumbnail-radius, 3px); scroll-margin-top: 78px; -webkit-touch-callout: none; }
 @media (prefers-reduced-motion: reduce) { .gallery-grid-move, .gallery-manage-bar-enter-active, .gallery-manage-bar-leave-active { transition: none; } .inspiration-card.is-focus-reveal { animation: none; } .gallery-skeleton-card::after { animation: none; } }
+@media (prefers-reduced-transparency: reduce) {
+  .gallery-manage-bar { background: var(--manage-bar-bg-solid); -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
 .inspiration-card img { -webkit-user-drag: none; }
 .inspiration-card:focus-visible { outline: none; }
 .inspiration-card :deep(.thumbnail-frame) { aspect-ratio: 2 / 3; border: 0 !important; border-radius: var(--gallery-thumbnail-radius, 3px) !important; background: transparent !important; box-shadow: none !important; }
@@ -1639,10 +1672,10 @@ onBeforeUnmount(() => {
   .gallery-meta { margin: 2px 0 3px; min-height: 28px; }
   .gallery-workspace > .workspace-footer { padding-top: 8px; padding-bottom: 8px; }
   .gallery-sort-button { min-height: 28px; padding-inline: 4px; }
-  .gallery-manage-bar { right: 10px; bottom: calc(82px + env(safe-area-inset-bottom)); left: 10px; width: auto; flex-wrap: wrap; transform: none; padding: 8px 10px; }
-  .gallery-manage-summary { width: 100%; justify-content: space-between; }
-  .gallery-manage-actions { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .gallery-manage-actions button { min-height: 48px; justify-content: center; padding: 0; }
+  .gallery-manage-bar { right: 12px; bottom: calc(82px + env(safe-area-inset-bottom)); left: 12px; width: auto; height: 60px; transform: none; padding: 7px 8px; }
+  .gallery-manage-summary { width: auto; flex: 0 0 auto; justify-content: flex-start; padding-right: 6px; }
+  .gallery-manage-actions { display: flex; width: auto; flex: 1 1 auto; justify-content: space-evenly; gap: 2px; }
+  .gallery-manage-actions button { min-height: 44px; justify-content: center; padding: 0; }
   .gallery-manage-actions button .el-icon { font-size: 21px; }
   .gallery-manage-bar-enter-from, .gallery-manage-bar-leave-to { transform: translateY(12px); }
   .inspiration-grid { gap: 3px; }
