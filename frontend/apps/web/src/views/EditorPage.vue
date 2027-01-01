@@ -2941,7 +2941,7 @@ onBeforeUnmount(() => {
                   <template v-if="detailPreviewViews[detailPagerPrev]">
                     <img class="detail-stage-preview-backdrop" :src="detailPreviews[detailPagerPrev]?.url" alt="" aria-hidden="true" draggable="false" />
                     <div class="detail-preview-frame" :style="detailPreviewViews[detailPagerPrev]?.frameStyle">
-                      <img class="detail-stage-preview-image" :src="detailPreviews[detailPagerPrev]?.url" alt="" draggable="false" />
+                      <img class="detail-stage-preview-image" :src="detailPreviews[detailPagerPrev]?.url" alt="" decoding="async" draggable="false" />
                       <span v-for="anchor in detailPreviewViews[detailPagerPrev]?.anchors ?? []" :key="anchor.id" class="image-anchor is-preview" :style="{ left: anchor.left, top: anchor.top, '--anchor-label-max-width': anchor.labelMaxWidth, '--anchor-label-scale': anchor.labelScale }">
                         <span class="image-anchor-body"><ImageAnchorMarker /><span class="image-anchor-title">{{ anchor.title }}</span><span v-if="anchor.description" class="image-anchor-description">{{ anchor.description }}</span></span>
                       </span>
@@ -3070,7 +3070,7 @@ onBeforeUnmount(() => {
                   <div v-if="detailPagerHandoff && detailPreviewViews[itemId] && !imageReady" class="detail-stage-preview is-handoff" aria-hidden="true">
                     <img class="detail-stage-preview-backdrop" :src="detailPreviews[itemId]?.url" alt="" aria-hidden="true" draggable="false" />
                     <div class="detail-preview-frame" :style="detailPreviewViews[itemId]?.frameStyle">
-                      <img class="detail-stage-preview-image" :src="detailPreviews[itemId]?.url" alt="" draggable="false" />
+                      <img class="detail-stage-preview-image" :src="detailPreviews[itemId]?.url" alt="" decoding="async" draggable="false" />
                       <span v-for="anchor in detailPreviewViews[itemId]?.anchors ?? []" :key="anchor.id" class="image-anchor is-preview" :style="{ left: anchor.left, top: anchor.top, '--anchor-label-max-width': anchor.labelMaxWidth, '--anchor-label-scale': anchor.labelScale }">
                         <span class="image-anchor-body"><ImageAnchorMarker /><span class="image-anchor-title">{{ anchor.title }}</span><span v-if="anchor.description" class="image-anchor-description">{{ anchor.description }}</span></span>
                       </span>
@@ -3082,7 +3082,7 @@ onBeforeUnmount(() => {
                   <template v-if="detailPreviewViews[detailPagerNext]">
                     <img class="detail-stage-preview-backdrop" :src="detailPreviews[detailPagerNext]?.url" alt="" aria-hidden="true" draggable="false" />
                     <div class="detail-preview-frame" :style="detailPreviewViews[detailPagerNext]?.frameStyle">
-                      <img class="detail-stage-preview-image" :src="detailPreviews[detailPagerNext]?.url" alt="" draggable="false" />
+                      <img class="detail-stage-preview-image" :src="detailPreviews[detailPagerNext]?.url" alt="" decoding="async" draggable="false" />
                       <span v-for="anchor in detailPreviewViews[detailPagerNext]?.anchors ?? []" :key="anchor.id" class="image-anchor is-preview" :style="{ left: anchor.left, top: anchor.top, '--anchor-label-max-width': anchor.labelMaxWidth, '--anchor-label-scale': anchor.labelScale }">
                         <span class="image-anchor-body"><ImageAnchorMarker /><span class="image-anchor-title">{{ anchor.title }}</span><span v-if="anchor.description" class="image-anchor-description">{{ anchor.description }}</span></span>
                       </span>

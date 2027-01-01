@@ -47,7 +47,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="plan-cover-image" :aria-label="label" role="img">
-    <img v-if="url" :src="url" alt="" loading="eager" />
+    <img v-if="url" :src="url" alt="" loading="eager" decoding="async" />
     <span v-else-if="failed" class="plan-cover-fallback"><el-icon aria-hidden="true"><PictureFilled /></el-icon><small>{{ unavailableLabel }}</small></span>
     <span v-else class="plan-cover-fallback"><el-icon aria-hidden="true"><PictureFilled /></el-icon></span>
   </div>

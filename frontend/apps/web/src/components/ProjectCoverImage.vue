@@ -31,7 +31,7 @@ onBeforeUnmount(() => { version += 1; if (url.value) URL.revokeObjectURL(url.val
 
 <template>
   <div class="project-cover-image" :aria-label="label" role="img">
-    <img v-if="url && !failed" :src="url" alt="" />
+    <img v-if="url && !failed" :src="url" alt="" decoding="async" />
     <span v-else-if="emoji">{{ emoji }}</span>
     <el-icon v-else><Files /></el-icon>
   </div>

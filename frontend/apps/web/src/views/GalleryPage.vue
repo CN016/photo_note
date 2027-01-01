@@ -107,6 +107,8 @@ const contentZoom = ref<InstanceType<typeof ContentZoom>>()
 const loadMoreSentinel = ref<HTMLElement | null>(null)
 const gridColumns = ref(DEFAULT_GALLERY_COLUMNS)
 const gridZoom = ref(1)
+/** 双指缩放期间关闭整网格 FLIP，避免每跨一档列数都为全部卡片测量并启动位移动画。 */
+const gridPinching = ref(false)
 /** 密集档点击后暂时置中的图片；仅在渲染层重排所在行，不改动列表真实排序。 */
 const focusedImageID = ref('')
 /** 焦点跳转时为对齐视口中线按需补足的最小上下留白；恢复普通列表时清零。 */
@@ -1136,6 +1138,7 @@ function galleryTouchStart(event: TouchEvent) {
   if (event.touches.length === 2) {
     const target = event.target as Element
     if (!target.closest('.inspiration-grid')) return
+    gridPinching.value = true
     gridTouchDistance = distanceBetweenTouches(event); gridTouchZoom = gridZoom.value
   }
 }
@@ -1146,7 +1149,7 @@ function galleryTouchMove(event: TouchEvent) {
   changeGridZoom(gridTouchZoom * distanceBetweenTouches(event) / gridTouchDistance)
 }
 /** 所有手指离开后结束本次网格缩放。 */
-function galleryTouchEnd(event: TouchEvent) { if (!event.touches.length) gridTouchDistance = 0 }
+function galleryTouchEnd(event: TouchEvent) { if (!event.touches.length) { gridTouchDistance = 0; gridPinching.value = false } }
 /** 依据页面相对视口的位置更新右侧快速定位滑块。 */
 function updateGridNavigation() {
   // 平滑缩放滚动期间跳过定位条的布局读取，避免每个滚动事件强制重排整个密集网格。
@@ -1387,7 +1390,7 @@ onBeforeUnmount(() => {
 
       <div v-if="error" class="inline-error" role="alert"><span>{{ error }}</span><el-button text :disabled="loading" @click="loadPage(errorPage)">{{ t('gallery.retry') }}</el-button></div>
 
-      <ContentZoom v-if="items.length" ref="contentZoom" enabled class="gallery-grid-zoom"><TransitionGroup tag="section" name="gallery-grid" move-class="gallery-grid-move" class="inspiration-grid" :class="{ 'is-dense': gridColumns > 5, 'is-focus-jump': focusedImageID !== '' }" data-content-zoom-ignore :style="{ '--grid-columns': gridColumns, paddingTop: `${focusSpacerTop}px`, paddingBottom: `${focusSpacerBottom}px` }" :aria-label="t('gallery.title')">
+      <ContentZoom v-if="items.length" ref="contentZoom" enabled class="gallery-grid-zoom"><TransitionGroup tag="section" name="gallery-grid" move-class="gallery-grid-move" class="inspiration-grid" :class="{ 'is-dense': gridColumns > 5, 'is-focus-jump': focusedImageID !== '', 'is-pinching': gridPinching }" data-content-zoom-ignore :style="{ '--grid-columns': gridColumns, paddingTop: `${focusSpacerTop}px`, paddingBottom: `${focusSpacerBottom}px` }" :aria-label="t('gallery.title')">
         <article v-for="(item, index) in displayedItems" :key="item.business_id" class="inspiration-card" :class="{ 'is-manage-selected': manageMode && selectedImageIDs.includes(item.business_id), 'is-manage-mode': manageMode, 'is-focus-reveal': focusedImageID === item.business_id, 'is-focus-ghost-source': focusGhostID === item.business_id }" tabindex="0" :aria-selected="manageMode ? selectedImageIDs.includes(item.business_id) : undefined" :data-inspiration-card="item.business_id" :style="{ '--card-index': index % 8 }">
           <span v-if="manageMode" class="manage-selection-indicator" :class="{ selected: selectedImageIDs.includes(item.business_id) }" aria-hidden="true">
             <el-icon v-if="selectedImageIDs.includes(item.business_id)"><Check /></el-icon>
@@ -1503,6 +1506,8 @@ onBeforeUnmount(() => {
 .gallery-grid-move { transition: transform .24s cubic-bezier(.2,.75,.25,1); }
 /* 密集档跳转期间禁用全网格 FLIP，避免为上百张图片逐一测量几何；目标图片用单独的轻量入场动画。 */
 .inspiration-grid.is-focus-jump .gallery-grid-move { transition: none !important; }
+/* 两指缩放本就会逐帧重排；不叠加全网格 FLIP，保证跟手不卡顿。 */
+.inspiration-grid.is-pinching .gallery-grid-move { transition: none !important; }
 .inspiration-card.is-focus-reveal { animation: gallery-focus-reveal .26s cubic-bezier(.2,.75,.25,1) backwards; }
 .inspiration-card.is-focus-ghost-source { visibility: hidden !important; }
 @keyframes gallery-focus-reveal { from { opacity: .35; transform: scale(.72); } to { opacity: 1; transform: scale(1); } }

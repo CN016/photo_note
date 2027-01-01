@@ -742,3 +742,43 @@ body .portfolio-card > .portfolio-cover-placeholder { border-radius: 0; }
     --glass-control: #2c2c2e;
   }
 }
+
+/* 性能层：纯色主题不再需要全站背景模糊、装饰模糊和逐帧阴影过渡。 */
+:root[data-theme='light'],
+:root[data-theme='light'][data-palette],
+:root[data-theme='dark'],
+:root[data-theme='dark'][data-palette] {
+  --glass-blur: 0px;
+  --glass-saturation: 100%;
+}
+
+body * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+#app::before,
+#app::after { display: none !important; }
+
+/* 页面横向跟手与图片翻页只保留合成层 transform，不再为整页绘制大范围投影。 */
+body .route-page-frame.is-primary-swiping { box-shadow: none !important; }
+body.image-detail-route .detail-stage-preview-backdrop,
+body.image-detail-route .canvas-backdrop { display: none !important; }
+
+/* 卡片只过渡位移、边框与背景；box-shadow 变化不再进入逐帧过渡，避免大面积重绘。 */
+body :is(.project-card, .plan-card, .portfolio-card, .inspiration-card, .workbench-card, .task-card, .notification-card, .review-row) {
+  transition: transform .18s var(--ease-spring), border-color .18s ease, background-color .18s ease;
+}
+
+body .el-button {
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+/* 触屏不保留 hover 位移与图片放大，避免松手后粘滞和滚动中额外重绘。 */
+@media (hover: none) {
+  body :is(.project-card, .plan-card, .portfolio-card, .inspiration-card, .workbench-card, .task-card, .notification-card, .review-row):hover {
+    transform: none;
+  }
+
+  body :is(.project-card, .portfolio-card, .inspiration-card):hover img { transform: none; }
+}

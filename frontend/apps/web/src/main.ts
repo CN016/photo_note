@@ -18,6 +18,7 @@ import { initializeTheme } from './theme'
 import { installBackendHealthMonitor } from './backendHealth'
 import { initializePlatform } from './platform'
 import { installNavigationMotion } from './motion/navigationMotion'
+import { installRoutePrefetch } from './routePrefetch'
 import { notifyNativePageReady } from '../../../packages/platform-adapters'
 
 /** SPA 启动时同步根节点语言状态，再挂载共享 Web 应用。 */
@@ -31,6 +32,7 @@ app.use(router)
 app.provide('setLocale', setLocale)
 installBackendHealthMonitor(router)
 installNavigationMotion(router)
+installRoutePrefetch(router)
 app.mount('#app')
 initializePlatform(router)
 // 两次动画帧确保 Vue 已提交首帧，原生启动页再退场。

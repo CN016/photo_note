@@ -83,7 +83,7 @@ onBeforeUnmount(() => {
 
 <template>
   <button ref="element" class="authenticated-image-thumbnail" :class="`is-${shape}`" type="button" :aria-label="label" @click="emit('preview')">
-    <img v-if="imageUrl" :src="imageUrl" alt="" loading="eager" />
+    <img v-if="imageUrl" :src="imageUrl" alt="" loading="eager" decoding="async" />
     <span v-else-if="failed">{{ t('console.imageUnavailable') }}</span>
     <span v-else aria-hidden="true"></span>
   </button>

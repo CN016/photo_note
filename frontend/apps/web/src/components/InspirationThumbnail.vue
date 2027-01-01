@@ -260,8 +260,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="element" class="thumbnail-frame" :class="{ 'has-detail': detailReady, 'fit-contain': props.fit === 'contain' }" :aria-label="imageLabel">
-    <img v-if="previewUrl" class="thumbnail-image thumbnail-preview" :src="previewUrl" :alt="imageName" loading="eager" draggable="false" @load="previewImageLoaded" />
-    <img v-if="detailUrl" ref="detailImage" class="thumbnail-image thumbnail-detail" :class="{ ready: detailReady }" :src="detailUrl" :alt="imageName" loading="eager" draggable="false" @load="detailImageLoaded" />
+    <img v-if="previewUrl" class="thumbnail-image thumbnail-preview" :src="previewUrl" :alt="imageName" loading="eager" decoding="async" draggable="false" @load="previewImageLoaded" />
+    <img v-if="detailUrl" ref="detailImage" class="thumbnail-image thumbnail-detail" :class="{ ready: detailReady }" :src="detailUrl" :alt="imageName" loading="eager" decoding="async" draggable="false" @load="detailImageLoaded" />
     <span v-if="!previewReady && !detailReady && !failed" class="thumbnail-skeleton" aria-hidden="true"></span>
     <span v-if="failed && !previewUrl && !detailUrl" class="thumbnail-state">{{ t('gallery.imageUnavailable') }}</span>
     <span

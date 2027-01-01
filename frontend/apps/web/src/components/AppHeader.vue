@@ -9,7 +9,7 @@ import { useAppShellStore } from '../stores/appShell'
 import LanguageSwitcher from './LanguageSwitcher.vue'
 import ThemeSwitcher from './ThemeSwitcher.vue'
 import InspirationGoalReminder from './InspirationGoalReminder.vue'
-import { navigationDrawer, setNavigationDrawer, drawerRelease, drawerListRoutes } from '../navigationDrawer'
+import { navigationDrawer, setNavigationDrawer, setDrawerDragProgress, drawerRelease, drawerListRoutes } from '../navigationDrawer'
 import { ensureNotificationSession } from '../notificationSession'
 
 const { t } = useI18n()
@@ -23,11 +23,11 @@ const avatarSrc = computed(() => {
 })
 const unreadCount = computed(() => appShell.unreadCount)
 const drawerPanel = ref<HTMLElement>()
-const isDrawer = computed(() => navigationDrawer.progress > 0)
+const isDrawer = computed(() => navigationDrawer.progress > 0 || navigationDrawer.dragging)
 const drawerWidth = () => Math.min(320, window.innerWidth * 0.86)
 /** 关闭状态只在左边缘接管右滑，把其余区域的右滑留给一级栏目切换。 */
 const DRAWER_EDGE = 28
-let gesture: { x: number; y: number; base: number; claimed: boolean } | null = null
+let gesture: { x: number; y: number; base: number; progress: number; claimed: boolean } | null = null
 let suppressClick = false
 let restoreFocus: HTMLElement | null = null
 let oldOverflow = ''
@@ -45,7 +45,7 @@ function startDrawer(event: TouchEvent) {
   }
   const point = event.touches[0]!
   if (!isDrawer.value && point.clientX > DRAWER_EDGE) return
-  gesture = { x: point.clientX, y: point.clientY, base: navigationDrawer.progress, claimed: false }
+  gesture = { x: point.clientX, y: point.clientY, base: navigationDrawer.progress, progress: navigationDrawer.progress, claimed: false }
 }
 function moveDrawer(event: TouchEvent) {
   if (!gesture) return
@@ -58,7 +58,9 @@ function moveDrawer(event: TouchEvent) {
     gesture.claimed = true; navigationDrawer.dragging = true
   }
   event.preventDefault()
-  navigationDrawer.progress = Math.max(0, Math.min(1, gesture.base + dx / drawerWidth()))
+  gesture.progress = Math.max(0, Math.min(1, gesture.base + dx / drawerWidth()))
+  // 拖动阶段只写 CSS 变量，避免 AppHeader 与 App 每个触摸帧都执行 Vue 渲染。
+  setDrawerDragProgress(gesture.progress)
 }
 function endDrawer(event: TouchEvent) {
   if (!gesture) return
@@ -67,7 +69,7 @@ function endDrawer(event: TouchEvent) {
   event.preventDefault(); event.stopImmediatePropagation()
   suppressClick = true
   window.setTimeout(() => { suppressClick = false }, 400)
-  setNavigationDrawer(drawerRelease(navigationDrawer.progress, current.base === 0))
+  setNavigationDrawer(drawerRelease(current.progress, current.base === 0))
 }
 function resizeDrawer() { gesture = null; setNavigationDrawer(false) }
 function cancelDrawer() { if (gesture) setNavigationDrawer(gesture.base === 1); gesture = null }
@@ -198,8 +200,8 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
     <span v-if="unreadCount" class="mobile-list-menu-unread-dot" aria-hidden="true" />
   </button>
   <button v-if="route.name === 'delivery-tasks'" class="standalone-menu-trigger" type="button" :aria-label="t('common.openNavigation')" @click="setNavigationDrawer(true)"><el-icon><Expand /></el-icon></button>
-  <div class="navigation-backdrop" :class="{ 'drawer-visible': isDrawer, 'drawer-dragging': navigationDrawer.dragging }" :style="{ '--drawer-progress': navigationDrawer.progress }" aria-hidden="true" @click="setNavigationDrawer(false)" />
-  <aside id="app-navigation-drawer" ref="drawerPanel" class="app-navigation" :class="{ 'drawer-visible': isDrawer, 'drawer-dragging': navigationDrawer.dragging, 'standalone-navigation': route.meta.standalone }" :style="{ '--drawer-progress': navigationDrawer.progress }" :role="isDrawer ? 'dialog' : undefined" :aria-modal="isDrawer ? true : undefined" :aria-label="t('common.navigation')">
+  <div class="navigation-backdrop" :class="{ 'drawer-visible': isDrawer, 'drawer-dragging': navigationDrawer.dragging }" aria-hidden="true" @click="setNavigationDrawer(false)" />
+  <aside id="app-navigation-drawer" ref="drawerPanel" class="app-navigation" :class="{ 'drawer-visible': isDrawer, 'drawer-dragging': navigationDrawer.dragging, 'standalone-navigation': route.meta.standalone }" :role="isDrawer ? 'dialog' : undefined" :aria-modal="isDrawer ? true : undefined" :aria-label="t('common.navigation')">
     <div class="drawer-account-heading"><RouterLink to="/profile" class="drawer-profile"><el-avatar :size="44" :src="avatarSrc || undefined" @error="fallbackAvatar">{{ auth.user?.nickname.slice(0, 1) }}</el-avatar><strong>{{ auth.user?.nickname }}</strong></RouterLink><button class="drawer-close" type="button" :aria-label="t('common.closeNavigation')" @click="setNavigationDrawer(false)"><el-icon><Close /></el-icon></button></div>
     <InspirationGoalReminder />
 
@@ -251,7 +253,7 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
 .mobile-navigation-bar { display: none; }
 .mobile-list-menu-trigger { display: none; }
 .navigation-backdrop { position: fixed; inset: 0; z-index: 2000; visibility: hidden; opacity: 0; background: rgb(0 0 0 / 35%); pointer-events: none; transition: opacity 220ms var(--ease-spring), visibility 0s linear 220ms; }
-.navigation-backdrop.drawer-visible { visibility: visible; opacity: var(--drawer-progress); pointer-events: auto; transition: opacity 220ms var(--ease-spring); }
+.navigation-backdrop.drawer-visible { visibility: visible; opacity: var(--drawer-progress, 0); pointer-events: auto; transition: opacity 220ms var(--ease-spring); }
 .navigation-backdrop.drawer-dragging { transition: none; }
 .app-navigation { padding: 18px 12px max(12px, env(safe-area-inset-bottom)); }
 .drawer-account-heading { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px 18px; }
@@ -264,7 +266,7 @@ function ariaMobileCurrent(path: string): 'page' | 'location' | undefined {
 .drawer-preferences { display: grid; flex: 0 0 auto; gap: 7px; }
 .drawer-preferences-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .drawer-preferences :deep(.language-switcher) { width: 120px; }
-.app-navigation.drawer-visible { z-index: 2001; inset: 0 auto 0 0; width: min(320px, 86vw); height: 100dvh; background: var(--surface); transform: translateX(calc((var(--drawer-progress) - 1) * 100%)); transition: transform 220ms var(--ease-spring); }
+.app-navigation.drawer-visible { z-index: 2001; inset: 0 auto 0 0; width: min(320px, 86vw); height: 100dvh; background: var(--surface); transform: translateX(calc((var(--drawer-progress, 0) - 1) * 100%)); transition: transform 220ms var(--ease-spring); }
 .drawer-visible .desktop-nav, .drawer-visible .navigation-account { display: grid; }
 .drawer-visible .drawer-close { display: grid; }
 .drawer-dragging { transition: none !important; }

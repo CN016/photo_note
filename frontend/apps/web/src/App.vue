@@ -133,7 +133,7 @@ watch(() => route.fullPath, async () => {
         <KeepAlive :key="galleryScope" :include="cachedGallery" :max="1">
           <component
             :is="pageRoute.name === 'gallery' ? GalleryRouteFrame : RoutePageFrame"
-            :inert="navigationDrawer.progress > 0"
+            :inert="navigationDrawer.progress > 0 || navigationDrawer.dragging"
             v-if="pageRoute.meta.public || auth.user"
             :key="`${galleryScope}:${pageRoute.name === 'edit-inspiration' ? 'edit-inspiration' : pageRoute.path}`"
           >

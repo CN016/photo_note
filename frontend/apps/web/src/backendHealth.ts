@@ -9,6 +9,8 @@ let currentAvailability: boolean | null = null
 let activeCheck: Promise<boolean> | null = null
 let routerRef: Router | null = null
 let wakeTimer = 0
+/** 已知可用性在该窗口内直接复用；超时后先返回旧结果并后台刷新，避免页面切换等待健康检查网络。 */
+const BACKGROUND_REFRESH_AFTER_MS = 30_000
 export const backendHealthState = reactive({
   checkedAt: null as Date | null,
   available: null as boolean | null,
@@ -22,10 +24,9 @@ function readHealthData(payload: unknown): { status?: unknown; version?: unknown
   return typeof data === 'object' && data !== null ? data as { status?: unknown; version?: unknown } : null
 }
 
-/** 探测后端 readiness；该端点公开且同时检查 API 依赖的数据库和缓存。 */
-export async function checkBackendAvailability(force = false): Promise<boolean> {
+/** 发起一次 readiness 探测；该端点公开且同时检查 API 依赖的数据库和缓存。 */
+function refreshBackendAvailability(): Promise<boolean> {
   if (activeCheck) return activeCheck
-  if (!force && currentAvailability !== null && Date.now() - lastCheckedAt < 4000) return currentAvailability
   activeCheck = (async () => {
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 5000)
@@ -45,6 +46,19 @@ export async function checkBackendAvailability(force = false): Promise<boolean> 
     return currentAvailability === true
   })().finally(() => { activeCheck = null })
   return activeCheck
+}
+
+/**
+ * 路由守卫使用非强制模式：已有结果时立即返回，最多在后台补一次刷新。
+ * 维护页重试、窗口恢复与焦点检查仍使用强制模式并等待真实结果。
+ */
+export async function checkBackendAvailability(force = false): Promise<boolean> {
+  if (activeCheck) return activeCheck
+  if (!force && currentAvailability !== null) {
+    if (Date.now() - lastCheckedAt >= BACKGROUND_REFRESH_AFTER_MS) void refreshBackendAvailability()
+    return currentAvailability
+  }
+  return refreshBackendAvailability()
 }
 
 /** 保存同源返回路径，在维护页打开时不丢失用户原本想访问的页面。 */
