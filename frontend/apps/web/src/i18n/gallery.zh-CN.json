@@ -96,7 +96,7 @@
     "download": "下载",
     "add": "添加",
     "delete": "删除",
-    "exit": "退出管理",
+    "exit": "退出批量",
     "selectImage": "选择图片：{name}",
     "saved": "已保存 {count} 张图片",
     "savePartial": "已保存 {saved} 张，{failed} 张未保存。原因：{reasons}",
@@ -112,6 +112,7 @@
     "addFailed": "批量添加未完成，请重试",
     "deleteConfirmTitle": "删除所选图片？",
     "deleteConfirm": "将删除已选的 {count} 张图片；正在策划中使用的图片会同时从相关策划中移除，删除后无法恢复。",
+    "deleteSingleConfirm": "将删除这张图片；正在策划中使用的图片会同时从相关策划中移除，删除后无法恢复。",
     "deleted": "已删除 {count} 张图片",
     "deletePartial": "已删除 {deleted} 张，{failed} 张未删除",
     "deleteFailed": "所选图片未能删除，请重试"

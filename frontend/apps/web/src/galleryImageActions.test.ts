@@ -1,0 +1,59 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+describe('灵感库长按单图与批量操作', () => {
+  it('长按菜单接入批量、添加到、下载、删除四个入口', () => {
+    const page = source('./views/GalleryPage.vue')
+    const menu = source('./context-menu/galleryImageMenu.ts')
+    expect(menu).toContain("label: options.batchLabel, run: options.batch")
+    expect(menu).toContain("label: options.downloadLabel, run: options.onDownload")
+    expect(menu).toContain("label: options.deleteLabel, run: options.onDelete, danger: true")
+    expect(page).toContain("batchLabel: t('contextMenu.batchImage')")
+    expect(page).toContain("downloadLabel: t('contextMenu.download')")
+    expect(page).toContain("deleteLabel: t('gallery.management.delete')")
+    expect(page).toContain('onDownload: () => downloadSingleImage(item)')
+    expect(page).toContain('onDelete: () => deleteSingleImage(item)')
+    expect(page).toContain('function releaseLongPressClick(): void { gesture.consumeClick() }')
+  })
+
+  it('单张下载复用原图读取与平台保存，单张删除需要确认并更新列表和总数', () => {
+    const page = source('./views/GalleryPage.vue')
+    expect(page).toContain('async function saveInspirationImage(item: InspirationRecord)')
+    expect(page).toContain('blob = await api.download(item.image_key)')
+    expect(page).toContain('suppressSuccessMessage: true')
+    expect(page).toContain('async function downloadSingleImage(item: InspirationRecord)')
+    expect(page).toContain('async function deleteSingleImage(item: InspirationRecord)')
+    expect(page).toContain("t('gallery.management.deleteSingleConfirm')")
+    expect(page).toContain('await api.deleteInspiration(item.business_id)')
+    expect(page).toContain('items.value = items.value.filter(candidate => candidate.business_id !== item.business_id)')
+    expect(page).toContain('total.value = Math.max(0, total.value - 1)')
+  })
+
+  it('批量模式保留添加到、下载、删除三个操作，并将入口文案改为批量', () => {
+    const page = source('./views/GalleryPage.vue')
+    expect(page).toContain(':aria-label="t(\'contextMenu.batchImage\')"')
+    expect(page).toContain('@click="downloadManagedImages"')
+    expect(page).toContain('@click="openManagementProjectPicker"')
+    expect(page).toContain('@click="deleteManagedImages"')
+    expect(page).toContain("t('gallery.management.download')")
+    expect(page).toContain("t('gallery.management.add')")
+    expect(page).toContain("t('gallery.management.delete')")
+    expect(page).toContain("t('gallery.management.exit')")
+  })
+
+  it('新增批量与单图确认文案中英文同键', () => {
+    const zhContext = JSON.parse(source('./i18n/context-menu.zh-CN.json')) as Record<string, string>
+    const enContext = JSON.parse(source('./i18n/context-menu.en-US.json')) as Record<string, string>
+    expect(zhContext.batchImage).toBe('批量')
+    expect(enContext.batchImage).toBe('Batch')
+    const zhGallery = JSON.parse(source('./i18n/gallery.zh-CN.json')) as { management: Record<string, string> }
+    const enGallery = JSON.parse(source('./i18n/gallery.en-US.json')) as { management: Record<string, string> }
+    expect(Object.keys(zhGallery.management).sort()).toEqual(Object.keys(enGallery.management).sort())
+    expect(zhGallery.management.deleteSingleConfirm).toBeTruthy()
+    expect(enGallery.management.deleteSingleConfirm).toBeTruthy()
+    expect(zhGallery.management.exit).toBe('退出批量')
+    expect(enGallery.management.exit).toBe('Exit batch')
+  })
+})

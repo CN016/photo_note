@@ -96,7 +96,7 @@
     "download": "Download",
     "add": "Add",
     "delete": "Delete",
-    "exit": "Exit management",
+    "exit": "Exit batch",
     "selectImage": "Select image: {name}",
     "saved": "Saved {count} images",
     "savePartial": "Saved {saved}; {failed} couldn't be saved. Reasons: {reasons}",
@@ -112,6 +112,7 @@
     "addFailed": "Batch add didn't finish. Try again.",
     "deleteConfirmTitle": "Delete selected images?",
     "deleteConfirm": "Delete {count} selected images? Any used in shoot plans will also be removed from those project documents. This can't be undone.",
+    "deleteSingleConfirm": "Delete this image? Any shoot plan using it will also remove it from that project. This can't be undone.",
     "deleted": "Deleted {count} images",
     "deletePartial": "Deleted {deleted}; {failed} couldn't be deleted",
     "deleteFailed": "The selected images couldn't be deleted. Try again."

@@ -212,6 +212,9 @@ const gesture = createLongPress((x, y) => {
   if (item && touchedCard) showImageMenu(item, touchedCard, x, y)
 })
 
+/** 菜单动作在页面外浮层执行，清除长按遗留的点击抑制，避免回到图库后的第一次点击被吞。 */
+function releaseLongPressClick(): void { gesture.consumeClick() }
+
 /** 项目标题为空时使用现有本地化占位，菜单行不展示内部 UUID。 */
 function menuProject(project: Pick<ProjectSummary, 'business_id' | 'title'>): GalleryMenuProject {
   return { business_id: project.business_id, title: project.title || t('projects.editorTitlePlaceholder') }
@@ -241,6 +244,7 @@ async function loadAllInspirationProjects(id: string): Promise<InspirationProjec
 
 /** 把当前图片正文节点加入目标策划；冲突时重新读取一次修订号再保存。 */
 async function addImageToProject(image: InspirationRecord, project: ProjectSummary): Promise<void> {
+  releaseLongPressClick()
   const scope = scopeKey()
   try {
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -274,6 +278,7 @@ async function addImageToProject(image: InspirationRecord, project: ProjectSumma
 
 /** 已关联策划按原图库来源保存快照，返回后可恢复同一菜单和滚动位置。 */
 function openRelated(projectID: string, x: number, y: number) {
+  releaseLongPressClick()
   const key = crypto.randomUUID()
   history.replaceState({ ...history.state, galleryReturnKey: key }, '')
   saveGallerySnapshot({
@@ -302,13 +307,17 @@ async function showImageMenu(item: InspirationRecord, card: HTMLElement, x: numb
   const version = ++menuVersion
   const scope = scopeKey()
   const initial = createGalleryImageMenu({
-    manageLabel: t('contextMenu.manageImage'),
-    manage: () => beginManagement(item),
+    batchLabel: t('contextMenu.batchImage'),
+    batch: () => beginManagement(item),
     addLabel: t('contextMenu.addToProject'),
     addProjects: [],
     addStatus: t('common.loading'),
     addDisabled: true,
     onAdd: () => {},
+    downloadLabel: t('contextMenu.download'),
+    onDownload: () => downloadSingleImage(item),
+    deleteLabel: t('gallery.management.delete'),
+    onDelete: () => deleteSingleImage(item),
     relatedProjects: [],
     relatedStatus: t('common.loading'),
     onOpenRelated: () => {},
@@ -325,8 +334,8 @@ async function showImageMenu(item: InspirationRecord, card: HTMLElement, x: numb
     ? projectsResult.value.filter(project => !relatedIDs.has(project.business_id))
     : []
   const entries = createGalleryImageMenu({
-    manageLabel: t('contextMenu.manageImage'),
-    manage: () => beginManagement(item),
+    batchLabel: t('contextMenu.batchImage'),
+    batch: () => beginManagement(item),
     addLabel: t('contextMenu.addToProject'),
     addProjects: available.map(menuProject),
     addStatus: projectsResult.status === 'rejected'
@@ -336,6 +345,10 @@ async function showImageMenu(item: InspirationRecord, card: HTMLElement, x: numb
       const target = projectsResult.status === 'fulfilled' ? projectsResult.value.find(item => item.business_id === project.business_id) : undefined
       if (target) return addImageToProject(item, target)
     },
+    downloadLabel: t('contextMenu.download'),
+    onDownload: () => downloadSingleImage(item),
+    deleteLabel: t('gallery.management.delete'),
+    onDelete: () => deleteSingleImage(item),
     relatedProjects: related.map(menuProject),
     relatedStatus: relatedResult.status === 'rejected' ? t('contextMenu.relatedProjectsFailed') : undefined,
     onOpenRelated: project => openRelated(project.business_id, x, y),
@@ -345,6 +358,7 @@ async function showImageMenu(item: InspirationRecord, card: HTMLElement, x: numb
 
 /** 从长按菜单进入批量管理并默认选中当前图片。 */
 function beginManagement(item: InspirationRecord): void {
+  releaseLongPressClick()
   manageMode.value = true
   selectedImageIDs.value = [item.business_id]
 }
@@ -375,6 +389,52 @@ function managedImageDownloadFailure(cause: unknown): string {
   return t('gallery.management.imageSaveFailed')
 }
 
+/** 读取一张原图并交给平台保存；单张下载与批量下载共用相同的文件命名和失败分类。 */
+async function saveInspirationImage(item: InspirationRecord): Promise<{ saved: boolean; reason?: string }> {
+  let blob: Blob
+  try {
+    blob = await api.download(item.image_key)
+  } catch (cause) {
+    return { saved: false, reason: managedImageDownloadFailure(cause) }
+  }
+  const format = originalExportFormat(blob, item.file_name)
+  const stem = item.file_name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'image'
+  const name = `${stem}-${item.business_id.slice(0, 6)}.${format.extension}`
+  try {
+    const result = await exportFile(blob.slice(0, blob.size, format.mime), name, {
+      suppressSuccessMessage: true,
+      suppressFailureMessage: true,
+    })
+    return result === 'saved' || result === 'accepted'
+      ? { saved: true }
+      : { saved: false, reason: t('gallery.management.imageSaveCancelled') }
+  } catch (cause) {
+    return {
+      saved: false,
+      reason: cause instanceof FileExportError
+        ? t(imageSaveFailureReasonKey(cause.platformReason))
+        : t('gallery.management.imageSaveFailed'),
+    }
+  }
+}
+
+/** 长按菜单单张下载：不进入批量管理，沿用平台的相册保存或文件下载流程。 */
+async function downloadSingleImage(item: InspirationRecord): Promise<void> {
+  if (managementBusy.value) return
+  releaseLongPressClick()
+  managementBusy.value = true
+  try {
+    const result = await saveInspirationImage(item)
+    if (result.saved) {
+      ElMessage.success(t('gallery.management.saved', { count: 1 }))
+      return
+    }
+    ElMessage.error({ message: t('gallery.management.saveFailed', { reasons: result.reason || t('gallery.management.imageSaveFailed') }), duration: 8_000, showClose: true })
+  } finally {
+    managementBusy.value = false
+  }
+}
+
 /**
  * 逐张读取并交给平台导出，Android 图片会直接写入相册，不再生成触发系统文件面板的 ZIP。
  * 所有文件按顺序处理，避免多张大图同时占用内存；全部成功后关闭管理栏并回到普通列表。
@@ -387,29 +447,9 @@ async function downloadManagedImages(): Promise<void> {
   let saved = 0
   try {
     for (const item of targets) {
-      let blob: Blob
-      try {
-        blob = await api.download(item.image_key)
-      } catch (cause) {
-        failures.push({ id: item.business_id, reason: managedImageDownloadFailure(cause) })
-        continue
-      }
-      const format = originalExportFormat(blob, item.file_name)
-      const stem = item.file_name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'image'
-      const name = `${stem}-${item.business_id.slice(0, 6)}.${format.extension}`
-      try {
-        const result = await exportFile(blob.slice(0, blob.size, format.mime), name, {
-          suppressSuccessMessage: true,
-          suppressFailureMessage: true,
-        })
-        if (result === 'saved' || result === 'accepted') saved += 1
-        else failures.push({ id: item.business_id, reason: t('gallery.management.imageSaveCancelled') })
-      } catch (cause) {
-        const message = cause instanceof FileExportError
-          ? t(imageSaveFailureReasonKey(cause.platformReason))
-          : t('gallery.management.imageSaveFailed')
-        failures.push({ id: item.business_id, reason: message })
-      }
+      const result = await saveInspirationImage(item)
+      if (result.saved) saved += 1
+      else failures.push({ id: item.business_id, reason: result.reason || t('gallery.management.imageSaveFailed') })
     }
 
     if (!failures.length) {
@@ -524,6 +564,30 @@ async function deleteManagedImages(): Promise<void> {
     } else {
       ElMessage.error(t('gallery.management.deleteFailed'))
     }
+  } finally {
+    managementBusy.value = false
+  }
+}
+
+/** 长按菜单单张删除：确认后从当前列表移除，删除失败保留原卡片供用户重试。 */
+async function deleteSingleImage(item: InspirationRecord): Promise<void> {
+  if (managementBusy.value) return
+  releaseLongPressClick()
+  try {
+    await ElMessageBox.confirm(
+      t('gallery.management.deleteSingleConfirm'),
+      t('contextMenu.deleteImage'),
+      { confirmButtonText: t('gallery.management.delete'), cancelButtonText: t('common.cancel'), type: 'warning' },
+    )
+  } catch { return }
+  managementBusy.value = true
+  try {
+    await api.deleteInspiration(item.business_id)
+    items.value = items.value.filter(candidate => candidate.business_id !== item.business_id)
+    total.value = Math.max(0, total.value - 1)
+    ElMessage.success(t('gallery.management.deleted', { count: 1 }))
+  } catch {
+    ElMessage.error(t('contextMenu.imageDeleteFailed'))
   } finally {
     managementBusy.value = false
   }
@@ -1421,7 +1485,7 @@ onBeforeUnmount(() => {
 
     </main>
     <Transition name="gallery-manage-bar">
-      <section v-if="manageMode" class="gallery-manage-bar" role="toolbar" :aria-label="t('contextMenu.manageImage')">
+      <section v-if="manageMode" class="gallery-manage-bar" role="toolbar" :aria-label="t('contextMenu.batchImage')">
         <div class="gallery-manage-summary">
           <strong>{{ t('gallery.management.selected', { count: selectedImageCount }) }}</strong>
           <button type="button" :disabled="managementBusy" @click="exitManagement"><el-icon><Close /></el-icon><span>{{ t('gallery.management.exit') }}</span></button>
