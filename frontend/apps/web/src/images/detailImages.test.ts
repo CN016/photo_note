@@ -82,4 +82,19 @@ describe('详情图预加载与交接', () => {
     expect(details.peekInspirationRecord('image-a')).toBeUndefined()
     expect(fixture.api.inspiration).toHaveBeenCalledTimes(1)
   })
+  it('首帧预览只交接给同空间、同图片和同内容版本，取走一次后立即失效', async () => {
+    const image = { complete: true, naturalWidth: 960, naturalHeight: 1600 } as HTMLImageElement
+    const seed = { image, url: 'blob:list-preview', rendered: false, updatedAt: '1' }
+    details.prepareDetailPreview('image-a', seed)
+    expect(details.takeDetailPreview('image-b', '1')).toBeNull()
+    details.prepareDetailPreview('image-a', seed)
+    expect(details.takeDetailPreview('image-a', '2')).toBeNull()
+    details.prepareDetailPreview('image-a', seed)
+    expect(details.takeDetailPreview('image-a', '1')).toEqual(seed)
+    expect(details.takeDetailPreview('image-a', '1')).toBeNull()
+    // 空间代次变化后，即使记录尚未过期也不会把旧预览交给新空间详情。
+    details.prepareDetailPreview('image-a', seed)
+    fixture.scope = { ...fixture.scope, orgid: 20, session_version: 2 }
+    expect(details.takeDetailPreview('image-a', '1')).toBeNull()
+  })
 })

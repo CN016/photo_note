@@ -31,6 +31,23 @@ export function queueRouteSwipe(direction: -1 | 1, offset = 0, livePreview = fal
   queuedSwipeLive = livePreview
 }
 
+/**
+ * 等待本次共享元素进入动画结束（或超时）。
+ * 详情页用它把工作图下载/解码/画布渲染让到开合动画之后，避免与 160ms 入场争用主线程；
+ * 非共享进入（直接打开、左右翻页）时立即返回，不增加额外等待。
+ */
+export function waitForSharedOpenSettle(timeoutMs = 360): Promise<void> {
+  if (typeof document === 'undefined' || !document.body.classList.contains('route-motion-active')) return Promise.resolve()
+  const started = Date.now()
+  return new Promise(resolve => {
+    const check = () => {
+      if (!document.body.classList.contains('route-motion-active') || Date.now() - started >= timeoutMs) { resolve(); return }
+      globalThis.setTimeout(check, 16)
+    }
+    globalThis.setTimeout(check, 16)
+  })
+}
+
 /** 读取 GSAP 需要复现的卡片外框，用真实布局尺寸避免各端手写比例和偏移。 */
 function readOrigin(element: HTMLElement): CapturedOrigin {
   const rect = element.getBoundingClientRect()

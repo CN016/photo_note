@@ -23,7 +23,10 @@ let images: typeof import('./imageMotion')
 beforeEach(async () => {
   vi.resetModules(); vi.clearAllMocks()
   vi.stubGlobal('HTMLImageElement', TestImage)
-  vi.stubGlobal('document', { createElement: (tag: string) => tag === 'canvas' ? new TestCanvas() : new TestLayer() })
+  vi.stubGlobal('document', {
+    body: { classList: { contains: vi.fn(() => true) } },
+    createElement: (tag: string) => tag === 'canvas' ? new TestCanvas() : new TestLayer(),
+  })
   images = await import('./imageMotion')
 })
 describe('导航真实图片交接', () => {
@@ -100,5 +103,20 @@ describe('导航真实图片交接', () => {
     images.resetMotionImages()
     expect(page.children).toHaveLength(0)
     expect([snapshot.width, snapshot.height]).toEqual([0, 0])
+  })
+  it('详情预览层先于共享快照就绪时，快照挂载后立即按最终预览帧对齐', async () => {
+    const page = root()
+    const target = new TestCanvas(); target.width = 600; target.height = 800; target.root = page
+    // 共享开合尚未 attach 快照：先记录详情预览帧，挂载时再按剩余时长对齐。
+    images.detailImageReady(target as any)
+    images.captureListImage({ querySelector: () => new TestImage() } as any)
+    images.attachListImage(page as any)
+    const { gsap } = await import('gsap')
+    const geometry = vi.mocked(gsap.to).mock.calls.at(-1)![1] as any
+    // 快照像素尺寸来自捕获的 4000×2000 图片，按长边限制为 1600×800；目标预览帧的屏幕框为 300×375。
+    expect(geometry).toMatchObject({ x: 24, y: 100, scaleX: 300 / 1600, scaleY: 375 / 800, overwrite: true })
+  })
+  it('没有共享快照层时等待立即结束，不阻塞详情解码', async () => {
+    await expect(images.waitForMotionImagesRemoved(20)).resolves.toBeUndefined()
   })
 })

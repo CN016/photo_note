@@ -52,38 +52,42 @@ describe('一级栏目左右滑动导航', () => {
     expect(primarySwipeDestination('schedule', { x: 280, y: 300 }, { x: 150, y: 305 }, 430)).toBeUndefined()
   })
 
-  it('距离阈值为屏宽 8%（最少 16px、宽屏最多 56px），纵向超过 44px 或斜向比例不足都不触发', () => {
-    // 430px：阈值 430×0.08=34.4px。
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 246, y: 300 }, 430)).toBeUndefined()
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 245, y: 300 }, 430)).toBe('/projects')
-    // 320px：阈值 320×0.08=25.6px，正好达到即可切换。
-    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 234, y: 300 }, 320)).toBe('/projects')
-    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 235, y: 300 }, 320)).toBeUndefined()
-    // 很窄的布局仍有 16px 下限。
-    expect(primarySwipeDestination('gallery', { x: 100, y: 300 }, { x: 84, y: 300 }, 180)).toBe('/projects')
-    expect(primarySwipeDestination('gallery', { x: 100, y: 300 }, { x: 85, y: 300 }, 180)).toBeUndefined()
-    // 宽屏最多要求 56px，避免为了换一页拖很长距离。
-    expect(primarySwipeDestination('gallery', { x: 900, y: 300 }, { x: 844, y: 300 }, 1600)).toBe('/projects')
-    expect(primarySwipeDestination('gallery', { x: 900, y: 300 }, { x: 845, y: 300 }, 1600)).toBeUndefined()
+  it('距离阈值为屏宽 3%（最少 12px、宽屏最多 32px），纵向超过 44px 或斜向比例不足都不触发', () => {
+    // 430px：阈值 430×0.03=12.9px。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 268, y: 300 }, 430)).toBeUndefined()
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 267, y: 300 }, 430)).toBe('/projects')
+    // 320px：阈值 min(32, max(12, 9.6))=12px，正好达到即可切换。
+    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 248, y: 300 }, 320)).toBe('/projects')
+    expect(primarySwipeDestination('gallery', { x: 260, y: 300 }, { x: 249, y: 300 }, 320)).toBeUndefined()
+    // 很窄的布局仍有 12px 下限。
+    expect(primarySwipeDestination('gallery', { x: 100, y: 300 }, { x: 88, y: 300 }, 180)).toBe('/projects')
+    expect(primarySwipeDestination('gallery', { x: 100, y: 300 }, { x: 89, y: 300 }, 180)).toBeUndefined()
+    // 宽屏最多要求 32px，避免为了换一页拖很长距离。
+    expect(primarySwipeDestination('gallery', { x: 900, y: 300 }, { x: 868, y: 300 }, 1600)).toBe('/projects')
+    expect(primarySwipeDestination('gallery', { x: 900, y: 300 }, { x: 869, y: 300 }, 1600)).toBeUndefined()
     // 纵向滚动或斜向拖拽不抢页面滚动。
     expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 150, y: 345 }, 430)).toBeUndefined()
     expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 230, y: 344 }, 430)).toBeUndefined()
   })
 
   it('轻轻短划即可切换，慢速短拖与未到速度的轻扫仍回弹', () => {
-    // 24px / 60ms = 0.4px/ms，虽不到 34.4px 距离阈值仍触发。
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 256, y: 301 }, 430, 60)).toBe('/projects')
-    // 24px / 200ms = 0.12px/ms，速度不足且距离也没到阈值，不触发。
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 256, y: 301 }, 430, 200)).toBeUndefined()
-    // 慢速短拖不触发。
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 250, y: 301 }, 430, 500)).toBeUndefined()
-    // 10px / 40ms = 0.25px/ms 的轻轻短划即可切换。
-    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 270, y: 301 }, 430, 40)).toBe('/delivery')
-    // 8px 是轻扫最小位移，速度足够才触发。
-    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 272, y: 300 }, 430, 40)).toBe('/delivery')
-    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 272, y: 300 }, 430, 80)).toBeUndefined()
-    // 不到 8px 的快速抖动不触发，避免点击误触。
-    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 273, y: 300 }, 430, 20)).toBeUndefined()
+    // 10px / 40ms = 0.25px/ms，虽不到 12.9px 距离阈值仍触发。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 270, y: 301 }, 430, 40)).toBe('/projects')
+    // 10px / 200ms = 0.05px/ms，速度不足且距离也没到阈值，不触发。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 270, y: 301 }, 430, 200)).toBeUndefined()
+    // 6px / 40ms = 0.15px/ms 的轻扫达到最小位移即触发。
+    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 274, y: 300 }, 430, 40)).toBe('/delivery')
+    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 274, y: 300 }, 430, 100)).toBeUndefined()
+    // 不到 6px 的快速抖动不触发，避免点击误触。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 275, y: 300 }, 430, 20)).toBeUndefined()
+    // 慢速但位移达到 12.9px 仍然切换。
+    expect(primarySwipeDestination('gallery', { x: 280, y: 300 }, { x: 266, y: 300 }, 430, 600)).toBe('/projects')
+    // 真实手势传入末段速度时，即使总时长较长，按下停顿后快速轻甩也能识别。
+    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 272, y: 300 }, 430, 1000, -0.2)).toBe('/delivery')
+    // 速度方向与位移相反、速度不足或停顿清零时不按轻扫处理，且 8px 未到距离阈值。
+    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 272, y: 300 }, 430, 1000, 0.2)).toBeUndefined()
+    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 272, y: 300 }, 430, 1000, -0.05)).toBeUndefined()
+    expect(primarySwipeDestination('projects', { x: 280, y: 300 }, { x: 272, y: 300 }, 430, 1000, 0)).toBeUndefined()
   })
 })
 
@@ -100,13 +104,15 @@ describe('整屏滑动接入与手势避让', () => {
     expect(app).toContain('inert')
   })
 
-  it('全局手势监听单指起止点，跳过输入、弹层、日历、图表横滚与已缩放画布，并在滑动后抑制一次点击', () => {
+  it('全局手势监听单指起止点，让出聚焦输入、真正横拖控件、弹层、日历与横滚区域，并支持排队与回弹接管', () => {
     const swipe = source('./usePrimarySectionSwipe.ts')
     expect(swipe).toContain("document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })")
     expect(swipe).toContain("document.addEventListener('touchmove', onTouchMove, { capture: true, passive: false })")
     expect(swipe).toContain("document.addEventListener('touchend', onTouchEnd, { capture: true, passive: false })")
     expect(swipe).toContain("document.addEventListener('click', onClickCapture, true)")
-    expect(swipe).toContain("'input', 'textarea', 'select', 'button', 'label'")
+    expect(swipe).not.toContain("'input', 'textarea', 'select', 'button', 'label'")
+    expect(swipe).toContain("'textarea', 'input[type=\"range\"]', '[contenteditable=\"true\"]', '[role=\"slider\"]'")
+    expect(swipe).toContain("active.matches('input, textarea, select, [contenteditable=\"true\"]')")
     expect(swipe).toContain("'[role=\"dialog\"]'")
     expect(swipe).toContain("'.el-overlay', '.el-popper', '.el-dialog', '.el-message-box'")
     expect(swipe).toContain("'.calendar-search', '.calendar-jump-layer', '.gallery-sort-menu', '.gallery-sort-backdrop'")
@@ -115,13 +121,21 @@ describe('整屏滑动接入与手势避让', () => {
     expect(swipe).toContain("Number(surface.style.zoom || 1) > 1")
     expect(swipe).toContain("node.scrollWidth > node.clientWidth + 2")
     expect(swipe).toContain('const DIRECTION_LOCK_DISTANCE = 8')
-    expect(swipe).toContain('const VERTICAL_CANCEL_DISTANCE = 10')
+    expect(swipe).toContain('const VERTICAL_CANCEL_DISTANCE = 14')
     expect(swipe).toContain("Math.abs(dy) > VERTICAL_CANCEL_DISTANCE && Math.abs(dy) > Math.abs(dx) * DIRECTION_RATIO")
     expect(swipe).toContain('export const primarySwipePreview = reactive')
     expect(swipe).toContain('frame.style.transform = `translate3d(${offset}px, 0, 0)`')
     expect(swipe).toContain('showPreview(direction, target)')
     expect(swipe).toContain('restoreFrame(current)')
     expect(swipe).toContain('RESTORE_DURATION_MS = 190')
+    expect(swipe).toContain('function cancelRestore(): void')
+    expect(swipe).toContain('if (restoring) cancelRestore()')
+    expect(swipe).toContain('const NAVIGATION_RELEASE_MS = PREVIEW_SLIDE_MS + 20')
+    expect(swipe).toContain('let pendingSwipe: PendingSwipe | null = null')
+    expect(swipe).toContain('let queuedSwipe: { direction: -1 | 1; at: number } | null = null')
+    expect(swipe).toContain('function executeQueuedSwipe(direction: -1 | 1): void')
+    expect(swipe).toContain('executeQueuedSwipe(queued.direction)')
+    expect(swipe).toContain('void router.push(target).finally(releaseNavigationAfterTransition)')
     expect(swipe).toContain("if (event.cancelable) event.preventDefault()")
     expect(swipe).toContain('armClickSuppression()')
     expect(swipe).toContain('navigationDrawer.progress > 0 || navigationDrawer.dragging')
@@ -132,7 +146,7 @@ describe('整屏滑动接入与手势避让', () => {
     expect(swipe).toContain("preview.style.zIndex = '2'")
     expect(swipe).toContain('frame.style.transition = `transform ${PREVIEW_SLIDE_MS}ms ${PREVIEW_SLIDE_EASE}`')
     expect(swipe).toContain('preview.style.transition = `transform ${PREVIEW_SLIDE_MS}ms ${PREVIEW_SLIDE_EASE}`')
-    expect(swipe).toContain('schedulePreviewHide(380)')
+    expect(swipe).toContain('schedulePreviewHide(NAVIGATION_RELEASE_MS)')
     expect(swipe).toContain("window.addEventListener('resize', onResize)")
   })
 
