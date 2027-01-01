@@ -86,6 +86,10 @@ describe('灵感库加号直选相册与右上角上传进度', () => {
     expect(panel).toContain('enqueueInspirationFiles(files)')
     expect(panel).toContain('inspirationUpload.retryImage')
     expect(panel).toContain('inspirationUpload.reselectImage')
+    expect(panel).toContain('canRetryStoredRecord(record)')
+    expect(panel).toContain('retryStoredRecord(record)')
+    expect(panel).toContain('retryStoredFailedUpload(record.id)')
+    expect(panel).toContain('inspirationUpload.retryFileMissing')
   })
 
   it('上传进度新增文案中英文同键且完整', () => {
@@ -98,7 +102,7 @@ describe('灵感库加号直选相册与右上角上传进度', () => {
       'countFailed', 'failedShort', 'retryItem', 'clearFinished', 'activeSection', 'historySection',
       'historyListLabel', 'historySummary', 'historyEmpty', 'historyButtonLabel', 'historyButtonLabelWithCount',
       'previewDialogLabel', 'previewCounter', 'previewSwipeHint', 'previewPrevious', 'previewNext', 'previewClose',
-      'viewImage', 'browseImages', 'processingFailed', 'reselectImage', 'reselectItem', 'retryImage',
+      'viewImage', 'browseImages', 'processingFailed', 'reselectImage', 'reselectItem', 'retryImage', 'retryFileMissing',
     ]
     for (const key of keys) {
       expect(zh[key], `zh ${key}`).toBeTruthy()

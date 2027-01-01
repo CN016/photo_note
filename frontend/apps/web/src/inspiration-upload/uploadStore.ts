@@ -10,7 +10,11 @@ import { isAndroid } from '../../../../packages/platform-adapters'
 import {
   createUploadItem, isUploadItemRetryable, INSPIRATION_UPLOAD_CONCURRENCY, type InspirationUploadItem,
 } from './uploadQueue'
-import { resetInspirationUploadHistory, resolveFailedInspirationUploadHistory, upsertInspirationUploadHistory } from './uploadHistory'
+import {
+  markInspirationUploadHistoryFileStored, removeInspirationUploadHistoryRecord,
+  resetInspirationUploadHistory, resolveFailedInspirationUploadHistory, upsertInspirationUploadHistory,
+} from './uploadHistory'
+import { deleteFailedUploadFiles, loadFailedUploadFile, persistFailedUploadFile } from './failedUploadStore'
 
 /** 灵感图上传队列的共享状态；放在模块级，页面卸载后任务和进度仍然保留。 */
 export interface InspirationUploadState {
@@ -64,11 +68,20 @@ function localErrorKey(cause: unknown): string {
 function recordHistoryOutcome(item: InspirationUploadItem, status: 'done' | 'failed', errorKey = ''): void {
   const id = item.historyId || `inspiration-upload-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
   item.historyId = id
-  // 同名文件已重新保存成功时，旧的失败记录不再代表当前状态。
-  if (status === 'done') resolveFailedInspirationUploadHistory(item.file.name)
+  if (status === 'done') {
+    // 同名文件已重新保存成功时，旧的失败记录及持久化原图不再有用。
+    const removed = resolveFailedInspirationUploadHistory(item.file.name)
+    void deleteFailedUploadFiles([...removed, id])
+  }
   upsertInspirationUploadHistory({
     id, fileName: item.file.name, fileSize: item.file.size, status, finishedAt: Date.now(), errorKey,
   })
+  if (status === 'failed') {
+    // 原图异步保存到 IndexedDB；保存成功后历史行可从“重新选择照片”变为直接“重新上传”。
+    void persistFailedUploadFile(id, item.file).then(stored => {
+      if (stored) markInspirationUploadHistoryFileStored(id, true)
+    }).catch(() => {})
+  }
 }
 
 /** 释放缩略图对象地址，并清空条目中的引用以便浏览器回收大图。 */
@@ -321,6 +334,27 @@ export function retryInspirationUploadItem(id: number): void {
   item.stage = 'ready'
   pendingUploads.push(item)
   pumpUploads(token)
+}
+
+/**
+ * 历史失败记录直接重新上传：优先复用当前会话仍存在的条目，否则从 IndexedDB 取回失败原图。
+ * 取回文件后删除旧失败记录与原图，再进入共享队列；不会打开图片选择器。
+ */
+export async function retryStoredFailedUpload(recordId: string): Promise<'queued' | 'missing'> {
+  const current = inspirationUploadState.items.find(item => item.historyId === recordId)
+  if (current) {
+    retryInspirationUploadItem(current.id)
+    return current.stage === 'ready' || isInspirationUploadInProgress(current) ? 'queued' : 'missing'
+  }
+  const file = await loadFailedUploadFile(recordId)
+  if (!file) {
+    markInspirationUploadHistoryFileStored(recordId, false)
+    return 'missing'
+  }
+  removeInspirationUploadHistoryRecord(recordId)
+  await deleteFailedUploadFiles([recordId])
+  enqueueInspirationFiles([file])
+  return 'queued'
 }
 
 /** 失败项一次重试，每张仍独立上传，单个继续失败不会阻塞其它图片。 */

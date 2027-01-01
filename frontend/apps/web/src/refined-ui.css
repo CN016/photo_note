@@ -543,3 +543,14 @@ body .gallery-create-fab.create-fab {
   border-radius: 14px;
   box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 18%, transparent);
 }
+
+/* 灵感库加号常驻：批量操作栏出现时上移避让，不因管理状态或过渡层叠而消失。 */
+body .gallery-create-fab.is-batch.create-fab {
+  bottom: calc(160px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 768px) {
+  body .gallery-create-fab.is-batch.create-fab {
+    bottom: calc(200px + env(safe-area-inset-bottom));
+  }
+}

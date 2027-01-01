@@ -1518,7 +1518,10 @@ onBeforeUnmount(() => {
       </div>
       <div v-else class="gallery-project-picker-state">{{ t('gallery.management.projectPickerEmpty') }}</div>
     </el-dialog>
-    <CreateFab v-if="!manageMode" class="gallery-create-fab" :label="t('gallery.newImage')" @select="openUploadPicker" />
+    <!-- 加号提升到 body 顶层并始终渲染，避免路由过渡/局部层叠上下文造成时隐时现，批量模式也保持可见。 -->
+    <Teleport to="body">
+      <CreateFab class="gallery-create-fab" :class="{ 'is-batch': manageMode }" :label="t('gallery.newImage')" @select="openUploadPicker" />
+    </Teleport>
     <input ref="uploadInput" class="gallery-upload-input" type="file" accept="image/*,.heic,.heif" multiple tabindex="-1" aria-hidden="true" @change="onUploadInput" />
     <div v-if="items.length > 5" ref="gridNavTrack" class="gallery-side-nav" :class="{ visible: gridNavVisible, dragging: gridNavDragging }" role="slider" tabindex="0" :aria-label="t('gallery.listPosition')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(gridNavTop * 100)" @pointerdown="startGridNavigation" @pointermove="moveGridNavigation" @pointerup="endGridNavigation" @pointercancel="endGridNavigation" @lostpointercapture="endGridNavigation" @keydown.home.prevent="seekGalleryEdge(0)" @keydown.end.prevent="seekGalleryEdge(1)">
       <span ref="gridNavThumb" class="gallery-side-nav-thumb" :style="{ top: `${gridNavThumbTop}px` }" />

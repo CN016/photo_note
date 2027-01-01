@@ -2,10 +2,12 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Clock, Picture, RefreshRight, Upload, WarningFilled } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import InspirationUploadPreview from './InspirationUploadPreview.vue'
 import {
   dismissFinishedInspirationUploads, inspirationUploadState, isInspirationUploadInProgress,
-  enqueueInspirationFiles, pinInspirationUploadResults, retryFailedInspirationUploads, retryInspirationUploadItem, unpinInspirationUploadResults,
+  enqueueInspirationFiles, pinInspirationUploadResults, retryFailedInspirationUploads,
+  retryInspirationUploadItem, retryStoredFailedUpload, unpinInspirationUploadResults,
 } from '../inspiration-upload/uploadStore'
 import { inspirationUploadHistoryState, type InspirationUploadHistoryRecord } from '../inspiration-upload/uploadHistory'
 import type { InspirationUploadItem } from '../inspiration-upload/uploadQueue'
@@ -17,6 +19,7 @@ let pinned = false
 const items = computed(() => inspirationUploadState.items)
 const previewableItems = computed(() => items.value.filter(item => Boolean(item.previewUrl)))
 const previewID = ref<number | null>(null)
+const retryingHistoryID = ref('')
 const reselectInput = ref<HTMLInputElement | null>(null)
 const activeItems = computed(() => items.value.filter(isInspirationUploadInProgress))
 const doneCount = computed(() => items.value.filter(item => item.stage === 'done').length)
@@ -115,6 +118,22 @@ function canRetryRecord(record: InspirationUploadHistoryRecord): boolean {
 function retryRecord(record: InspirationUploadHistoryRecord): void {
   const item = currentFailedItem(record.id)
   if (item) retryInspirationUploadItem(item.id)
+}
+
+/** 已保存失败原图的历史记录直接重新上传，不打开图片选择器。 */
+function canRetryStoredRecord(record: InspirationUploadHistoryRecord): boolean {
+  return record.status === 'failed' && record.fileStored === true && !currentItemForRecord(record.id)
+}
+
+async function retryStoredRecord(record: InspirationUploadHistoryRecord): Promise<void> {
+  if (retryingHistoryID.value) return
+  retryingHistoryID.value = record.id
+  try {
+    const result = await retryStoredFailedUpload(record.id)
+    if (result === 'missing') ElMessage.warning(t('inspirationUpload.retryFileMissing'))
+  } finally {
+    retryingHistoryID.value = ''
+  }
 }
 
 function retryAll(): void {
@@ -233,6 +252,17 @@ function clearFinished(): void {
               :aria-label="t('inspirationUpload.retryItem', { name: record.fileName })"
               :title="t('inspirationUpload.retryItem', { name: record.fileName })"
               @click="retryRecord(record)"
+            >
+              <el-icon aria-hidden="true"><RefreshRight /></el-icon><span>{{ t('inspirationUpload.retryImage') }}</span>
+            </el-button>
+            <el-button
+              v-else-if="canRetryStoredRecord(record)"
+              class="upload-progress-retry upload-progress-retry-stored"
+              text
+              :loading="retryingHistoryID === record.id"
+              :aria-label="t('inspirationUpload.retryItem', { name: record.fileName })"
+              :title="t('inspirationUpload.retryItem', { name: record.fileName })"
+              @click="retryStoredRecord(record)"
             >
               <el-icon aria-hidden="true"><RefreshRight /></el-icon><span>{{ t('inspirationUpload.retryImage') }}</span>
             </el-button>

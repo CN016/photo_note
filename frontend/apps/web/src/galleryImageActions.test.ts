@@ -56,4 +56,15 @@ describe('灵感库长按单图与批量操作', () => {
     expect(zhGallery.management.exit).toBe('退出批量')
     expect(enGallery.management.exit).toBe('Exit batch')
   })
+
+  it('灵感库右下角加号提升到 body 顶层并始终渲染，批量时上移避让', () => {
+    const page = source('./views/GalleryPage.vue')
+    const css = source('./refined-ui.css')
+    expect(page).toContain('<Teleport to="body">')
+    expect(page).toContain('<CreateFab class="gallery-create-fab" :class="{ \'is-batch\': manageMode }"')
+    expect(page).not.toContain('<CreateFab v-if="!manageMode"')
+    expect(css).toContain('body .gallery-create-fab.is-batch.create-fab')
+    expect(css).toContain('bottom: calc(160px + env(safe-area-inset-bottom));')
+    expect(css).toContain('bottom: calc(200px + env(safe-area-inset-bottom));')
+  })
 })

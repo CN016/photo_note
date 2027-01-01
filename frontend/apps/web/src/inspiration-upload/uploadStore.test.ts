@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   analyze: vi.fn(),
   makeWorking: vi.fn(),
   releaseCanvas: vi.fn(),
+  persistFailed: vi.fn(),
+  loadFailedFile: vi.fn(),
+  deleteFailed: vi.fn(),
 }))
 
 vi.mock('../api/client', () => ({
@@ -25,11 +28,16 @@ vi.mock('../../../../packages/image-processing/src', () => ({
 }))
 vi.mock('../../../../packages/platform-adapters', () => ({ isAndroid: () => false }))
 vi.mock('../i18n', () => ({ i18n: { global: { t: (key: string) => key } } }))
+vi.mock('./failedUploadStore', () => ({
+  persistFailedUploadFile: mocks.persistFailed,
+  loadFailedUploadFile: mocks.loadFailedFile,
+  deleteFailedUploadFiles: mocks.deleteFailed,
+}))
 
 import {
   dismissFinishedInspirationUploads, enqueueInspirationFiles, inspirationUploadState,
   isInspirationUploadInProgress, removeInspirationUploadItem, resetInspirationUploads,
-  retryInspirationUploadItem,
+  retryInspirationUploadItem, retryStoredFailedUpload,
 } from './uploadStore'
 import { inspirationUploadHistoryState, upsertInspirationUploadHistory } from './uploadHistory'
 
@@ -54,6 +62,9 @@ describe('灵感图共享上传队列', () => {
     mocks.analyze.mockReset().mockReturnValue(null)
     mocks.makeWorking.mockReset().mockResolvedValue(new Blob(['jpg'], { type: 'image/jpeg' }))
     mocks.releaseCanvas.mockReset()
+    mocks.persistFailed.mockReset().mockResolvedValue(true)
+    mocks.loadFailedFile.mockReset().mockResolvedValue(null)
+    mocks.deleteFailed.mockReset().mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -160,6 +171,52 @@ describe('灵感图共享上传队列', () => {
     expect(item.stage).toBe('failed')
     expect(item.error).toBe('common.errors.internal_error')
     expect(inspirationUploadHistoryState.records[0]).toMatchObject({ status: 'failed', errorKey: 'common.errors.internal_error' })
+  })
+
+  it('上传失败后保存原图到失败文件存储，并把历史记录标记为可直接重新上传', async () => {
+    mocks.createInspiration.mockRejectedValue(new ApiError('internal_error', 'mock failure', 500))
+    enqueueInspirationFiles([file('retry-me.jpg')])
+    await waitSettled(baseline + 1)
+
+    const record = inspirationUploadHistoryState.records.find(item => item.fileName === 'retry-me.jpg')!
+    await vi.waitFor(() => expect(record.fileStored).toBe(true), { timeout: 1000 })
+    expect(mocks.persistFailed).toHaveBeenCalledTimes(1)
+    expect(mocks.persistFailed.mock.calls[0]![0]).toBe(record.id)
+    expect(mocks.persistFailed.mock.calls[0]![1]).toBeInstanceOf(File)
+  })
+
+  it('历史失败记录直接从失败文件存储重新上传，不打开选图且成功后删除原图', async () => {
+    upsertInspirationUploadHistory({
+      id: 'stored-failed', fileName: 'stored.jpg', fileSize: 7, status: 'failed', finishedAt: Date.now() - 1000,
+      errorKey: 'common.errors.internal_error', fileStored: true,
+    })
+    mocks.loadFailedFile.mockResolvedValueOnce(new File([new Uint8Array(7)], 'stored.jpg', { type: 'image/jpeg', lastModified: 1234 }))
+    const result = await retryStoredFailedUpload('stored-failed')
+    expect(result).toBe('queued')
+    await waitSettled(baseline + 1)
+
+    expect(mocks.loadFailedFile).toHaveBeenCalledWith('stored-failed')
+    expect(mocks.deleteFailed).toHaveBeenCalledWith(['stored-failed'])
+    expect(mocks.upload).toHaveBeenCalledTimes(2)
+    expect(mocks.createInspiration).toHaveBeenCalledTimes(1)
+    expect(inspirationUploadState.items[0]).toMatchObject({ stage: 'done', error: '' })
+    expect(inspirationUploadState.items[0]!.file.name).toBe('stored.jpg')
+    expect(inspirationUploadState.items[0]!.file.lastModified).toBe(1234)
+    expect(inspirationUploadHistoryState.records.filter(item => item.fileName === 'stored.jpg')).toEqual([
+      expect.objectContaining({ status: 'done', errorKey: '' }),
+    ])
+  })
+
+  it('失败原图已丢失时标记为不可直接重试并返回 missing', async () => {
+    upsertInspirationUploadHistory({
+      id: 'missing-file', fileName: 'missing.jpg', fileSize: 4, status: 'failed', finishedAt: Date.now() - 1000,
+      errorKey: 'inspirationUpload.uploadFailed', fileStored: true,
+    })
+    mocks.loadFailedFile.mockResolvedValueOnce(null)
+    const result = await retryStoredFailedUpload('missing-file')
+    expect(result).toBe('missing')
+    expect(inspirationUploadHistoryState.records.find(item => item.id === 'missing-file')?.fileStored).toBe(false)
+    expect(mocks.upload).not.toHaveBeenCalled()
   })
 
   it('服务端拒绝包含扩展属性的元数据时仅用最小元数据重试创建记录', async () => {

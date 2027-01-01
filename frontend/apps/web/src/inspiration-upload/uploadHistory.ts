@@ -10,6 +10,8 @@ export interface InspirationUploadHistoryRecord {
   status: InspirationUploadHistoryStatus
   finishedAt: number
   errorKey: string
+  /** 失败原图是否仍保存在本机 IndexedDB，true 时可直接重新上传。 */
+  fileStored?: boolean
 }
 
 export const inspirationUploadHistoryState = reactive<{ records: InspirationUploadHistoryRecord[] }>({ records: [] })
@@ -43,6 +45,7 @@ function isHistoryRecord(value: unknown): value is InspirationUploadHistoryRecor
     && (record.status === 'done' || record.status === 'failed')
     && typeof record.finishedAt === 'number' && Number.isFinite(record.finishedAt) && record.finishedAt > 0
     && typeof record.errorKey === 'string' && record.errorKey.length <= 200
+    && (record.fileStored === undefined || typeof record.fileStored === 'boolean')
 }
 
 /** 按时间倒序保留近 30 天、最多 1000 条；时间口径使用本机毫秒时间戳。 */
@@ -107,14 +110,38 @@ export function upsertInspirationUploadHistory(record: InspirationUploadHistoryR
   persistHistory()
 }
 
-/** 同名图片重新上传成功后移除旧的失败记录，避免已解决的失败长期留在近一个月列表。 */
-export function resolveFailedInspirationUploadHistory(fileName: string): void {
+/** 读取当前账号/空间的历史分区键，失败原图存储与历史恢复使用同一范围。 */
+export function currentInspirationUploadHistoryOwner(): string {
+  return activeStorageKey
+}
+
+/** 更新失败记录的原图保存状态，供抽屉即时切换“重新上传/重新选择照片”。 */
+export function markInspirationUploadHistoryFileStored(recordId: string, stored: boolean): void {
+  const record = inspirationUploadHistoryState.records.find(candidate => candidate.id === recordId)
+  if (!record || record.fileStored === stored) return
+  record.fileStored = stored
+  persistHistory()
+}
+
+/** 从失败历史中移除单条记录，供直接重试开始后避免产生同名重复失败行。 */
+export function removeInspirationUploadHistoryRecord(recordId: string): void {
+  const index = inspirationUploadHistoryState.records.findIndex(record => record.id === recordId)
+  if (index < 0) return
+  inspirationUploadHistoryState.records.splice(index, 1)
+  persistHistory()
+}
+
+/** 同名图片重新上传成功后移除旧的失败记录，返回被移除的记录 ID 供释放失败原图。 */
+export function resolveFailedInspirationUploadHistory(fileName: string): string[] {
   let changed = false
+  const removed: string[] = []
   for (let index = inspirationUploadHistoryState.records.length - 1; index >= 0; index -= 1) {
     const record = inspirationUploadHistoryState.records[index]!
     if (record.status !== 'failed' || record.fileName !== fileName) continue
     inspirationUploadHistoryState.records.splice(index, 1)
+    removed.push(record.id)
     changed = true
   }
   if (changed) persistHistory()
+  return removed
 }

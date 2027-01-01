@@ -51,9 +51,10 @@
   "countUploading": "{count} in progress",
   "countFailed": "{count} failed",
   "failedShort": "{count} failed",
-  "retryItem": "Retry {name}",
-  "retryImage": "Retry",
-  "reselectImage": "Upload again",
-  "reselectItem": "Upload {name} again (choose the photo again)",
+  "retryItem": "Re-upload {name}",
+  "retryImage": "Re-upload",
+  "reselectImage": "Choose again",
+  "reselectItem": "Choose {name} again to upload (original file not saved)",
+  "retryFileMissing": "The original failed photo is no longer available. Choose it again.",
   "clearFinished": "Clear current results"
 }

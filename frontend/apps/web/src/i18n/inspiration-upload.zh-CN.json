@@ -51,9 +51,10 @@
   "countUploading": "处理中 {count}",
   "countFailed": "失败 {count}",
   "failedShort": "失败 {count}",
-  "retryItem": "重试 {name}",
-  "retryImage": "重试",
-  "reselectImage": "重新上传",
-  "reselectItem": "重新上传 {name}（需重新选择照片）",
+  "retryItem": "重新上传 {name}",
+  "retryImage": "重新上传",
+  "reselectImage": "重新选择照片",
+  "reselectItem": "重新选择 {name} 上传（原文件未保存）",
+  "retryFileMissing": "失败原图已不可用，请重新选择照片。",
   "clearFinished": "清除当前结果"
 }
