@@ -1,8 +1,8 @@
 import { nextTick, onBeforeUnmount, onMounted } from 'vue'
 import type { NodeViewProps } from '@tiptap/vue-3'
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { registerMenu, openMenu, type MenuEntry } from '../context-menu/menu'
-import { platformAdapter } from '../../../../packages/platform-adapters'
+import { exportFile } from '../platform'
 import { i18n } from '../i18n'
 
 interface ResourceActions {
@@ -35,8 +35,17 @@ export function useResourceContextMenu(props: NodeViewProps, options: ResourceAc
       const items: MenuEntry[] = [{ label: t(options.image() ? 'viewImage' : 'preview'), run: () => { if (valid()) options.view() } }]
       if (options.details) items.push({ label: t('details'), run: () => { if (valid()) options.details?.() } })
       items.push({ label: t('download'), run: async () => {
-        const blob = await options.load()
-        if (valid()) await platformAdapter.exportFile(blob, options.filename(), { title: t('download'), save: t('download'), share: t('share'), cancel: t('cancel') })
+        let blob: Blob
+        try {
+          blob = await options.load()
+        } catch {
+          ElMessage.error(i18n.global.t('common.fileExport.failed'))
+          return
+        }
+        if (!valid()) return
+        // 统一经过平台导出入口：Android 图片交接给 Activity 并由原生 Toast 报告结果，
+        // 其他文件或平台由入口展示成功/失败反馈；这里只吞掉已由入口提示过的异常。
+        await exportFile(blob, options.filename(), { androidImageHandoff: options.image() }).catch(() => {})
       } })
       if (!options.readOnly()) {
         items.push({ label: t('size'), children: [

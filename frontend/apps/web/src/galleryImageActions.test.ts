@@ -20,10 +20,13 @@ describe('灵感库长按单图与批量操作', () => {
 
   it('单张下载复用原图读取与平台保存，单张删除需要确认并更新列表和总数', () => {
     const page = source('./views/GalleryPage.vue')
-    expect(page).toContain('async function saveInspirationImage(item: InspirationRecord)')
+    expect(page).toContain('async function saveInspirationImage(item: InspirationRecord, handoffOnAndroid = false)')
     expect(page).toContain('blob = await api.download(item.image_key)')
     expect(page).toContain('suppressSuccessMessage: true')
     expect(page).toContain('async function downloadSingleImage(item: InspirationRecord)')
+    expect(page).toContain('saveInspirationImage(item, true)')
+    expect(page).toContain('androidImageHandoff: handoffOnAndroid')
+    expect(page).toContain('Activity 交接模式由原生 Toast 报告最终写入结果')
     expect(page).toContain('async function deleteSingleImage(item: InspirationRecord)')
     expect(page).toContain("t('gallery.management.deleteSingleConfirm')")
     expect(page).toContain('await api.deleteInspiration(item.business_id)')
@@ -41,6 +44,13 @@ describe('灵感库长按单图与批量操作', () => {
     expect(page).toContain("t('gallery.management.add')")
     expect(page).toContain("t('gallery.management.delete')")
     expect(page).toContain("t('gallery.management.exit')")
+    expect(page).toContain(':aria-label="t(\'gallery.management.download\')"')
+    expect(page).toContain(':title="t(\'gallery.management.add\')"')
+    expect(page).not.toContain("</el-icon><span>{{ t('gallery.management.download') }}</span>")
+    expect(page).not.toContain("</el-icon><span>{{ t('gallery.management.add') }}</span>")
+    expect(page).not.toContain("</el-icon><span>{{ t('gallery.management.delete') }}</span>")
+    expect(page).not.toContain("</el-icon><span>{{ t('gallery.management.exit') }}</span>")
+    expect(page).toContain('.gallery-manage-actions button .el-icon { font-size: 19px; }')
   })
 
   it('新增批量与单图确认文案中英文同键', () => {
@@ -65,6 +75,6 @@ describe('灵感库长按单图与批量操作', () => {
     expect(page).not.toContain('<CreateFab v-if="!manageMode"')
     expect(css).toContain('body .gallery-create-fab.is-batch.create-fab')
     expect(css).toContain('bottom: calc(160px + env(safe-area-inset-bottom));')
-    expect(css).toContain('bottom: calc(200px + env(safe-area-inset-bottom));')
+    expect(css).toContain('bottom: calc(224px + env(safe-area-inset-bottom));')
   })
 })

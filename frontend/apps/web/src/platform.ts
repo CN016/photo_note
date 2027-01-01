@@ -5,7 +5,8 @@ import { isAndroid, nativeShell, platformAdapter, minimizeApp, subscribeNativeBa
 import { i18n } from './i18n'
 import { fileExportFeedbackKey } from './fileExportFeedback'
 
-let exporting = false
+/** 导出任务串行执行；后一次点击排队等待前一次结束，不再用“请先完成当前导出”拒绝。 */
+let exportQueue: Promise<void> = Promise.resolve()
 /** 标记已向用户反馈的导出错误，业务页只补充自己的加载错误，避免双重提示。 */
 export class FileExportError extends Error {
   constructor(public readonly platformReason: string) {
@@ -87,28 +88,31 @@ export async function syncNativeDetailLayout(immersive: boolean): Promise<void> 
   }
 }
 
-/** 导出状态覆盖整个系统面板生命周期，避免重复点击同时持有多份大文件。 */
+/** 导出任务串行排队，覆盖整个系统保存生命周期，避免并发持有多份大文件。 */
 export async function exportFile(blob: Blob, filename: string, options: FileExportOptions = {}): Promise<ExportResult> {
   const t = i18n.global.t
-  if (exporting) { ElMessage.info(t('common.fileExport.busy')); return 'cancelled' }
-  exporting = true
+  const previous = exportQueue
+  let release!: () => void
+  exportQueue = new Promise<void>(resolve => { release = resolve })
   try {
-    const result = await platformAdapter.exportFile(blob, filename, {
-      title: t('common.fileExport.title'), save: t('common.fileExport.save'),
-      share: t('common.fileExport.share'), cancel: t('common.fileExport.cancel'),
-    }, { androidImageHandoff: options.androidImageHandoff })
-    if (result === 'saved' && !options.suppressSuccessMessage && (options.successMessage || isAndroid())) {
-      ElMessage.success(options.successMessage
-        || t(blob.type.toLowerCase().startsWith('image/') ? 'common.fileExport.savedToAlbum' : 'common.fileExport.saved'))
+    await previous
+    try {
+      const result = await platformAdapter.exportFile(blob, filename, {
+        title: t('common.fileExport.title'), save: t('common.fileExport.save'),
+        share: t('common.fileExport.share'), cancel: t('common.fileExport.cancel'),
+      }, { androidImageHandoff: options.androidImageHandoff })
+      if (result === 'saved' && !options.suppressSuccessMessage && (options.successMessage || isAndroid())) {
+        ElMessage.success(options.successMessage
+          || t(blob.type.toLowerCase().startsWith('image/') ? 'common.fileExport.savedToAlbum' : 'common.fileExport.saved'))
+      }
+      return result
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      // 任何导出失败都必须给出原因提示；调用方通过 suppressFailureMessage 自行汇总时除外。
+      if (!options.suppressFailureMessage) ElMessage.error(t(fileExportFeedbackKey(message)))
+      throw new FileExportError(message)
     }
-    return result
-  } catch (error) {
-    const message = error instanceof Error ? error.message : ''
-    const key = fileExportFeedbackKey(message)
-    // 只有文件过大和权限拒绝可以明确归因并指导用户；未知竞态不能误报保存失败。
-    if (key && !options.suppressFailureMessage) ElMessage.error(t(key))
-    throw new FileExportError(message)
-  } finally { exporting = false }
+  } finally { release() }
 }
 
 /** 返回键先关闭最上层可关闭浮层，再走路由守卫；首页回到系统而不销毁登录态。 */

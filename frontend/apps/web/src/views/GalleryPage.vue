@@ -389,8 +389,11 @@ function managedImageDownloadFailure(cause: unknown): string {
   return t('gallery.management.imageSaveFailed')
 }
 
-/** 读取一张原图并交给平台保存；单张下载与批量下载共用相同的文件命名和失败分类。 */
-async function saveInspirationImage(item: InspirationRecord): Promise<{ saved: boolean; reason?: string }> {
+/**
+ * 读取一张原图并交给平台保存；单张下载与批量下载共用相同的文件命名和失败分类。
+ * 单张下载在 Android 使用 Activity 交接，最终结果由原生 Toast 反馈，避免同步回调迟到误报。
+ */
+async function saveInspirationImage(item: InspirationRecord, handoffOnAndroid = false): Promise<{ saved: boolean; accepted?: boolean; reason?: string }> {
   let blob: Blob
   try {
     blob = await api.download(item.image_key)
@@ -404,8 +407,10 @@ async function saveInspirationImage(item: InspirationRecord): Promise<{ saved: b
     const result = await exportFile(blob.slice(0, blob.size, format.mime), name, {
       suppressSuccessMessage: true,
       suppressFailureMessage: true,
+      androidImageHandoff: handoffOnAndroid,
     })
-    return result === 'saved' || result === 'accepted'
+    if (result === 'accepted') return { saved: true, accepted: true }
+    return result === 'saved'
       ? { saved: true }
       : { saved: false, reason: t('gallery.management.imageSaveCancelled') }
   } catch (cause) {
@@ -424,7 +429,9 @@ async function downloadSingleImage(item: InspirationRecord): Promise<void> {
   releaseLongPressClick()
   managementBusy.value = true
   try {
-    const result = await saveInspirationImage(item)
+    const result = await saveInspirationImage(item, true)
+    // Activity 交接模式由原生 Toast 报告最终写入结果，Web 不提前声称成功或失败。
+    if (result.accepted) return
     if (result.saved) {
       ElMessage.success(t('gallery.management.saved', { count: 1 }))
       return
@@ -1499,12 +1506,12 @@ onBeforeUnmount(() => {
       <section v-if="manageMode" class="gallery-manage-bar" role="toolbar" :aria-label="t('contextMenu.batchImage')">
         <div class="gallery-manage-summary">
           <strong>{{ t('gallery.management.selected', { count: selectedImageCount }) }}</strong>
-          <button type="button" :disabled="managementBusy" @click="exitManagement"><el-icon><Close /></el-icon><span>{{ t('gallery.management.exit') }}</span></button>
+          <button type="button" :disabled="managementBusy" :aria-label="t('gallery.management.exit')" :title="t('gallery.management.exit')" @click="exitManagement"><el-icon aria-hidden="true"><Close /></el-icon></button>
         </div>
         <div class="gallery-manage-actions">
-          <button type="button" :disabled="managementBusy || !selectedImageCount" @click="downloadManagedImages"><el-icon><Download /></el-icon><span>{{ t('gallery.management.download') }}</span></button>
-          <button type="button" :disabled="managementBusy || !selectedImageCount" @click="openManagementProjectPicker"><el-icon><Plus /></el-icon><span>{{ t('gallery.management.add') }}</span></button>
-          <button type="button" class="is-danger" :disabled="managementBusy || !selectedImageCount" @click="deleteManagedImages"><el-icon><Delete /></el-icon><span>{{ t('gallery.management.delete') }}</span></button>
+          <button type="button" :disabled="managementBusy || !selectedImageCount" :aria-label="t('gallery.management.download')" :title="t('gallery.management.download')" @click="downloadManagedImages"><el-icon aria-hidden="true"><Download /></el-icon></button>
+          <button type="button" :disabled="managementBusy || !selectedImageCount" :aria-label="t('gallery.management.add')" :title="t('gallery.management.add')" @click="openManagementProjectPicker"><el-icon aria-hidden="true"><Plus /></el-icon></button>
+          <button type="button" class="is-danger" :disabled="managementBusy || !selectedImageCount" :aria-label="t('gallery.management.delete')" :title="t('gallery.management.delete')" @click="deleteManagedImages"><el-icon aria-hidden="true"><Delete /></el-icon></button>
         </div>
       </section>
     </Transition>
@@ -1561,9 +1568,12 @@ onBeforeUnmount(() => {
 .gallery-manage-bar { position: fixed; z-index: 55; bottom: calc(86px + env(safe-area-inset-bottom)); left: calc(50% + 113px); display: flex; width: min(620px, calc(100vw - 300px)); align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 10px 8px 14px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--surface-overlay) 94%, transparent); box-shadow: var(--shadow); transform: translateX(-50%); backdrop-filter: blur(20px) saturate(120%); -webkit-backdrop-filter: blur(20px) saturate(120%); }
 .gallery-manage-summary { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .gallery-manage-summary strong { color: var(--ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
-.gallery-manage-summary button { display: inline-flex; min-height: 36px; align-items: center; gap: 4px; padding: 0 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; }
-.gallery-manage-actions { display: flex; gap: 4px; }
-.gallery-manage-actions button { display: inline-flex; min-height: 40px; align-items: center; gap: 5px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--ink-soft); cursor: pointer; font: inherit; font-size: 12px; }
+.gallery-manage-summary button { display: inline-flex; width: 40px; height: 40px; min-height: 40px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
+.gallery-manage-summary button .el-icon { font-size: 18px; }
+.gallery-manage-summary button:hover:not(:disabled), .gallery-manage-summary button:focus-visible { background: var(--surface-soft); color: var(--ink); outline: none; }
+.gallery-manage-actions { display: flex; gap: 6px; }
+.gallery-manage-actions button { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--ink-soft); cursor: pointer; font: inherit; }
+.gallery-manage-actions button .el-icon { font-size: 19px; }
 .gallery-manage-actions button:disabled { opacity: .45; cursor: default; }
 .gallery-manage-actions button.is-danger { color: var(--danger); }
 /* 管理圆圈随卡片宽度整体缩放：五列保持最大尺寸，十列及更密集时圆、边框、勾选图标和偏移同步缩小。 */
@@ -1620,7 +1630,8 @@ onBeforeUnmount(() => {
   .gallery-manage-bar { right: 10px; bottom: calc(82px + env(safe-area-inset-bottom)); left: 10px; width: auto; flex-wrap: wrap; transform: none; padding: 8px 10px; }
   .gallery-manage-summary { width: 100%; justify-content: space-between; }
   .gallery-manage-actions { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .gallery-manage-actions button { justify-content: center; padding-inline: 6px; }
+  .gallery-manage-actions button { min-height: 48px; justify-content: center; padding: 0; }
+  .gallery-manage-actions button .el-icon { font-size: 21px; }
   .gallery-manage-bar-enter-from, .gallery-manage-bar-leave-to { transform: translateY(12px); }
   .inspiration-grid { gap: 3px; }
   .inspiration-grid.is-dense { gap: 0; }
