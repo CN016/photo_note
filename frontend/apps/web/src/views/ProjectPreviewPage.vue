@@ -21,7 +21,8 @@ import { fallbackProjectUploadLimit, projectUploadLimit } from '../projects/proj
 import { ensureProjectScriptTemplate, richHtmlToPlainText } from '../projects/richText'
 
 /**
- * 策划详情：列表空白处进入默认为编辑模式，?mode=preview 为只读预览模式。
+ * 拍摄脚本详情：?mode=preview 为只读预览，无 mode 时保留脚本编辑兼容；
+ * 项目卡片与新建流程进入 /projects/:id/edit 的笔记编辑页。
  * 页面不显示照片网格，只保留拍摄照片总张数和可增删图片的入口；拍摄脚本模块固定高度、
  * 按矩阵分页展示图片块。编辑模式下块内文字直接编辑、图片点击进入灵感图详情；
  * 预览模式下文字可选中复制、图片点击全屏无级缩放。
@@ -116,15 +117,16 @@ function goBack(): void {
   void router.push('/projects')
 }
 
-/** 编辑与预览共用同一页面，只切换 mode 查询参数；切到预览前先把待保存的块内文字写入灵感图。 */
+/** 从笔记编辑进入拍摄预览时切到 mode=preview；预览态的“编辑”返回笔记编辑页。 */
 async function togglePreviewMode(): Promise<void> {
-  if (editMode.value) {
-    const saved = await flushAllSaves()
-    if (!saved) return
+  if (previewMode.value) {
+    await router.replace(`/projects/${encodeURIComponent(projectID.value)}/edit`)
+    return
   }
+  const saved = await flushAllSaves()
+  if (!saved) return
   const query = { ...route.query }
-  if (previewMode.value) delete query.mode
-  else query.mode = 'preview'
+  query.mode = 'preview'
   await router.replace({ query })
 }
 

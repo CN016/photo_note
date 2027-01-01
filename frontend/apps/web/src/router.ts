@@ -55,8 +55,8 @@ export const router = createRouter({
     { path: '/project-reviews', name: 'project-reviews', component: () => import('./views/ProjectReviewsPage.vue') },
     { path: '/project-reviews/:id', name: 'project-review-editor', component: () => import('./views/ProjectReviewEditorPage.vue') },
     { path: '/projects/:id/shoot-plan', name: 'project-shoot-plan', component: () => import('./views/ShootPlanPage.vue') },
-    // 旧完整编辑器已由策划详情页默认编辑模式取代；保留旧地址重定向以兼容既有链接。
-    { path: '/projects/:id/edit', name: 'project-editor', redirect: to => ({ name: 'project-preview', params: to.params, query: to.query }) },
+    // 策划笔记编辑保留独立入口；/projects/:id 继续承载拍摄脚本预览与旧地址兼容。
+    { path: '/projects/:id/edit', name: 'project-editor', component: () => import('./views/ProjectEditorPage.vue') },
     { path: '/projects/:id', name: 'project-preview', component: () => import('./views/ProjectPreviewPage.vue'), meta: { standalone: true } },
     { path: '/messages', name: 'messages', component: () => import('./views/MessagesPage.vue') },
     { path: '/planning-messages', name: 'planning-messages', component: () => import('./views/PlanningMessagesPage.vue') },

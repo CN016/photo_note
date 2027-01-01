@@ -48,7 +48,7 @@ export function useResourceMovement(props: NodeViewProps) {
   function blurText() { props.editor.view.dom.blur() }
   function selectResource(event: Event) {
     if (event.type === 'click' && suppressClick) { suppressClick = false; event.preventDefault(); event.stopPropagation(); return }
-    if ((event.target as HTMLElement).closest('button,input,video,.resource-controls,.resource-resize-handle')) return
+    if ((event.target as HTMLElement).closest('button,input,video,audio,.resource-controls,.resource-resize-handle')) return
     if (event.cancelable) event.preventDefault()
     event.stopPropagation()
     const pos = props.getPos()
@@ -141,7 +141,7 @@ export function useResourceMovement(props: NodeViewProps) {
   /** 文档级触摸监听不依赖图片节点的重绘；手势期间屏蔽原生图片拖放和兼容鼠标聚焦。 */
   function beginTouch(event: TouchEvent, handle: boolean) {
     const target = event.target as HTMLElement
-    if (!handle && target.closest('button,input,video,.resource-controls,.resource-resize-handle')) return
+    if (!handle && target.closest('button,input,video,audio,.resource-controls,.resource-resize-handle')) return
     if (event.touches.length !== 1) { cancelTouchDrag(); return }
     cancelTouchDrag()
     event.stopPropagation()
@@ -164,7 +164,7 @@ export function useResourceMovement(props: NodeViewProps) {
   function startMouseDrag(event: MouseEvent) {
     if (event.button !== 0 || !props.editor.isEditable) return
     const target = event.target as HTMLElement
-    if (target.closest('button,input,video,.resource-controls,.resource-resize-handle')) return
+    if (target.closest('button,input,video,audio,.resource-controls,.resource-resize-handle')) return
     cancelTouchDrag()
     selectResource(event)
     sourceElement = target.closest('.project-resource-node')

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/vue-3'
-import { ArrowLeft, ArrowRight, BottomRight, Delete, Edit } from '@element-plus/icons-vue'
+import { Aim, ArrowLeft, ArrowRight, BottomRight, Delete, Edit } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useResourceContextMenu } from '../resourceContextMenu'
@@ -10,6 +10,8 @@ import { useResourceMovement } from '../resourceMovement'
 import { api } from '../../api/client'
 import { projectReadContext } from '../projectReadContext'
 import type { InspirationRecord } from '../../api/types'
+import InspirationThumbnail from '../../components/InspirationThumbnail.vue'
+import ProjectImageAnchorDialog from './ProjectImageAnchorDialog.vue'
 
 const props = defineProps<NodeViewProps>()
 const readContext = inject(projectReadContext, null)
@@ -28,6 +30,7 @@ const failed = ref(false)
 const detailsOpen = ref(false)
 const detailsLoading = ref(false)
 const detailsFailed = ref(false)
+const anchorEditorOpen = ref(false)
 const record = ref<InspirationRecord | null>(null)
 const { widthLabel, smallMode, originalMode, setSizePreset, draftWidth, cornerResizing, displayWidth, beginResize, previewWidth, commitWidth, startCornerResize, moveCornerResize, finishCornerResize, cancelCornerResize, resizeWithKeyboard } = useResourceResize(props)
 const inspirationID = computed(() => String(props.node.attrs.src ?? '').replace(/^inspiration:\/\//, ''))
@@ -91,6 +94,9 @@ function formatDate(value: string) {
 
 function remove() { props.deleteNode() }
 
+/** 锚点对话框直接保存灵感图记录；更新本节点的记录后缩略图叠层立即刷新。 */
+function applyAnchorRecord(updated: InspirationRecord) { record.value = updated }
+
 
 watch(inspirationID, () => {
   requestVersion += 1
@@ -133,7 +139,7 @@ useResourceContextMenu(props, {
       @keydown.enter.stop.prevent="readOnly ? openReadImage() : openDetails()"
       @keydown.space.stop.prevent="readOnly ? openReadImage() : openDetails()"
     >
-      <img v-if="url" :src="url" :alt="record?.file_name || t('projects.toolbar.insertInspiration')" draggable="false" />
+      <InspirationThumbnail v-if="record" :record="record" show-anchors fit="contain" />
       <span v-else class="resource-placeholder">{{ loading ? t('common.loading') : failed ? t('projects.inspirationLoadFailed') : t('projects.toolbar.insertInspiration') }}</span>
     </figure>
     <el-tooltip v-if="selected && !readOnly" :content="t('projects.resizeMedia')" placement="bottom">
@@ -150,6 +156,7 @@ useResourceContextMenu(props, {
         <el-tooltip :content="t('projects.smallMediaHint')"><el-button size="small" :type="smallMode ? 'primary' : 'default'" :aria-pressed="smallMode" @pointerdown.prevent @click.stop="setSizePreset(true)">{{ t('projects.smallMedia') }}</el-button></el-tooltip>
         <el-tooltip :content="t('projects.originalMediaHint')"><el-button size="small" :type="originalMode ? 'primary' : 'default'" :aria-pressed="originalMode" @pointerdown.prevent @click.stop="setSizePreset(false)">{{ t('projects.originalMedia') }}</el-button></el-tooltip>
       </div>
+      <el-tooltip :content="t('editor.toolbarAnchors')"><el-button text :aria-label="t('editor.toolbarAnchors')" @pointerdown.prevent @click.stop="anchorEditorOpen = true"><el-icon><Aim /></el-icon></el-button></el-tooltip>
       <el-tooltip :content="t('projects.moveBefore')"><el-button text :disabled="!canMoveBefore" :aria-label="t('projects.moveBefore')" @pointerdown.prevent @click.stop="move(-1)"><el-icon><ArrowLeft /></el-icon></el-button></el-tooltip>
       <el-tooltip :content="t('projects.moveAfter')"><el-button text :disabled="!canMoveAfter" :aria-label="t('projects.moveAfter')" @pointerdown.prevent @click.stop="move(1)"><el-icon><ArrowRight /></el-icon></el-button></el-tooltip>
       <el-tooltip :content="t('projects.width')" placement="top">
@@ -192,6 +199,7 @@ useResourceContextMenu(props, {
         </div>
       </div>
     </el-dialog>
+    <ProjectImageAnchorDialog v-model="anchorEditorOpen" :inspiration-id="inspirationID" @updated="applyAnchorRecord" />
   </NodeViewWrapper>
 </template>
 
@@ -201,8 +209,8 @@ useResourceContextMenu(props, {
 .project-resource-node:active { cursor: grabbing; }
 .project-resource-node.is-readonly { cursor: pointer; }
 .project-resource-node.is-selected .project-resource-frame { outline: 2px solid var(--accent); outline-offset: 2px; }
-.project-resource-frame { display: grid; min-height: 80px; margin: 0; overflow: hidden; justify-items: center; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-muted); cursor: inherit; }
-.project-resource-frame img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; }
+.project-resource-frame { display: grid; min-height: 80px; margin: 0; overflow: hidden; justify-items: center; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-muted); cursor: inherit; aspect-ratio: 4 / 3; }
+.project-resource-frame :deep(.thumbnail-frame) { width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .resource-placeholder { align-self: center; padding: 20px; color: var(--muted); font-size: 12px; text-align: center; }
 .resource-controls { position: absolute; top: -8px; right: 0; transform: translateY(-100%); z-index: 12; display: flex; flex-wrap: wrap; width: max-content; max-width: calc(100vw - 24px); min-height: 34px; align-items: center; gap: 8px; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-overlay); box-shadow: var(--shadow); cursor: default; }
 .resource-controls .el-button { width: 28px; height: 28px; margin: 0; padding: 4px; }

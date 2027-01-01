@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/vue-3'
-import { ArrowLeft, ArrowRight, BottomRight, Delete } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, BottomRight, Delete, Microphone } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useResourceContextMenu } from '../resourceContextMenu'
@@ -9,6 +9,7 @@ import { useResourceResize } from '../resourceResize'
 import { useResourceMovement } from '../resourceMovement'
 import { api } from '../../api/client'
 import { projectReadContext } from '../projectReadContext'
+import { formatRecordingDuration } from '../audioRecording'
 
 const ProjectAttachmentPreview = defineAsyncComponent(() => import('../../components/ProjectAttachmentPreview.vue'))
 const props = defineProps<NodeViewProps>()
@@ -25,6 +26,7 @@ const { t } = useI18n({ useScope: 'global' })
 const url = ref('')
 const failed = ref(false)
 const loading = ref(false)
+const loadedDurationMs = ref(0)
 const previewOpen = ref(false)
 const videoElement = ref<HTMLVideoElement | null>(null)
 const { widthLabel, smallMode, originalMode, setSizePreset, draftWidth, cornerResizing, displayWidth, beginResize, previewWidth, commitWidth, startCornerResize, moveCornerResize, finishCornerResize, cancelCornerResize, resizeWithKeyboard } = useResourceResize(props)
@@ -33,27 +35,36 @@ const mediaType = computed(() => String(props.node.attrs.contentType || 'applica
 const storekey = computed(() => String(props.node.attrs.storekey || ''))
 const isVideo = computed(() => mediaType.value.startsWith('video/'))
 const isImage = computed(() => mediaType.value.startsWith('image/'))
+const isAudio = computed(() => mediaType.value.startsWith('audio/'))
+const durationLabel = computed(() => formatRecordingDuration(Math.max(Number(props.node.attrs.durationMs) || 0, loadedDurationMs.value)))
 const projectID = computed(() => String(route.params.id || ''))
 let requestVersion = 0
 let player: { dispose(): void } | null = null
 
 /** 只有会显示在正文中的图片和视频才预取内容；Office 和 PDF 在打开详情时再按项目权限读取。 */
 async function load() {
-  if (!isImage.value && !isVideo.value) { loading.value = false; failed.value = false; return }
+  if (!isImage.value && !isVideo.value && !isAudio.value) { loading.value = false; failed.value = false; return }
   if (!storekey.value || !projectID.value) { failed.value = true; return }
   const current = ++requestVersion
   loading.value = true
   failed.value = false
   try {
     const blob = await api.projectAttachmentContent(projectID.value, storekey.value)
-    if (current === requestVersion) url.value = URL.createObjectURL(blob)
+    if (current === requestVersion) {
+      const playback = isAudio.value ? new Blob([blob], { type: mediaType.value }) : blob
+      url.value = URL.createObjectURL(playback)
+    }
   } catch { if (current === requestVersion) failed.value = true }
   finally { if (current === requestVersion) loading.value = false }
 }
 
 function disposePlayer() { if (player) { player.dispose(); player = null } }
 function remove() { props.deleteNode() }
-function openPreview() { previewOpen.value = true }
+function openPreview() { if (!isAudio.value) previewOpen.value = true }
+function readAudioDuration(event: Event) {
+  const duration = (event.target as HTMLAudioElement).duration
+  if (Number.isFinite(duration) && duration > 0) loadedDurationMs.value = duration * 1000
+}
 
 
 /** Video.js 和样式只在项目正文实际包含视频时加载，避免普通编辑页付出播放器开销。 */
@@ -67,6 +78,7 @@ async function mountVideoPlayer(source: string) {
 watch(() => [storekey.value, projectID.value], () => {
   requestVersion += 1
   disposePlayer()
+  loadedDurationMs.value = 0
   if (url.value) URL.revokeObjectURL(url.value)
   url.value = ''
   void load()
@@ -85,7 +97,7 @@ useResourceContextMenu(props, {
  readOnly: () => readOnly.value, image: () => isImage.value,
  load: () => api.projectAttachmentContent(projectID.value, storekey.value),
  filename: () => fileName.value,
- view: () => { const position = props.getPos(); if (isImage.value && typeof position === 'number') readContext?.openImage(position); else openPreview() },
+  view: () => { const position = props.getPos(); if (isImage.value && typeof position === 'number') readContext?.openImage(position); else openPreview() },
  size: setSizePreset,
 })
 </script>
@@ -97,19 +109,27 @@ useResourceContextMenu(props, {
     :style="{ width: `calc(${displayWidth}% - 12px)` }"
     :draggable="false"
     contenteditable="false"
-    @mousedown="!readOnly && startMouseDrag($event)" @click="readOnly && isImage ? openReadImage() : readOnly ? (!isVideo && openPreview()) : selectResource($event)"
+    @mousedown="!readOnly && startMouseDrag($event)" @click="readOnly && isImage ? openReadImage() : readOnly ? (!isVideo && !isAudio && openPreview()) : selectResource($event)"
     @touchstart="!readOnly && startBlockTouch($event)"
-    @dblclick.prevent.stop="!readOnly && openPreview()"
+    @dblclick.prevent.stop="!readOnly && !isAudio && openPreview()"
   >
     <div
       class="attachment-frame"
-      role="button"
-      tabindex="0"
+      :role="isAudio ? 'group' : 'button'"
+      :tabindex="isAudio ? -1 : 0"
       :aria-label="t('projects.openAttachmentDetails', { name: fileName })"
       @keydown.enter.stop.prevent="readOnly && isImage ? openReadImage() : openPreview()"
       @keydown.space.stop.prevent="readOnly && isImage ? openReadImage() : openPreview()"
     >
-      <video v-if="url && isVideo" ref="videoElement" class="video-js vjs-default-skin" playsinline controls preload="metadata"></video>
+      <div v-if="url && isAudio" class="attachment-audio" :title="fileName">
+        <span class="attachment-audio-mark" aria-hidden="true"><el-icon><Microphone /></el-icon></span>
+        <div class="attachment-audio-main">
+          <strong>{{ t('projects.audioRecorder.title') }}</strong>
+          <audio :src="url" controls preload="metadata" @loadedmetadata="readAudioDuration" @click.stop @pointerdown.stop></audio>
+        </div>
+        <span class="attachment-audio-duration">{{ durationLabel }}</span>
+      </div>
+      <video v-else-if="url && isVideo" ref="videoElement" class="video-js vjs-default-skin" playsinline controls preload="metadata"></video>
       <img v-else-if="url && isImage" class="attachment-inline-image" :src="url" :alt="fileName" draggable="false" />
       <div v-else class="attachment-file">
         <span class="attachment-file-mark">{{ mediaType === 'application/pdf' ? 'PDF' : fileName.split('.').pop()?.toUpperCase() }}</span>
@@ -165,6 +185,13 @@ useResourceContextMenu(props, {
 .project-resource-node.is-selected .attachment-frame { outline: 2px solid var(--accent); outline-offset: 2px; }
 .attachment-frame { display: grid; min-height: 64px; overflow: hidden; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-muted); cursor: inherit; }
 .attachment-inline-image { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; }
+.attachment-audio { display: flex; width: 100%; min-height: 78px; align-items: center; gap: 10px; padding: 10px 12px; text-align: left; }
+.attachment-audio-mark { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.attachment-audio-mark .el-icon { font-size: 19px; }
+.attachment-audio-main { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.attachment-audio-main strong { overflow: hidden; color: var(--ink); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-audio-main audio { display: block; width: 100%; height: 32px; }
+.attachment-audio-duration { flex: 0 0 auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .attachment-frame :deep(.video-js) { width: 100%; max-height: 70vh; aspect-ratio: 16 / 9; }
 .attachment-file { display: flex; width: 100%; min-height: 64px; align-items: center; gap: 12px; padding: 16px; color: var(--ink); text-align: left; }
 .attachment-file-mark { display: grid; width: 43px; height: 43px; flex: 0 0 43px; place-items: center; border-radius: var(--radius-control); background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }

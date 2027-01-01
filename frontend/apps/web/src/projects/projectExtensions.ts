@@ -50,6 +50,8 @@ export const ProjectAttachment = Node.create({
     return {
       storekey: { default: null }, fileName: { default: '' }, contentType: { default: '' },
       fileSize: { default: 0 }, width: { default: 100 }, layout: { default: 'original' }, shotCompleted: { default: false },
+      /** 浏览器录音的时长只用于播放卡片展示；旧附件与普通文件缺省为 0。 */
+      durationMs: { default: 0 },
     }
   },
   parseHTML() { return [{ tag: 'figure[data-project-attachment]' }] },

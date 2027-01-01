@@ -218,14 +218,15 @@ describe('策划详情编辑与预览', () => {
     expect(richText).toContain('...base,')
   })
 
-  it('旧编辑器路由重定向到策划详情，脚本入口进入预览模式，脚本页继续承载灵感库脚本', () => {
+  it('项目卡片进入笔记编辑，脚本入口进入拍摄预览，脚本页继续承载灵感库脚本', () => {
     const router = source('../router.ts')
-    expect(router).toContain("path: '/projects/:id/edit', name: 'project-editor', redirect")
+    expect(router).toContain("path: '/projects/:id/edit', name: 'project-editor', component: () => import('./views/ProjectEditorPage.vue')")
     expect(router).toContain("path: '/projects/:id', name: 'project-preview'")
     expect(router).toContain("mode: 'preview'")
     expect(router).toContain("path: '/scripts'")
     const projects = source('../views/ProjectsPage.vue')
     expect(projects).toContain("query: { mode: 'preview' }")
+    expect(projects).toContain('/projects/${record.business_id}/edit')
     const gallery = source('../views/GalleryPage.vue')
     expect(gallery).not.toContain('/projects/${projectID}/edit')
     const shootPlan = source('../views/ShootPlanPage.vue')

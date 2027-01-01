@@ -2,9 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, shallowReactive, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import type { Editor } from '@tiptap/core'
+import { NodeSelection } from '@tiptap/pm/state'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, Document, MagicStick } from '@element-plus/icons-vue'
 import ProjectDocumentEditor from '../projects/views/ProjectDocumentEditor.vue'
+import ProjectAudioRecorder from '../projects/views/ProjectAudioRecorder.vue'
 import ProjectShootingFields from '../projects/views/ProjectShootingFields.vue'
 import ProjectWorkflowPanel from '../projects/views/ProjectWorkflowPanel.vue'
 import { useI18n } from 'vue-i18n'
@@ -20,6 +22,7 @@ import { backendHealthState } from '../backendHealth'
 import { backendSupportsProjectCardDetails, projectShootingSavePayload } from '../projects/projectBackendCompatibility'
 import { fallbackProjectUploadLimit, projectUploadLimit } from '../projects/projectUploadLimit'
 import { shootingTimeLabel } from '../projects/workflowPresentation'
+import type { ProjectAudioRecording } from '../projects/audioRecording'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -68,6 +71,8 @@ let changeVersion = 0
 let saveFlight: Promise<boolean> | null = null
 let hydrating = true
 const uploadingAttachments = ref(0)
+const recorderOpen = ref(false)
+const recordingUploading = ref(false)
 
 // 仅在加载项目时更新初始正文，保存响应不能覆盖请求期间产生的新编辑。
 const initialDocument = shallowRef<Record<string, unknown>>({ type: 'doc', content: [{ type: 'paragraph' }] })
@@ -181,8 +186,46 @@ function openShootPlan() { void router.push(`/projects/${encodeURIComponent(proj
 /** 选择器加号把灵感图引用插入正文；编辑器未就绪时返回 false，避免选择器误标记已添加。 */
 function insertInspiration(item: InspirationRecord): boolean {
   if (!editor.value) return false
-  editor.value.chain().focus().insertContent({ type: 'inspirationImage', attrs: { src: `inspiration://${item.business_id}`, width: 100, layout: 'original' } }).run()
+  collapseResourceSelection()
+  editor.value.chain().focus().insertContent({ type: 'inspirationImage', attrs: { src: `inspiration://${item.business_id}`, width: 100 / 3, layout: 'small' } }).run()
   return true
+}
+
+/** 资源节点被选中时先把选区收到节点之后，避免插入录音或新图片时替换掉已选中的原图片。 */
+function collapseResourceSelection(): void {
+  const current = editor.value
+  if (!current) return
+  const selection = current.state.selection
+  if (selection instanceof NodeSelection) current.commands.setTextSelection(selection.to)
+}
+
+/**
+ * 录音先通过受控文件接口登记归属，再作为正文附件插入并保存。
+ * 返回 false 时录音对话框保留当前录音供重试；插入完成后即使自动保存稍后重试也不重复插入。
+ */
+async function insertRecording(recording: ProjectAudioRecording): Promise<boolean> {
+  if (!editor.value) return false
+  if (!recording.blob.size) { ElMessage.error(t('projects.audioRecorder.empty')); return false }
+  if (recording.blob.size > maxUploadBytes.value) { ElMessage.error(t('projects.audioRecorder.tooLarge')); return false }
+  recordingUploading.value = true
+  try {
+    const uploaded = await api.upload(recording.blob, recording.fileName)
+    if (!editor.value) return false
+    collapseResourceSelection()
+    editor.value.chain().focus().insertContent({
+      type: 'projectAttachment',
+      attrs: {
+        storekey: uploaded.storekey, fileName: recording.fileName, contentType: recording.contentType,
+        fileSize: recording.blob.size, width: 100, layout: 'original', durationMs: recording.durationMs,
+      },
+    }).run()
+    await saveNow()
+    ElMessage.success(t('projects.audioRecorder.saved'))
+    return true
+  } catch {
+    ElMessage.error(t('projects.audioRecorder.uploadFailed'))
+    return false
+  } finally { recordingUploading.value = false }
 }
 
 function extOf(name: string) { return name.toLowerCase().split('.').pop() ?? '' }
@@ -263,7 +306,7 @@ async function runUpload(job: UploadJob) {
     if (imageExtensions.has(extension)) {
       const inspiration = await createProjectInspiration(job.file, { stage: stage => setUploadStage(job, stage), progress: report, checkScope: () => checkUploadScope(job) })
       checkUploadScope(job)
-      content = { type: 'inspirationImage', attrs: { src: `inspiration://${inspiration.business_id}`, width: 100, layout: 'original' } }
+      content = { type: 'inspirationImage', attrs: { src: `inspiration://${inspiration.business_id}`, width: 100 / 3, layout: 'small' } }
     } else {
       setUploadStage(job, 'file')
       const uploaded = await api.uploadWithProgress(job.file, job.file.name, report)
@@ -329,13 +372,16 @@ watch(locale, () => {
 watch([title, manualSummary, aiAnalysis, shooting], () => scheduleSave(), { flush: 'sync' })
 watch(shooting, () => { shootingError.value = '' })
 watch(projectID, () => { if (projectID.value) void loadProject() })
-function warnPendingUploads(event: BeforeUnloadEvent) { if (uploadJobs.size || savingState.value !== 'saved') { event.preventDefault(); event.returnValue = '' } }
+function warnPendingUploads(event: BeforeUnloadEvent) { if (uploadJobs.size || recordingUploading.value || savingState.value !== 'saved') { event.preventDefault(); event.returnValue = '' } }
 onMounted(() => { window.addEventListener('beforeunload', warnPendingUploads); void loadProject(); void loadUploadLimit() })
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnPendingUploads); if (saveTimer) window.clearTimeout(saveTimer); for (const job of uploadJobs.values()) { job.complete(); if (job.previewURL) URL.revokeObjectURL(job.previewURL) }
   uploadJobs.clear() })
 /** 副作用操作复用离页前相同的排空逻辑，确保采用最后一份已保存快照而非中途修订。 */
 async function flushPendingSaves(): Promise<boolean> {
-  if (uploadingAttachments.value > 0 || uploadJobs.size > 0 || loading.value) { ElMessage.warning(t('projects.uploadPendingLeave')); return false }
+  if (uploadingAttachments.value > 0 || uploadJobs.size > 0 || recordingUploading.value || loading.value) {
+    ElMessage.warning(t(recordingUploading.value ? 'projects.audioRecorder.uploading' : 'projects.uploadPendingLeave'))
+    return false
+  }
   while (saveTimer || savingState.value === 'unsaved' || savingState.value === 'saving' || savingState.value === 'error') {
     if (saveFlight) await saveFlight
     else if (!await saveNow()) return false
@@ -364,12 +410,11 @@ onBeforeRouteLeave(async () => {
         </div>
         <el-button class="project-script-button" :icon="Document" @click="openScripts">{{ t('common.scriptBrowser') }}</el-button>
         <el-button class="project-plan-button" :icon="MagicStick" :disabled="documentIncompatible" @click="openShootPlan">{{ t('projects.shootPlan') }}</el-button>
-        <el-button class="project-mode-button" :disabled="documentIncompatible || uploadingAttachments > 0 || uploadJobs.size > 0" @click="switchMode">{{ readOnly ? t('projects.switchToEdit') : t('projects.switchToRead') }}</el-button>
+        <el-button class="project-mode-button" :disabled="documentIncompatible || uploadingAttachments > 0 || uploadJobs.size > 0 || recordingUploading" @click="switchMode">{{ readOnly ? t('projects.switchToEdit') : t('projects.switchToRead') }}</el-button>
         <span class="project-save-status" :class="`is-${savingState}`" role="status">{{ saveLabel }}</span>
         <span class="project-execution-status" :class="`status-${project.status}`">{{ t(`projects.status.${project.status}`) }}</span>
       </header>
 
-      <ProjectShootingFields v-model="shooting" :read-only="readOnly || documentIncompatible" :error="shootingError" :supports-card-details="supportsProjectCardDetails" />
       <ProjectDocumentEditor
         :key="projectID"
         :document="initialDocument"
@@ -380,14 +425,17 @@ onBeforeRouteLeave(async () => {
         @insert-inspiration="pickerOpen = true"
         @upload-attachment="attachmentInput?.click()"
         @upload-media="mediaInput?.click()"
+        @record-audio="recorderOpen = true"
         @paste-files="importFiles"
       />
+      <ProjectShootingFields v-model="shooting" :read-only="readOnly || documentIncompatible" :error="shootingError" :supports-card-details="supportsProjectCardDetails" />
       <ProjectWorkflowPanel :source="project" v-model:summary="manualSummary" v-model:analysis="aiAnalysis" :read-only="readOnly || documentIncompatible" :saving="savingState !== 'saved'" :flush="flushPendingSaves" @busy="workflowBusy = $event" @open-inspiration="pickerOpen = true" @open-media="mediaInput?.click()" />
       <input ref="mediaInput" class="hidden-file-input" type="file" multiple accept="image/*,video/*" @change="uploadFiles" />
       <input ref="attachmentInput" class="hidden-file-input" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx" @change="uploadFiles" />
     </template>
   </main>
   <ProjectInspirationPicker v-model="pickerOpen" :add="insertInspiration" />
+  <ProjectAudioRecorder v-model="recorderOpen" :upload="insertRecording" />
 </template>
 
 <style scoped>
@@ -413,7 +461,7 @@ onBeforeRouteLeave(async () => {
 .project-editor-state { display: grid; min-height: 60vh; justify-items: center; align-content: center; gap: 12px; color: var(--muted); text-align: center; }
 .project-editor-error { color: var(--danger); }
 @media (max-width: 768px) {
-  .project-editor-main.workflow-input-focused :deep(.tvp-toolbar) { visibility: hidden; pointer-events: none; }
+  .project-editor-main.workflow-input-focused :deep(.project-note-toolbar) { visibility: hidden; pointer-events: none; }
   .project-app-header { display: none; }
   .project-editor-main { width: 100%; margin: 0; padding: 16px 12px calc(96px + env(safe-area-inset-bottom)); }
   .project-editor-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; margin-bottom: 16px; }

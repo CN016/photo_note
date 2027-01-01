@@ -296,13 +296,13 @@ describe('三个策划页面适配新的加号添加入口', () => {
     expect(shootPlanPage).toContain('watch(pickerOpen, open => { if (!open) pickerRestore.value = null })')
   })
 
-  it('旧版策划编辑页：绑定 :add，编辑器未就绪返回 false', () => {
+  it('策划笔记编辑页：绑定 :add，编辑器未就绪返回 false，新图片默认小图', () => {
     expect(projectEditorPage).toContain('<ProjectInspirationPicker v-model="pickerOpen" :add="insertInspiration" />')
     expect(projectEditorPage).not.toContain('@select="insertInspiration"')
     expect(projectEditorPage).toContain('function insertInspiration(item: InspirationRecord): boolean {')
     expect(projectEditorPage).toContain('if (!editor.value) return false')
     expect(projectEditorPage).toContain('return true')
-    expect(projectEditorPage).toContain("type: 'inspirationImage', attrs: { src: `inspiration://${item.business_id}`, width: 100, layout: 'original' }")
+    expect(projectEditorPage).toContain("type: 'inspirationImage', attrs: { src: `inspiration://${item.business_id}`, width: 100 / 3, layout: 'small' }")
   })
 })
 
