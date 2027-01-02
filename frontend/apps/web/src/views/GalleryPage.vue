@@ -1490,7 +1490,7 @@ onBeforeUnmount(() => {
             <el-icon v-if="selectedImageIDs.includes(item.business_id)"><Check /></el-icon>
           </span>
           <RouterLink class="inspiration-link" @click.capture="handleGalleryImageClick($event, item)" :data-shared-transition="item.business_id" :to="`/inspirations/${item.business_id}`" :aria-label="manageMode ? t('gallery.management.selectImage', { name: item.file_name || t('gallery.untitled') }) : t('gallery.openImage', { name: item.file_name || t('gallery.untitled') })">
-            <div class="gallery-image-frame"><InspirationThumbnail :record="item" detail-transition /></div>
+            <div class="gallery-image-frame"><InspirationThumbnail :record="item" detail-transition adaptive-resolution /></div>
           </RouterLink>
         </article>
       </TransitionGroup></ContentZoom>

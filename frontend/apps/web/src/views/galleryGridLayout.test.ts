@@ -118,7 +118,7 @@ describe('图库默认网格', () => {
     expect(page).not.toContain('gridFocusFrame')
   })
 
-  it('管理勾选圆圈随缩略图尺寸缩放，图库无锚点缩略图不再创建无用的尺寸监听', () => {
+  it('管理勾选圆圈随缩略图尺寸缩放，图库大图格监听尺寸以判断是否换用原图', () => {
     const page = source('./GalleryPage.vue')
     const thumbnail = source('../components/InspirationThumbnail.vue')
     expect(page).toContain("'is-manage-mode': manageMode")
@@ -127,7 +127,7 @@ describe('图库默认网格', () => {
     expect(page).toContain('height: clamp(3px, 28cqw, 23px)')
     expect(page).toContain('.manage-selection-indicator .el-icon { font-size: clamp(2px, 15cqw, 14px); }')
     expect(page).toContain('outline: clamp(.5px, 2.6cqw, 2px) solid var(--accent)')
-    expect(thumbnail).toContain('if (element.value && props.showAnchors) {')
+    expect(thumbnail).toContain('if (element.value && (props.showAnchors || props.adaptiveResolution)) {')
   })
 
   it('清除筛选入口在缩放离开五列时显示，并把列数恢复为五列', () => {

@@ -215,11 +215,14 @@ describe('日历：标题居中、数量右侧布局与紧凑字号', () => {
     expect(calendar).not.toContain('!compact')
   })
 
-  it('以北京时间今天为最晚边界：当前月禁用下月箭头，未来日、未来月、未来年均不渲染', () => {
+  it('以北京时间今天为最晚可选边界：主日历展示完整月份，未来日灰显禁用，未来月、未来年不渲染', () => {
     expect(calendar).toContain('galleryCalendarDaysUntil,')
-    // r48：主日历按月份页渲染，每一页都调用截止到今天的网格工具，未来日期不渲染。
+    // 主日历展示完整月份，未来日期保留为灰显禁用格，不再在月初留下大片空白。
     expect(calendar).toContain('const calendarPages = computed(() => {')
-    expect(calendar).toContain('visibleCalendar: galleryCalendarDaysUntil(key, today.value).slice(0, weeks * 7)')
+    expect(calendar).toContain('visibleCalendar: galleryCalendarDays(key).slice(0, weeks * 7)')
+    expect(calendar).toContain("'is-future': day > today")
+    expect(calendar).toContain(':disabled="day > today"')
+    expect(calendar).toContain('.calendar-search-day.is-future { border-color: transparent; background: transparent; color: var(--muted); cursor: default; opacity: .58; }')
     // 可见徽标不加千分位，4 位数也可在窄格中与右侧数量并存；读屏标签仍保留完整本地化数字。
     expect(calendar).toContain("const badgeNumber = (value: number) => new Intl.NumberFormat(locale.value, { useGrouping: false }).format(value)")
     expect(calendar).toContain('const canNextMonth = computed(() => effectiveMonth.value < currentMonth.value)')
@@ -541,7 +544,7 @@ describe('图库即时展示与自动翻页', () => {
     expect(thumbnail).toContain('function previewImageLoaded(event: Event): void')
     expect(thumbnail).toContain('previewReady.value = true')
     expect(thumbnail).toContain('@load="previewImageLoaded"')
-    expect(thumbnail).toContain('v-if="!previewReady && !detailReady && !failed"')
+    expect(thumbnail).toContain('v-if="!previewReady && !detailReady && !highResReady && !failed"')
     const resetBody = sliceBetween(thumbnail, 'function resetImages()', 'watch(() =>')
     expect(resetBody).toContain('previewReady.value = false')
   })

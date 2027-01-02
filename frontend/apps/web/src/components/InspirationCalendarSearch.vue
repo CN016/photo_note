@@ -7,6 +7,7 @@ import { api } from '../api/client'
 import type { InspirationDay, InspirationFacet, InspirationGoalStatus, InspirationLibraryFilters } from '../api/types'
 import { useAuthStore } from '../stores/auth'
 import {
+  galleryCalendarDays,
   galleryCalendarDaysUntil,
   galleryCalendarWeekCount,
   galleryChinaDay,
@@ -150,7 +151,8 @@ const calendarPages = computed(() => {
       key,
       weeks,
       compact: weeks >= 6,
-      visibleCalendar: galleryCalendarDaysUntil(key, today.value).slice(0, weeks * 7),
+      // 主日历展示完整月份：未来日期灰显且不可选，不再在月初留下大片空白。
+      visibleCalendar: galleryCalendarDays(key).slice(0, weeks * 7),
     }
   })
 })
@@ -986,7 +988,8 @@ onBeforeUnmount(() => {
                 v-if="day"
                 type="button"
                 class="calendar-search-day"
-                :class="{ today: day === today, selected: selectedDate === day, 'is-goal-met': dayGoalMet(day, page.key) }"
+                :class="{ today: day === today, selected: selectedDate === day, 'is-future': day > today, 'is-goal-met': dayGoalMet(day, page.key) }"
+                :disabled="day > today"
                 :aria-label="dayLabel(day, page.key)"
                 :aria-pressed="selectedDate === day"
                 :aria-current="day === today ? 'date' : undefined"
@@ -1214,6 +1217,10 @@ onBeforeUnmount(() => {
 .calendar-search-day:hover { border-color: color-mix(in srgb, var(--accent) 34%, var(--line)); background: var(--surface-soft); }
 .calendar-search-day.today { border-color: var(--accent); }
 .calendar-search-day.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.calendar-search-day.is-future { border-color: transparent; background: transparent; color: var(--muted); cursor: default; opacity: .58; }
+.calendar-search-day.is-future:hover { border-color: transparent; background: transparent; }
+.calendar-search-day.is-future .calendar-search-day-head strong { color: var(--muted); font-weight: 500; }
+.calendar-search-day.is-future .calendar-search-lunar { color: var(--muted); }
 .calendar-search-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
 .calendar-search-day-head { display: flex; min-width: 0; align-items: center; }
 .calendar-search-day-head strong { color: var(--ink); font-size: 10.5px; font-weight: 550; line-height: 1; }
