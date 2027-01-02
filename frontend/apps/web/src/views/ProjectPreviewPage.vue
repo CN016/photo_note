@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, Calendar, EditPen, Picture, Plus, Upload, View } from '@element-plus/icons-vue'
+import { ArrowLeft, Calendar, EditPen, Notebook, Picture, Plus, Upload, View } from '@element-plus/icons-vue'
 import { api } from '../api/client'
 import type { InspirationRecord, ProjectRecord, ProjectSaveInput } from '../api/types'
 import { backendHealthState } from '../backendHealth'
@@ -117,17 +117,25 @@ function goBack(): void {
   void router.push('/projects')
 }
 
-/** 从笔记编辑进入拍摄预览时切到 mode=preview；预览态的“编辑”返回笔记编辑页。 */
+/** 脚本编辑与只读预览共用脚本卡片；切到预览前先排空块内待保存文字。 */
 async function togglePreviewMode(): Promise<void> {
-  if (previewMode.value) {
-    await router.replace(`/projects/${encodeURIComponent(projectID.value)}/edit`)
-    return
+  if (editMode.value) {
+    const saved = await flushAllSaves()
+    if (!saved) return
   }
-  const saved = await flushAllSaves()
-  if (!saved) return
   const query = { ...route.query }
-  query.mode = 'preview'
+  if (previewMode.value) delete query.mode
+  else query.mode = 'preview'
   await router.replace({ query })
+}
+
+/** 笔记与录音是独立入口，保留文字、图片附件和录音的连续记录体验。 */
+async function openNoteEditor(): Promise<void> {
+  if (editMode.value) {
+    const saved = await flushAllSaves()
+    if (!saved) return
+  }
+  await router.push({ name: 'project-editor', params: { id: projectID.value }, query: { from: 'preview' } })
 }
 
 function showHeart(): void {
@@ -563,6 +571,10 @@ onBeforeUnmount(() => {
           <button type="button" class="project-preview-action" @click="togglePreviewMode">
             <el-icon aria-hidden="true"><EditPen v-if="previewMode" /><View v-else /></el-icon>
             <span>{{ previewMode ? t('projectPreview.edit') : t('projectPreview.preview') }}</span>
+          </button>
+          <button v-if="editMode" type="button" class="project-preview-action" @click="openNoteEditor">
+            <el-icon aria-hidden="true"><Notebook /></el-icon>
+            <span>{{ t('projectPreview.noteEditor') }}</span>
           </button>
         </div>
       </header>

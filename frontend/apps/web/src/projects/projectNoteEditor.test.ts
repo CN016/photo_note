@@ -32,17 +32,35 @@ describe('策划笔记编辑：文字、图片、录音与锚点', () => {
     expect(formatRecordingDuration(Number.NaN)).toBe('0:00')
   })
 
-  it('项目卡片和新建项目进入笔记编辑，拍摄模式仍进入原脚本预览', () => {
+  it('项目卡片和新建项目进入脚本卡片编辑，笔记编辑与拍摄预览各有独立入口', () => {
     const router = source('../router.ts')
     const projects = source('../views/ProjectsPage.vue')
     const preview = source('../views/ProjectPreviewPage.vue')
     expect(router).toContain("path: '/projects/:id/edit', name: 'project-editor', component: () => import('./views/ProjectEditorPage.vue')")
-    expect(projects).toContain('router.push(`/projects/${project.business_id}/edit`)')
-    expect(projects).toContain('router.push(`/projects/${record.business_id}/edit`)')
-    expect(projects).toContain(':to="`/projects/${record.business_id}/edit`"')
+    expect(projects).toContain('router.push(`/projects/${project.business_id}`)')
+    expect(projects).toContain('router.push(`/projects/${record.business_id}`)')
+    expect(projects).not.toContain(':to="`/projects/${record.business_id}/edit`"')
     expect(projects).toContain(':to="{ name: \'project-preview\', params: { id: record.business_id }, query: { mode: \'preview\' } }"')
-    expect(preview).toContain('router.replace(`/projects/${encodeURIComponent(projectID.value)}/edit`)')
+    expect(preview).toContain("router.push({ name: 'project-editor', params: { id: projectID.value }, query: { from: 'preview' } })")
     expect(preview).toContain("query.mode = 'preview'")
+  })
+
+  it('脚本卡片把图片、备注和锚点放在同一个框里，拖拽换位移动整块', () => {
+    const page = source('../views/ProjectPreviewPage.vue')
+    const block = source('../components/ProjectScriptBlock.vue')
+    const pager = source('../components/ProjectScriptPager.vue')
+    expect(page).toContain('<ProjectScriptPager')
+    expect(page).toContain(':edit-mode="editMode"')
+    expect(page).toContain('@reorder="handleReorderImages"')
+    expect(block).toContain('<article class="project-script-block"')
+    expect(block).toContain('class="project-script-block-copy"')
+    expect(block).toContain('class="project-script-image"')
+    expect(block).toContain('<InspirationThumbnail v-if="record" :record="record" show-anchors fit="contain" />')
+    expect(block).toContain("@update:model-value=\"emit('update-note', $event)\"")
+    expect(block).toContain("@update:model-value=\"emit('update-anchor', anchor.rawIndex, $event)\"")
+    expect(pager).toContain(':data-script-index="pageStart(page) + offset"')
+    expect(pager).toContain("emit('reorder', from, to)")
+    expect(page).toContain('swapProjectImageNodes')
   })
 
   it('笔记编辑提供录音入口，上传为受控附件后插入正文并支持播放', () => {

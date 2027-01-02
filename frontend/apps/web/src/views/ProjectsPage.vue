@@ -148,7 +148,7 @@ async function createProject() {
     }
     const project = await api.createProject(input)
     dialogOpen.value = false
-    await router.push(`/projects/${project.business_id}/edit`)
+    await router.push(`/projects/${project.business_id}`)
   } catch (error) {
     shootingError.value = error instanceof ApiError && String(error.details?.field ?? '').startsWith('shooting') ? t('projects.shooting.invalid') : ''
     ElMessage.error(shootingError.value || t('projects.saveError'))
@@ -276,7 +276,7 @@ function suppressCardClick(event: MouseEvent) {
 function openProjectEditFromCard(event: MouseEvent, record: ProjectSummary) {
   const target = event.target instanceof Element ? event.target : null
   if (target?.closest('button, a, .project-card-menu')) return
-  void router.push(`/projects/${record.business_id}/edit`)
+  void router.push(`/projects/${record.business_id}`)
 }
 
 /** 列表删除经确认后调用项目软删除接口；服务端保留历史灵感图和附件引用关系。 */
@@ -405,7 +405,7 @@ onBeforeUnmount(() => {
     <section v-else-if="records.length" class="projects-grid" :aria-label="t('projects.title')" @click.capture="suppressCardClick">
       <article v-for="record in records" :key="record.business_id" class="project-card" @click="openProjectEditFromCard($event, record)" @pointerdown="cardPressStart($event, record)" @pointermove="cardPressMove" @pointerup="cancelCardPress" @pointercancel="cancelCardPress" @pointerleave="cancelCardPress" @contextmenu.prevent>
         <div class="project-card-head">
-          <RouterLink class="project-card-link" :data-shared-transition="record.business_id" :to="`/projects/${record.business_id}/edit`">
+          <RouterLink class="project-card-link" :data-shared-transition="record.business_id" :to="`/projects/${record.business_id}`">
             <strong>{{ record.title }}</strong>
           </RouterLink>
           <el-dropdown class="project-card-menu" trigger="click" @command="handleProjectCommand($event, record)">

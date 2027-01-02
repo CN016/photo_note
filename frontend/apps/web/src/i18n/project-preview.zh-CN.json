@@ -3,6 +3,7 @@
   "back": "返回拍摄策划列表",
   "edit": "编辑",
   "preview": "预览",
+  "noteEditor": "笔记",
   "loading": "正在加载…",
   "loadError": "无法读取拍摄策划，请稍后重试。",
   "retry": "重试",
