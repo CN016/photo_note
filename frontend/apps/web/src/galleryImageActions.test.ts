@@ -53,11 +53,11 @@ describe('灵感库长按单图与批量操作', () => {
     expect(page).toContain('.gallery-manage-actions button .el-icon { font-size: 21px; }')
   })
 
-  it('批量悬浮栏采用 iPhone 底部工具栏的胶囊材质、系统色与圆形按压比例', () => {
+  it('批量悬浮栏采用 iPhone 底部工具栏的胶囊材质、靛蓝色与圆形按压比例', () => {
     const bar = source('./views/GalleryPage.vue')
-    expect(bar).toContain('--manage-bar-blue: #007aff; --manage-bar-red: #ff3b30;')
+    expect(bar).toContain('--manage-bar-blue: #4f5ff2; --manage-bar-red: #ff5b6e;')
     expect(bar).toContain(":root[data-theme='dark'] .gallery-manage-bar")
-    expect(bar).toContain('--manage-bar-blue: #0a84ff; --manage-bar-red: #ff453a;')
+    expect(bar).toContain('--manage-bar-blue: #8a94ff; --manage-bar-red: #ff8a96;')
     expect(bar).toContain('height: 62px;')
     expect(bar).toContain('border-radius: 31px;')
     expect(bar).toContain("-webkit-backdrop-filter: blur(28px) saturate(180%) !important; backdrop-filter: blur(28px) saturate(180%) !important;")

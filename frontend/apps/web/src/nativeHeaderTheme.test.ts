@@ -11,8 +11,8 @@ const shell = source('../../../apps/android/native/app/src/main/java/love/imcn01
 
 describe('r62 状态栏纯色跟随头部', () => {
   it('浅色和深色头部主色都由主题令牌提供，浏览器主题条也读取同一颜色', () => {
-    expect(themeStyles).toContain('--app-header-color: #ffffff;')
-    expect(themeStyles).toContain('--app-header-color: #000000;')
+    expect(themeStyles).toContain('--app-header-color: #F3F4FB;')
+    expect(themeStyles).toContain('--app-header-color: #0E1019;')
     expect(theme).toContain("getPropertyValue('--app-header-color')")
     expect(theme).toContain('headerColor || pageColor')
   })

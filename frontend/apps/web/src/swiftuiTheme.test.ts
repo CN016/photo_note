@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8')
 
-describe('全站 SwiftUI / #009AFF 主题层', () => {
+describe('全站 SwiftUI / 淡紫灰画布与靛蓝主题层', () => {
   it('在玻璃、详情和 refined-ui 之后加载', () => {
     const main = source('src/main.ts')
     const glass = main.indexOf("import './glass.css'")
@@ -17,7 +17,7 @@ describe('全站 SwiftUI / #009AFF 主题层', () => {
     expect(swiftui).toBeGreaterThan(refined)
   })
 
-  it('覆盖全部浅色色盘、暗色主题、系统字体、白色背景与 #009AFF 强调令牌', () => {
+  it('覆盖全部浅色色盘、暗色主题、系统字体、淡紫灰画布与靛蓝强调令牌', () => {
     const theme = source('src/swiftui-theme.css')
     for (const token of [
       "data-theme='light'",
@@ -25,43 +25,46 @@ describe('全站 SwiftUI / #009AFF 主题层', () => {
       "data-theme='dark'",
       '--font-ui: -apple-system, BlinkMacSystemFont',
       '--font-editorial:',
-      '--iris: #009AFF',
-      '--page: #ffffff',
-      '--page: #000000',
-      '--app-header-color: #ffffff',
-      '--app-header-color: #000000',
-      '--accent: #009AFF',
-      '--accent-hover: #008AE6',
-      '--accent-pressed: #007ACC',
-      '--accent-soft: #E6F5FF',
-      '--accent-ink: #04131F',
-      '--button-bg: #009AFF',
-      '--button-ink: #04131F',
-      '--focus: #009AFF',
+      '--iris: #4F5FF2',
+      '--page: #F3F4FB',
+      '--page: #0E1019',
+      '--app-header-color: #F3F4FB',
+      '--app-header-color: #0E1019',
+      '--accent: #4F5FF2',
+      '--accent: #8A94FF',
+      '--accent-hover: #4454E6',
+      '--accent-pressed: #3948D6',
+      '--accent-soft: #E8EAFF',
+      '--accent-ink: #FFFFFF',
+      '--button-bg: #4F5FF2',
+      '--button-ink: #FFFFFF',
+      '--focus: #4F5FF2',
       '--on-accent: #ffffff',
-      '--radius-control: 12px',
-      '--radius-card: 22px',
-      '--chart-1: #009AFF',
-      '--accent-hover: #33ADFF',
-      '--accent-pressed: #008AE6',
-      '--accent-soft: rgb(0 154 255 / 24%)',
-      '--button-bg-hover: #33ADFF',
-      '--button-bg-pressed: #008AE6',
-      '--focus: #009AFF',
-      '--chart-1: #009AFF',
+      '--radius-control: 14px',
+      '--radius-card: 26px',
+      '--chart-1: #4F5FF2',
+      '--accent-hover: #A0A8FF',
+      '--accent-pressed: #6F7CF5',
+      '--accent-soft: rgb(91 108 255 / 22%)',
+      '--button-bg-hover: #4454E6',
+      '--button-bg-pressed: #3948D6',
+      '--focus: #8A94FF',
+      '--chart-1: #8A94FF',
       '--el-radio-button-checked-text-color: var(--accent-ink)',
-      '--glass-bg: #ffffff',
+      '--glass-bg: #FFFFFF',
     ]) expect(theme).toContain(token)
     for (const stale of [
+      '--accent: #009AFF',
       '--accent: #007AFF',
       '--accent: #5565DF',
       '--accent: #8A96F2',
-      '--accent: #5060d4',
-      '--accent: #b1b9ff',
+      '--button-bg: #009AFF',
       '--button-bg: #5565DF',
       '--button-bg: #007AFF',
+      '--focus: #009AFF',
       '--focus: #5565DF',
       '--focus: #007AFF',
+      '--chart-1: #009AFF',
       '--chart-1: #5565DF',
       '--chart-1: #007AFF',
     ]) expect(theme).not.toContain(stale)
@@ -77,8 +80,10 @@ describe('全站 SwiftUI / #009AFF 主题层', () => {
     expect(theme).toContain('body .icon-button,')
     expect(theme).toContain('width: 36px; height: 36px; min-width: 36px; min-height: 36px;')
     expect(theme).toContain('body .mobile-navigation-bar')
-    expect(theme).toContain('border-radius: 0 !important;')
-    expect(theme).toContain('bottom: 0 !important;')
+    expect(theme).toContain('border-radius: 32px !important;')
+    expect(theme).toContain('bottom: calc(10px + env(safe-area-inset-bottom)) !important;')
+    expect(theme).toContain('body .mobile-navigation-bar .mobile-nav { height: 48px; gap: 0; }')
+    expect(theme).toContain('body .mobile-navigation-bar .mobile-nav-item > .mobile-nav-label')
     expect(theme).toContain('body .app-navigation .nav-item.active')
     expect(theme).toContain('.el-input__wrapper')
     expect(theme).toContain('body .auth-art')

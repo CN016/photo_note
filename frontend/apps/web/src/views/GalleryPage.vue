@@ -1557,7 +1557,7 @@ onBeforeUnmount(() => {
 .gallery-grid-zoom { display: block; }
 .gallery-load-sentinel { width: 100%; height: 1px; }
 .gallery-skeleton-grid { margin: 6px 0 0; pointer-events: none; }
-.gallery-skeleton-card { position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--gallery-thumbnail-radius, 3px); background: var(--surface-muted); }
+.gallery-skeleton-card { position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--gallery-thumbnail-radius, 12px); background: var(--surface-muted); }
 .gallery-skeleton-card::after { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--ink) 10%, transparent) 45%, transparent 70%); content: ''; transform: translateX(-100%); animation: gallery-skeleton-shimmer 1.4s ease-in-out infinite; }
 @keyframes gallery-skeleton-shimmer { to { transform: translateX(100%); } }
 .gallery-workspace > .workspace-footer { padding-top: 10px; padding-bottom: 12px; }
@@ -1585,7 +1585,7 @@ onBeforeUnmount(() => {
 .gallery-manage-bar {
   --manage-bar-bg: rgb(255 255 255 / 78%); --manage-bar-bg-solid: #fff;
   --manage-bar-label: #1c1c1e; --manage-bar-secondary: #8e8e93;
-  --manage-bar-blue: #007aff; --manage-bar-red: #ff3b30;
+  --manage-bar-blue: #4f5ff2; --manage-bar-red: #ff5b6e;
   --manage-bar-hover: rgb(118 118 128 / 12%); --manage-bar-press: rgb(118 118 128 / 18%);
   --manage-bar-separator: rgb(60 60 67 / 14%); --manage-bar-border: rgb(0 0 0 / 6%);
   --manage-bar-edge: rgb(255 255 255 / 68%);
@@ -1599,7 +1599,7 @@ onBeforeUnmount(() => {
 :root[data-theme='dark'] .gallery-manage-bar {
   --manage-bar-bg: rgb(28 28 30 / 78%); --manage-bar-bg-solid: #1c1c1e;
   --manage-bar-label: rgb(255 255 255 / 92%); --manage-bar-secondary: #98989d;
-  --manage-bar-blue: #0a84ff; --manage-bar-red: #ff453a;
+  --manage-bar-blue: #8a94ff; --manage-bar-red: #ff8a96;
   --manage-bar-hover: rgb(255 255 255 / 10%); --manage-bar-press: rgb(255 255 255 / 16%);
   --manage-bar-separator: rgb(255 255 255 / 12%); --manage-bar-border: rgb(255 255 255 / 12%);
   --manage-bar-edge: rgb(255 255 255 / 14%);
@@ -1649,24 +1649,24 @@ onBeforeUnmount(() => {
 .gallery-side-nav.dragging { opacity: 1; cursor: grabbing; }
 .gallery-side-nav-thumb { position: absolute; top: 0; right: 4px; width: 7px; height: 18px; border-radius: 999px; background: var(--surface-overlay); box-shadow: 0 1px 3px rgb(0 0 0 / 22%), 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); transition: width .16s ease, right .16s ease, box-shadow .16s ease; pointer-events: none; }
 .gallery-side-nav.dragging .gallery-side-nav-thumb { right: 3px; width: 9px; box-shadow: 0 2px 7px rgb(0 0 0 / 28%), 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); }
-.inspiration-card { position: relative; border-radius: var(--gallery-thumbnail-radius, 3px); scroll-margin-top: 78px; -webkit-touch-callout: none; }
+.inspiration-card { position: relative; border-radius: var(--gallery-thumbnail-radius, 12px); scroll-margin-top: 78px; -webkit-touch-callout: none; }
 @media (prefers-reduced-motion: reduce) { .gallery-grid-move, .gallery-manage-bar-enter-active, .gallery-manage-bar-leave-active { transition: none; } .inspiration-card.is-focus-reveal { animation: none; } .gallery-skeleton-card::after { animation: none; } }
 @media (prefers-reduced-transparency: reduce) {
   .gallery-manage-bar { background: var(--manage-bar-bg-solid); -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 }
 .inspiration-card img { -webkit-user-drag: none; }
 .inspiration-card:focus-visible { outline: none; }
-.inspiration-card :deep(.thumbnail-frame) { aspect-ratio: 2 / 3; border: 0 !important; border-radius: var(--gallery-thumbnail-radius, 3px) !important; background: transparent !important; box-shadow: none !important; }
+.inspiration-card :deep(.thumbnail-frame) { aspect-ratio: 2 / 3; border: 0 !important; border-radius: var(--gallery-thumbnail-radius, 12px) !important; background: transparent !important; box-shadow: none !important; }
 .inspiration-grid.is-dense .inspiration-card :deep(.thumbnail-frame), .inspiration-grid.is-dense .inspiration-card :deep(.thumbnail-image), .inspiration-grid.is-dense .gallery-image-frame { border-radius: 0 !important; }
 .inspiration-card:hover :deep(.thumbnail-frame), .inspiration-card:focus-within :deep(.thumbnail-frame) { border: 0 !important; box-shadow: none !important; }
 .inspiration-card:focus-visible :deep(.thumbnail-frame) { outline: 3px solid var(--focus); outline-offset: 3px; }
-.gallery-image-frame { position: relative; border: 0 !important; border-radius: var(--gallery-thumbnail-radius, 3px); background: transparent !important; box-shadow: none !important; }
+.gallery-image-frame { position: relative; border: 0 !important; border-radius: var(--gallery-thumbnail-radius, 12px); background: transparent !important; box-shadow: none !important; }
 .inspiration-card:hover .gallery-image-frame, .inspiration-card:focus-within .gallery-image-frame { box-shadow: none !important; }
 .gallery-image-note { overflow: hidden; margin: 0; padding: 7px 2px 2px; color: var(--ink); font-size: 13px; line-height: 1.5; white-space: nowrap; text-overflow: ellipsis; }
 @media (max-width: 768px) {
   .gallery-page-heading { position: static; width: auto; height: 44px; margin: 0; padding: 0; overflow: visible; clip: auto; white-space: normal; }
   .gallery-main { width: calc(100% - 12px); padding: 4px 0 calc(112px + env(safe-area-inset-bottom)) !important; }
-  .gallery-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
+  .gallery-main { padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
   .gallery-create-fab :deep(.create-fab) { bottom: calc(78px + env(safe-area-inset-bottom)); }
   /* 结果统计与排序行收紧为 32px 可视高度，减少搜索框与图片网格之间的空白。 */
   .gallery-meta { margin: 2px 0 3px; min-height: 28px; }
@@ -1678,11 +1678,11 @@ onBeforeUnmount(() => {
   .gallery-manage-actions button { min-height: 44px; justify-content: center; padding: 0; }
   .gallery-manage-actions button .el-icon { font-size: 21px; }
   .gallery-manage-bar-enter-from, .gallery-manage-bar-leave-to { transform: translateY(12px); }
-  .inspiration-grid { gap: 3px; }
+  .inspiration-grid { gap: var(--gallery-mobile-grid-gap, 6px); }
   .inspiration-grid.is-dense { gap: 0; }
   /* 结果行上移后，滚动滑块固定在 42% 处会压住排序箭头；移动端下移到图片区域（至少从网格顶部开始）。 */
   .gallery-side-nav { top: max(52%, 424px); right: 0; }
-  .inspiration-card :deep(.thumbnail-frame) { border-radius: var(--gallery-thumbnail-radius, 3px) !important; }
+  .inspiration-card :deep(.thumbnail-frame) { border-radius: var(--gallery-thumbnail-radius, 12px) !important; }
 }
 /* 高度不足时没有足够空间把滑块放在图片区域，隐藏自定义滑块，保留系统滚动，避免遮挡控件。 */
 @media (max-width: 768px) and (max-height: 639px) {

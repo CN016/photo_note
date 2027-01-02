@@ -6,6 +6,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, ArrowRight, Calendar, Camera, Check, Close, Delete, Files, Location, More, Search, UploadFilled, User, VideoCamera } from '@element-plus/icons-vue'
 import ProjectCalendarSearch from '../components/ProjectCalendarSearch.vue'
+import ProjectCoverImage from '../components/ProjectCoverImage.vue'
 import ProjectShootingFields from '../projects/views/ProjectShootingFields.vue'
 import { api } from '../api/client'
 import { ApiError, type PageResult, type ProjectSaveInput, type ProjectShooting, type ProjectShotStatus, type ProjectSummary } from '../api/types'
@@ -404,6 +405,8 @@ onBeforeUnmount(() => {
     <div v-else-if="failed" class="projects-status projects-error"><p>{{ t('projects.loadError') }}</p><el-button @click="loadProjects">{{ t('common.retry') }}</el-button></div>
     <section v-else-if="records.length" class="projects-grid" :aria-label="t('projects.title')" @click.capture="suppressCardClick">
       <article v-for="record in records" :key="record.business_id" class="project-card" @click="openProjectEditFromCard($event, record)" @pointerdown="cardPressStart($event, record)" @pointermove="cardPressMove" @pointerup="cancelCardPress" @pointercancel="cancelCardPress" @pointerleave="cancelCardPress" @contextmenu.prevent>
+        <ProjectCoverImage class="project-card-cover" :storekey="record.cover_image_key" :emoji="record.cover_emoji" :label="record.title" />
+        <div class="project-card-body">
         <div class="project-card-head">
           <RouterLink class="project-card-link" :data-shared-transition="record.business_id" :to="`/projects/${record.business_id}/edit`">
             <strong>{{ record.title }}</strong>
@@ -435,6 +438,7 @@ onBeforeUnmount(() => {
             <span class="project-progress-count">{{ record.shot_done }}/{{ record.shot_total }}</span>
           </div>
           <RouterLink class="project-card-start" :to="{ name: 'project-preview', params: { id: record.business_id }, query: { mode: 'preview' } }" :aria-label="t('projects.shootingMode')"><el-icon><VideoCamera /></el-icon><span>{{ t('projects.shootingMode') }}</span></RouterLink>
+        </div>
         </div>
       </article>
     </section>
@@ -472,7 +476,7 @@ onBeforeUnmount(() => {
 .projects-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
 .projects-heading h1 { margin: 0; color: var(--ink); font-size: clamp(28px, 3vw, 36px); font-weight: 700; letter-spacing: -.03em; line-height: 1.12; }
 .projects-search { max-width: 520px; margin: 0 0 8px; }
-.projects-search :deep(.el-input__wrapper) { min-height: 36px; padding: 1px 12px; border-radius: 14px !important; background: var(--surface) !important; box-shadow: inset 0 0 0 1px var(--line) !important; }
+.projects-search :deep(.el-input__wrapper) { min-height: 40px; padding: 1px 14px; border-radius: 18px !important; background: var(--surface) !important; box-shadow: var(--soft-shadow) !important; }
 .projects-search :deep(.el-input__inner) { height: 32px; font-size: 12.5px; }
 .projects-search :deep(.el-input__prefix) { font-size: 15px; }
 /* 日历位于标题区之后、状态筛选之前；与灵感库日历同款圆角卡片，仅页面外层控制上下间距。 */
@@ -484,12 +488,12 @@ onBeforeUnmount(() => {
 .project-date-chip .el-icon { flex: 0 0 auto; font-size: 15px; }
 .project-date-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .project-list-note { margin: -4px 0 8px; color: var(--muted); font-size: 11px; line-height: 1.35; }
-.project-status-filters { display: flex; width: min(100%, 460px); min-height: 30px; align-items: center; gap: 2px; margin: 0 0 6px; padding: 0; border-bottom: 1px solid var(--line); }
-.project-status-filters button { --status-tone: var(--accent); position: relative; display: inline-flex; flex: 0 0 auto; min-width: 0; min-height: 30px; align-items: center; justify-content: center; gap: 5px; padding: 0 11px; border: 0; border-radius: 8px 8px 0 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; transition: color .18s ease; }
-.project-status-filters button:first-child { padding-left: 2px; }
+.project-status-filters { display: flex; width: min(100%, 460px); min-height: 38px; align-items: center; gap: 2px; margin: 0 0 10px; padding: 3px; border: 0; border-radius: 18px; background: var(--surface-soft); }
+.project-status-filters button { --status-tone: var(--accent); position: relative; display: inline-flex; flex: 1 1 0; min-width: 0; min-height: 32px; align-items: center; justify-content: center; gap: 5px; padding: 0 10px; border: 0; border-radius: 14px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transition: color .18s ease, background-color .18s ease, box-shadow .18s ease; }
+.project-status-filters button:first-child { padding-left: 10px; }
 .project-status-filters button:hover { color: var(--ink); }
-.project-status-filters button[aria-pressed=true] { color: var(--ink); font-weight: 600; }
-.project-status-filters button[aria-pressed=true]::after { content: ''; position: absolute; bottom: -1px; left: 50%; width: 20px; height: 2px; margin-left: -10px; border-radius: 999px; background: var(--status-tone); }
+.project-status-filters button[aria-pressed=true] { color: var(--ink); font-weight: 700; background: var(--surface); box-shadow: 0 4px 12px rgb(76 85 148 / 10%); }
+.project-status-filters button[aria-pressed=true]::after { content: none; }
 .project-status-filters button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .project-status-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--status-tone); filter: saturate(1.65) brightness(1.16); opacity: .94; }
 .project-status-filters button[aria-pressed=true] .project-status-dot { opacity: 1; }
@@ -498,9 +502,11 @@ onBeforeUnmount(() => {
 .project-status-filters .is-unfinished { --status-tone: var(--danger); }
 .project-status-filters .is-in_progress { --status-tone: var(--warning); }
 .project-status-filters .is-completed { --status-tone: var(--success); }
-.projects-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
-.project-card { display: flex; min-width: 0; flex-direction: column; padding: 8px 10px 6px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 3%); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: box-shadow .2s ease, transform .2s ease; }
-.project-card:hover { box-shadow: 0 2px 8px rgb(0 0 0 / 6%); }
+.projects-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.project-card { display: flex; min-width: 0; flex-direction: row; align-items: flex-start; gap: 14px; padding: 14px; border: 1px solid transparent; border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: box-shadow .2s ease, transform .2s ease; }
+.project-card:hover { box-shadow: 0 16px 40px rgb(76 85 148 / 12%), 0 3px 8px rgb(76 85 148 / 5%); }
+.project-card :deep(.project-cover-image) { width: 74px; height: 74px; flex-basis: 74px; border-radius: 18px; font-size: 34px; }
+.project-card-body { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; }
 .project-card-head { display: flex; min-width: 0; min-height: 16px; align-items: center; gap: 4px; }
 .project-card-link { display: flex; min-width: 0; flex: 1; align-items: center; color: inherit; text-decoration: none; }
 .project-card-link strong { min-width: 0; overflow: hidden; color: var(--ink); font-size: 14.5px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
@@ -554,26 +560,27 @@ onBeforeUnmount(() => {
   .projects-heading h1 { position: absolute; top: 50%; left: 50%; max-width: calc(100% - 96px); overflow: hidden; font-size: 26px; text-overflow: ellipsis; white-space: nowrap; transform: translate(-50%, -50%); }
   .projects-heading { margin-bottom: 6px; }
   .projects-search { margin: 0 0 6px; }
-  .projects-search :deep(.el-input__wrapper) { min-height: 34px; padding: 1px 10px; border-radius: 13px !important; }
-  .projects-search :deep(.el-input__inner) { height: 32px; font-size: 12px; }
+  .projects-search :deep(.el-input__wrapper) { min-height: 38px; padding: 1px 12px; border-radius: 17px !important; }
+  .projects-search :deep(.el-input__inner) { height: 34px; font-size: 12.5px; }
   .projects-calendar { margin: 0 0 6px; }
   .project-date-filter { margin: 0 0 6px; }
   .project-date-chip { min-height: 28px; padding: 0 10px; }
-  .project-status-filters { width: 100%; margin: 0 0 5px; }
-  .project-status-filters button { flex: 1 1 0; min-height: 30px; gap: 4px; padding: 0 4px; font-size: 11.5px; }
+  .project-status-filters { width: 100%; margin: 0 0 10px; }
+  .project-status-filters button { flex: 1 1 0; min-height: 32px; gap: 4px; padding: 0 4px; font-size: 11.5px; }
   .project-status-filters button:first-child { padding-left: 4px; }
-  /* 项目卡压紧为四行：标题、内容与人物、时间与地点、底栏；空行整行省略。 */
-  .projects-grid { grid-template-columns: 1fr; gap: 5px; }
-  .project-card { padding: 6px 8px 5px 10px; border-radius: 13px; }
-  .project-card-head { min-height: 16px; gap: 2px; }
-  .project-card-link strong { font-size: 13.5px; line-height: 1.2; }
-  .project-card-menu { margin: -14px -8px -14px 0; }
+  /* 项目卡改为参考图式单列：左侧封面，右侧标题/信息/进度与开始拍摄。 */
+  .projects-grid { grid-template-columns: 1fr; gap: 12px; }
+  .project-card { padding: 12px; gap: 12px; border-radius: var(--radius-card); }
+  .project-card :deep(.project-cover-image) { width: 68px; height: 68px; flex-basis: 68px; border-radius: 16px; font-size: 31px; }
+  .project-card-head { min-height: 20px; gap: 2px; }
+  .project-card-link strong { font-size: 15.5px; line-height: 1.25; }
+  .project-card-menu { margin: -8px -6px -8px 0; }
   .project-card-menu :deep(.el-button) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  .project-card-details { gap: 1px 12px; margin-top: 2px; font-size: 10.5px; line-height: 1.25; }
+  .project-card-details { gap: 2px 12px; margin-top: 4px; font-size: 11px; line-height: 1.3; }
   .project-card-schedule-meta { margin-top: 2px; }
   .project-card-detail { gap: 3px; }
   .project-card-detail .el-icon { font-size: 11px; }
-  .project-card-footer { min-height: 22px; gap: 6px; margin-top: 2px; }
+  .project-card-footer { min-height: 24px; gap: 6px; margin-top: 6px; }
   .project-progress-row { gap: 4px; }
   .project-progress-count { font-size: 9px; }
   .project-shot-status { min-height: 22px; gap: 3px; padding: 0 6px 0 5px; font-size: 10px; }

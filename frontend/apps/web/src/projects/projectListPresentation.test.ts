@@ -6,16 +6,17 @@ const page = source('../views/ProjectsPage.vue')
 const zh = JSON.parse(source('../i18n/projects.zh-CN.json')) as Record<string, unknown>
 const en = JSON.parse(source('../i18n/projects.en-US.json')) as Record<string, unknown>
 
-describe('项目列表紧凑信息卡与轻量状态筛选', () => {
-  it('状态筛选用文字、语义色点和底部指示线，不再使用厚重的胶囊底板', () => {
+describe('项目列表图文卡与胶囊状态筛选', () => {
+  it('状态筛选使用浅紫灰分段胶囊、白色选中片与语义色点', () => {
     expect(page).toContain("const shotStatuses: ProjectShotStatus[] = ['unfinished', 'in_progress', 'completed']")
     expect(page).toContain('class="project-status-filters"')
     expect(page).toContain('class="project-status-dot"')
     expect(page).toContain('class="is-all"')
     expect(page).toContain(':aria-pressed="activeShotStatus === status"')
     expect(page).toContain('projects.shotStatus.${status}')
-    expect(page).toContain('.project-status-filters button[aria-pressed=true] { color: var(--ink); font-weight: 600; }')
-    expect(page).toContain('.project-status-filters button[aria-pressed=true]::after')
+    expect(page).toContain('.project-status-filters { display: flex; width: min(100%, 460px); min-height: 38px; align-items: center; gap: 2px; margin: 0 0 10px; padding: 3px; border: 0; border-radius: 18px; background: var(--surface-soft); }')
+    expect(page).toContain('.project-status-filters button[aria-pressed=true] { color: var(--ink); font-weight: 700; background: var(--surface); box-shadow: 0 4px 12px rgb(76 85 148 / 10%); }')
+    expect(page).toContain('.project-status-filters button[aria-pressed=true]::after { content: none; }')
     expect(page).toContain('.project-status-filters .is-unfinished { --status-tone: var(--danger); }')
     expect(page).toContain('.project-status-filters .is-in_progress { --status-tone: var(--warning); }')
     expect(page).toContain('.project-status-filters .is-completed { --status-tone: var(--success); }')
@@ -24,7 +25,7 @@ describe('项目列表紧凑信息卡与轻量状态筛选', () => {
     expect(page).toContain('<span class="project-status-count">{{ number(shotStatusCounts[status]) }}</span>')
     expect(page).not.toContain('<span class="sr-only">{{ number(allStatusCount) }}</span>')
     expect(page).toContain('.project-status-count { flex: 0 0 auto; color: color-mix(in srgb, var(--status-tone) 72%, var(--ink)); font-size: 10px;')
-    expect(page).toContain('.project-status-filters { display: flex; width: min(100%, 460px); min-height: 30px;')
+    expect(page).not.toContain('border-bottom: 1px solid var(--line); }\n.project-status-filters button')
     expect(page).not.toContain('grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; width: min(100%, 480px)')
     expect(page).not.toContain('class="project-status-groups"')
     expect(page).not.toContain('projectWorkflowProgress')
@@ -63,7 +64,9 @@ describe('项目列表紧凑信息卡与轻量状态筛选', () => {
     expect(page).toContain('role="progressbar"')
     expect(page).toContain('record.shot_done')
     expect(page).toContain('record.shot_total')
-    expect(page).not.toContain('ProjectCoverImage')
+    expect(page).toContain("import ProjectCoverImage from '../components/ProjectCoverImage.vue'")
+    expect(page).toContain('<ProjectCoverImage class="project-card-cover" :storekey="record.cover_image_key" :emoji="record.cover_emoji" :label="record.title" />')
+    expect(page).toContain('<div class="project-card-body">')
     expect(page).toContain('class="project-shot-status"')
     expect(page).toContain('@click="toggleShotCompletion(record)"')
     expect(page).toContain('class="project-card-start"')
@@ -93,7 +96,7 @@ describe('项目列表紧凑信息卡与轻量状态筛选', () => {
     expect(page).not.toContain('<Operation />')
     expect(page).not.toContain('<Plus />')
     expect(page).toContain('<div class="projects-search"><el-input v-model="query" clearable :placeholder="t(\'projects.searchPlaceholder\')"')
-    expect(page).toContain('.projects-search :deep(.el-input__wrapper) { min-height: 36px;')
+    expect(page).toContain('.projects-search :deep(.el-input__wrapper) { min-height: 40px; padding: 1px 14px; border-radius: 18px !important;')
     expect(page).toContain('title.value = defaultProjectTitle(locale.value)')
     expect(page).toContain('shooting_schema_version: 2')
     expect(page).toContain("projectShootingSavePayload(shooting.value, supportsCardDetails)")

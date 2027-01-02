@@ -21,7 +21,7 @@ let themeObserver: MutationObserver | null = null
   /** 从当前主题变量读取颜色，使深浅模式切换时图表与页面、蓝色主色一致。 */
 function palette() {
   const styles = getComputedStyle(document.documentElement)
-  const accent = styles.getPropertyValue('--accent').trim() || '#009AFF'
+  const accent = styles.getPropertyValue('--accent').trim() || '#4F5FF2'
   const ink = styles.getPropertyValue('--ink').trim() || '#1c1c1e'
   const muted = styles.getPropertyValue('--muted').trim() || '#6e6e73'
   const chart = Array.from({ length: 8 }, (_, index) => styles.getPropertyValue(`--chart-${index + 1}`).trim()).filter(Boolean)

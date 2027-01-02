@@ -147,7 +147,7 @@ describe('灵感图详情左右滑动', () => {
     expect(editor).toContain("import { detailNoteLines } from '../images/inspirationDetailCaption'")
     expect(editor).toContain('class="detail-note-lines"')
     expect(editor).toContain('class="detail-note-readonly"')
-    expect(editor).toContain('.detail-caption { display: grid; align-content: start; gap: 9px; max-width: 760px; margin: 0 auto; padding: 12px 14px;')
+    expect(editor).toContain('.detail-caption { display: grid; align-content: start; gap: 9px; max-width: 760px; margin: 0 auto; padding: 14px 16px;')
     expect(editor).toContain('.detail-tag-pill, .detail-tag-more { position: relative; display: inline-flex; min-height: 30px;')
     expect(editor).toContain('.detail-tag-pill, .detail-tag-more { min-height: 30px; flex: 0 0 auto; padding: 5px 10px; font-size: 11.5px; }')
     expect(editor).not.toContain('.detail-tag-pill, .detail-tag-more { min-height: 38px;')

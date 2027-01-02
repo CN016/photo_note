@@ -181,14 +181,16 @@ describe('点击年月跳转年/月/日面板', () => {
     expect(calendar).not.toContain('跳转面板日期格不使用主日历的图片数量')
   })
 
-  it('未来年、未来月、未来日均不可见不可选，恢复入口收口到今天', () => {
+  it('未来年、未来月不可见，主日历未来日灰显禁用，恢复入口收口到今天', () => {
     const calendar = source('./components/InspirationCalendarSearch.vue')
     expect(calendar).toContain("const currentMonth = computed(() => today.value.slice(0, 7))")
     expect(calendar).toContain("const currentYear = computed(() => Number(today.value.slice(0, 4)))")
     expect(calendar).toContain('const effectiveMonth = computed(() => galleryClampMonth(props.month, today.value))')
-    // r48：主日历改为按月份页渲染，每一页同样调用截止到今天的网格工具，未来日期不渲染。
+    // r105：主日历展示完整月份，未来日保留为灰显禁用格；跳转面板仍不渲染未来日。
     expect(calendar).toContain('const calendarPages = computed(() => {')
-    expect(calendar).toContain('visibleCalendar: galleryCalendarDaysUntil(key, today.value).slice(0, weeks * 7)')
+    expect(calendar).toContain('visibleCalendar: galleryCalendarDays(key).slice(0, weeks * 7)')
+    expect(calendar).toContain("'is-future': day > today")
+    expect(calendar).toContain(':disabled="day > today"')
     expect(calendar).toContain('const jumpCalendar = computed(() => galleryCalendarDaysUntil(jumpMonthKey.value, today.value))')
     expect(calendar).toContain('const canNextMonth = computed(() => effectiveMonth.value < currentMonth.value)')
     expect(calendar).toContain('if (delta > 0 && !canNextMonth.value) return')
