@@ -25,15 +25,14 @@ describe('灵感库精简布局、悬浮搜索与日历检索', () => {
     expect(page).toContain('v-model:month="calendarMonth"')
   })
 
-  it('移动端列表页采用参考图式左对齐大标题，顶部悬浮菜单保持独立', () => {
+  it('r55：四个移动端列表页共用轻量标题栏，标题与悬浮菜单同一行', () => {
     const theme = source('./swiftui-theme.css')
     expect(theme).toContain('#app:has(.mobile-list-menu-trigger) :is(.gallery-page-heading, .projects-heading, .delivery-hub-heading, .profile-heading)')
-    expect(theme).toContain('padding: 50px 2px 0;')
-    expect(theme).toContain('font-size: 31px;')
-    expect(theme).toContain('font-weight: 800;')
-    expect(theme).toContain('text-align: left;')
+    expect(theme).toContain('font-size: 17px;')
+    expect(theme).toContain('font-weight: 600;')
+    expect(theme).toContain('text-align: center;')
     expect(theme).toContain('#app:has(.gallery-workspace) .gallery-page-heading')
-    expect(theme).toContain('margin-bottom: 10px;')
+    expect(theme).toContain('margin-bottom: 0;')
     expect(theme).toContain('#app:has(.mobile-list-menu-trigger) :is(.projects-main, .delivery-hub-main, .profile-main)')
     expect(theme).toContain('padding-top: env(safe-area-inset-top) !important;')
   })
@@ -118,13 +117,13 @@ describe('灵感库精简布局、悬浮搜索与日历检索', () => {
     expect(page).toContain('@media (max-width: 768px) and (max-height: 639px)')
   })
 
-  it('移动端灵感库使用淡紫灰画布，菜单为白色圆形悬浮按钮', () => {
+  it('移动端灵感库顶部与状态栏同色衔接、不再绘制横向分隔线，菜单改为无底框三横杠', () => {
     const theme = source('./swiftui-theme.css')
     const header = source('./components/AppHeader.vue')
     expect(theme).toContain(":root[data-theme='light'] .gallery-workspace")
-    expect(theme).toMatch(/:root\[data-theme='light'\] \.gallery-workspace \{\s*background: var\(--page\) !important;/)
+    expect(theme).toMatch(/:root\[data-theme='light'\] \.gallery-workspace \{\s*background: var\(--surface\) !important;/)
     expect(theme).toContain(":root[data-theme='dark'] .gallery-workspace")
-    expect(theme).toMatch(/:root\[data-theme='dark'\] \.gallery-workspace \{\s*background: var\(--page\) !important;/)
+    expect(theme).toMatch(/:root\[data-theme='dark'\] \.gallery-workspace \{\s*background: #000000 !important;/)
     expect(theme).not.toContain('body .mobile-list-menu-trigger::before')
     expect(theme).toContain('body .global-message-bar { border-bottom: 0 !important; }')
     const start = header.indexOf('class="mobile-list-menu-trigger"')
@@ -134,16 +133,17 @@ describe('灵感库精简布局、悬浮搜索与日历检索', () => {
     expect(header).toContain('.mobile-menu-bars > span { display: block; width: 100%; height: 2px; border-radius: 999px; background: currentColor; }')
     expect(header).toContain('.mobile-list-menu-trigger:active .mobile-menu-bars { transform: scale(.92); }')
     expect(header).not.toContain('.mobile-list-menu-trigger::before')
-    expect(header).toContain('border-radius: 50%; background: rgb(255 255 255 / 86%); color: var(--accent);')
   })
 
-  it('移动端底栏为悬浮白色胶囊，带圆角、投影与模糊', () => {
+  it('移动端底栏改为贴底通栏图标栏，不再保留悬浮胶囊定位', () => {
     const theme = source('./swiftui-theme.css')
-    expect(theme).toContain('bottom: calc(10px + env(safe-area-inset-bottom)) !important;')
-    expect(theme).toContain('width: auto !important;')
-    expect(theme).toContain('border-radius: 32px !important;')
-    expect(theme).toContain('background: rgb(255 255 255 / 86%) !important;')
-    expect(theme).toContain('-webkit-backdrop-filter: blur(22px) saturate(160%) !important;')
+    expect(theme).toContain('bottom: 0 !important;')
+    expect(theme).toContain('width: 100% !important;')
+    expect(theme).toContain('border-radius: 0 !important;')
+    expect(theme).not.toContain('bottom: calc(10px + env(safe-area-inset-bottom)) !important;')
+    expect(theme).not.toContain('bottom: calc(2px + env(safe-area-inset-bottom)) !important;')
+    expect(theme).not.toContain('bottom: calc(18px + env(safe-area-inset-bottom)) !important;')
+    expect(theme).not.toContain('border-radius: 32px !important;')
   })
 
   it('图库快照与日历月份一起恢复，不再保存底部工具状态', () => {

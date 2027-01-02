@@ -540,8 +540,8 @@ body:has(.gallery-workspace .gallery-manage-bar) :is(.gallery-floating-search, .
 }
 
 body .gallery-create-fab.create-fab {
-  border-radius: 50%;
-  box-shadow: 0 14px 30px rgb(91 108 255 / 34%), inset 0 1px 0 rgb(255 255 255 / 38%);
+  border-radius: 14px;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 /* 灵感库加号常驻：批量操作栏出现时上移避让，不因管理状态或过渡层叠而消失。 */
@@ -551,6 +551,6 @@ body .gallery-create-fab.is-batch.create-fab {
 
 @media (max-width: 768px) {
   body .gallery-create-fab.is-batch.create-fab {
-    bottom: calc(156px + env(safe-area-inset-bottom));
+    bottom: calc(224px + env(safe-area-inset-bottom));
   }
 }

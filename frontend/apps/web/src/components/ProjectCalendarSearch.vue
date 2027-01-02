@@ -159,30 +159,30 @@ function selectDay(day: string): void {
   margin: 0;
   padding: var(--calendar-pad-y) var(--calendar-pad-x);
   overflow: hidden;
-  border: 0;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
   border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  background: color-mix(in srgb, var(--surface-overlay) 78%, transparent);
+  box-shadow: var(--soft-shadow);
 }
 /* 年月标题居中，左右箭头紧贴标题两侧；标题只展示月份，不提供跳转面板。 */
 .project-calendar-heading { display: flex; flex: 0 0 var(--calendar-heading); align-items: center; justify-content: center; gap: 8px; min-width: 0; }
 .project-calendar-month { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.project-calendar-month h2 { display: flex; min-width: 0; margin: 0; overflow: hidden; color: var(--ink); font-size: 16px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.project-calendar-month h2 { display: flex; min-width: 0; margin: 0; overflow: hidden; color: var(--ink); font-size: 12.5px; font-weight: 600; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
 .project-calendar-nav { display: grid; width: 24px; height: 24px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; transition: background-color .18s ease, color .18s ease; }
 .project-calendar-nav:hover { background: var(--surface-soft); color: var(--ink); }
 .project-calendar-nav .el-icon { font-size: 13px; }
-.project-calendar-week { display: grid; flex: 0 0 var(--calendar-week); grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--calendar-gap); align-items: center; color: var(--muted); font-size: 10px; font-weight: 600; line-height: 1; text-align: center; }
+.project-calendar-week { display: grid; flex: 0 0 var(--calendar-week); grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--calendar-gap); align-items: center; color: var(--muted); font-size: 9px; line-height: 1; text-align: center; }
 .project-calendar-days { display: grid; flex: 1 1 0; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(var(--calendar-weeks, 6), minmax(0, 1fr)); gap: var(--calendar-gap); min-width: 0; min-height: 0; }
 /* 日期与农历/节日在上，每日策划数量独立成行并居中于日期格底部；所有内容压缩到一行高度内。 */
-.project-calendar-day { display: grid; min-width: 0; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: space-between; padding: 1px 4px; overflow: hidden; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--ink-soft); cursor: pointer; text-align: left; transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease; }
-.project-calendar-day:hover { border-color: transparent; background: var(--accent-soft); }
-.project-calendar-day.today { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent-soft) 62%, transparent); }
+.project-calendar-day { display: grid; min-width: 0; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: space-between; padding: 1px 4px; overflow: hidden; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink-soft); cursor: pointer; text-align: left; transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.project-calendar-day:hover { border-color: color-mix(in srgb, var(--accent) 34%, var(--line)); background: var(--surface-soft); }
+.project-calendar-day.today { border-color: var(--accent); }
 .project-calendar-day.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .project-calendar-day-content { display: flex; min-width: 0; grid-column: 1; grid-row: 1; flex-direction: column; gap: 0; }
 .project-calendar-day-head { display: flex; min-width: 0; align-items: center; }
 .project-calendar-day-head strong { color: var(--ink); font-size: 10.5px; font-weight: 550; line-height: 1; }
-.project-calendar-day-count { display: inline-flex; grid-column: 1; grid-row: 2; align-self: end; justify-self: center; align-items: center; justify-content: center; padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 8px; font-variant-numeric: tabular-nums; line-height: 1.45; white-space: nowrap; }
-.project-calendar-day.selected .project-calendar-day-count { background: var(--surface); color: var(--accent); }
+.project-calendar-day-count { display: inline-flex; grid-column: 1; grid-row: 2; align-self: end; justify-self: center; align-items: center; justify-content: center; padding: 0 2px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 8px; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+.project-calendar-day.selected .project-calendar-day-count { background: color-mix(in srgb, var(--surface) 72%, transparent); }
 /* 日期下方农历日/传统节日：节日加粗并使用正文色，普通农历日使用次要色；6 周月份也不溢出。 */
 .project-calendar-lunar { overflow: hidden; color: var(--muted); font-size: 7px; font-variant-numeric: tabular-nums; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
 .project-calendar-lunar.is-festival { color: var(--ink); font-weight: 600; }

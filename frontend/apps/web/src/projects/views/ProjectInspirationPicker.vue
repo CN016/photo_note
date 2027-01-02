@@ -368,8 +368,8 @@ onBeforeUnmount(() => {
 .inspiration-picker-add::after { position: absolute; inset: -6px; border-radius: 50%; content: ''; }
 .inspiration-picker-add:hover { background: rgb(255 255 255 / 20%); border-color: rgb(255 255 255 / 46%); }
 .inspiration-picker-add:active { transform: translateX(-50%) scale(.94); }
-  /* 已加入策划的勾选跟随全站靛蓝强调色；圆底保持低透明度，仍能看见背后的图片。 */
-  .inspiration-picker-add.is-added { border-color: rgb(255 255 255 / 46%); background: rgb(255 255 255 / 24%); color: var(--accent); cursor: default; }
+  /* 已加入策划的勾选使用用户指定的主题蓝 #009AFF；圆底保持低透明度，仍能看见背后的图片。 */
+  .inspiration-picker-add.is-added { border-color: rgb(255 255 255 / 46%); background: rgb(255 255 255 / 24%); color: #009AFF; cursor: default; }
 .inspiration-picker-add.is-added:hover { background: rgb(255 255 255 / 30%); }
 .inspiration-picker-add.is-adding { cursor: wait; }
 .inspiration-picker-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

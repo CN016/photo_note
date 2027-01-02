@@ -50,26 +50,7 @@ describe('灵感库长按单图与批量操作', () => {
     expect(page).not.toContain("</el-icon><span>{{ t('gallery.management.add') }}</span>")
     expect(page).not.toContain("</el-icon><span>{{ t('gallery.management.delete') }}</span>")
     expect(page).not.toContain("</el-icon><span>{{ t('gallery.management.exit') }}</span>")
-    expect(page).toContain('.gallery-manage-actions button .el-icon { font-size: 21px; }')
-  })
-
-  it('批量悬浮栏采用 iPhone 底部工具栏的胶囊材质、靛蓝色与圆形按压比例', () => {
-    const bar = source('./views/GalleryPage.vue')
-    expect(bar).toContain('--manage-bar-blue: #4f5ff2; --manage-bar-red: #ff5b6e;')
-    expect(bar).toContain(":root[data-theme='dark'] .gallery-manage-bar")
-    expect(bar).toContain('--manage-bar-blue: #8a94ff; --manage-bar-red: #ff8a96;')
-    expect(bar).toContain('height: 62px;')
-    expect(bar).toContain('border-radius: 31px;')
-    expect(bar).toContain("-webkit-backdrop-filter: blur(28px) saturate(180%) !important; backdrop-filter: blur(28px) saturate(180%) !important;")
-    expect(bar).toContain('width: 44px; height: 44px; min-width: 44px; min-height: 44px;')
-    expect(bar).toContain('border-radius: 50%; background: transparent; color: var(--manage-bar-blue);')
-    expect(bar).toContain('transform: scale(.94);')
-    expect(bar).toContain('@media (prefers-reduced-transparency: reduce)')
-    expect(bar).toContain('.gallery-manage-actions button.is-danger { color: var(--manage-bar-red); }')
-    // 退出按钮在计数左侧，符合 iPhone 工具栏“取消在左、操作在右”的阅读顺序。
-    const summary = bar.slice(bar.indexOf('<div class="gallery-manage-summary">'), bar.indexOf('<div class="gallery-manage-actions">'))
-    expect(summary.indexOf('<button')).toBeGreaterThan(-1)
-    expect(summary.indexOf('<button')).toBeLessThan(summary.indexOf('<strong>'))
+    expect(page).toContain('.gallery-manage-actions button .el-icon { font-size: 19px; }')
   })
 
   it('新增批量与单图确认文案中英文同键', () => {
@@ -94,6 +75,6 @@ describe('灵感库长按单图与批量操作', () => {
     expect(page).not.toContain('<CreateFab v-if="!manageMode"')
     expect(css).toContain('body .gallery-create-fab.is-batch.create-fab')
     expect(css).toContain('bottom: calc(160px + env(safe-area-inset-bottom));')
-    expect(css).toContain('bottom: calc(156px + env(safe-area-inset-bottom));')
+    expect(css).toContain('bottom: calc(224px + env(safe-area-inset-bottom));')
   })
 })

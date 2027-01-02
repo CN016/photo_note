@@ -3583,7 +3583,7 @@ onBeforeUnmount(() => {
 .detail-image-actions-enter-active .detail-image-actions-sheet, .detail-image-actions-leave-active .detail-image-actions-sheet { transition: transform 200ms cubic-bezier(.22, 1, .36, 1); }
 .detail-image-actions-enter-from, .detail-image-actions-leave-to { opacity: 0; }
 .detail-image-actions-enter-from .detail-image-actions-sheet, .detail-image-actions-leave-to .detail-image-actions-sheet { transform: translateY(18px); }
-.detail-caption { display: grid; align-content: start; gap: 9px; max-width: 760px; margin: 0 auto; padding: 14px 16px; border: 0; border-radius: 22px; background: var(--surface); box-shadow: var(--soft-shadow); color: var(--ink); }
+.detail-caption { display: grid; align-content: start; gap: 9px; max-width: 760px; margin: 0 auto; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--line) 76%, transparent); border-radius: 18px; background: var(--surface); box-shadow: 0 1px 2px rgb(30 30 60 / 4%), 0 6px 18px rgb(80 82 130 / 5%); color: var(--ink); }
 .detail-caption-page.is-preview .detail-caption { pointer-events: none; }
 .detail-caption p { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .detail-note-editor { min-height: 0; }
@@ -3661,8 +3661,8 @@ onBeforeUnmount(() => {
   .editor-page.is-detail .detail-stage-page { display: flex; height: 100%; flex-direction: column; }
   .image-detail-header { position: absolute; inset: var(--detail-top-safe, max(12px, env(safe-area-inset-top))) 12px auto; z-index: 4; margin: 0; pointer-events: none; }
   .image-detail-header > * { pointer-events: auto; }
-  .detail-back, .detail-more { width: 44px; height: 44px; border: 1px solid rgb(255 255 255 / 90%); background: rgb(255 255 255 / 88%); color: var(--accent); text-shadow: none; -webkit-backdrop-filter: blur(18px) saturate(150%) !important; backdrop-filter: blur(18px) saturate(150%) !important; box-shadow: 0 8px 22px rgb(0 0 0 / 18%), inset 0 1px 0 rgb(255 255 255 / 90%); transition: transform 160ms ease, background-color 160ms ease; }
-  .detail-more { --el-button-bg-color: rgb(255 255 255 / 88%); --el-button-border-color: transparent; --el-button-text-color: var(--accent); --el-button-hover-text-color: var(--accent); --el-button-active-text-color: var(--accent); --el-button-hover-bg-color: rgb(255 255 255 / 96%); --el-button-hover-border-color: transparent; --el-button-active-bg-color: rgb(255 255 255 / 96%); --el-button-active-border-color: transparent; }
+  .detail-back, .detail-more { width: 48px; height: 48px; border: 1px solid rgb(255 255 255 / 28%); background: linear-gradient(145deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 3%)), rgb(16 16 18 / 7%); color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / 38%); backdrop-filter: blur(26px) saturate(180%); -webkit-backdrop-filter: blur(26px) saturate(180%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 34%), 0 8px 26px rgb(0 0 0 / 11%); transition: transform 160ms ease, background-color 160ms ease; }
+  .detail-more { --el-button-bg-color: transparent; --el-button-border-color: transparent; --el-button-hover-bg-color: rgb(255 255 255 / 16%); --el-button-hover-border-color: transparent; --el-button-active-bg-color: rgb(255 255 255 / 24%); --el-button-active-border-color: transparent; }
   .detail-back:active, .detail-more:active { transform: scale(.94); }
   .canvas-stage { width: 100%; height: auto; min-height: 0; aspect-ratio: 2 / 3; border-radius: 0; background-color: var(--surface-soft); touch-action: pan-y; }
   .editor-page.is-detail .canvas-stage { height: auto; min-height: 0; max-height: none; flex: 1 1 auto; aspect-ratio: auto; background-color: #09090b; }
@@ -3678,7 +3678,7 @@ onBeforeUnmount(() => {
   .detail-caption-viewport { height: 132px; }
   .detail-caption-track { height: 100%; align-items: stretch; }
   .detail-caption-page { display: flex; min-height: 0; }
-  .detail-caption { gap: 8px; margin: 0 12px; padding: 12px 14px; border-radius: 22px; flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .detail-caption { gap: 8px; margin: 0 12px; padding: 10px 12px; border-radius: 18px; flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .detail-caption::-webkit-scrollbar { display: none; }
   .detail-note-trigger, .detail-note-readonly { letter-spacing: -.004em; }
   .detail-note-trigger { min-height: 30px; padding: 0; font-size: 13px; line-height: 1.55; }

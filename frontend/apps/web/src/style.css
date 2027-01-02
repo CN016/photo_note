@@ -1472,9 +1472,9 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
  */
 :root {
   --wb-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  --wb-iris: #4F5FF2;
-  --wb-iris-soft: #E8EAFF;
-  --wb-iris-deep: #3E4ED8;
+  --wb-iris: #009AFF;
+  --wb-iris-soft: #E6F5FF;
+  --wb-iris-deep: #007ACC;
   --wb-page: #ffffff;
   --wb-page-bg: #ffffff;
   --wb-ink: #111111;
@@ -1482,9 +1482,9 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
   --wb-muted: #6e6e73;
   --wb-faint: #8a8a92;
   --wb-line: rgb(17 17 17 / 8%);
-  --wb-accent: #4F5FF2;
-  --wb-button: #4F5FF2;
-  --wb-button-hover: #4454E6;
+  --wb-accent: #009AFF;
+  --wb-button: #009AFF;
+  --wb-button-hover: #008AE6;
   --wb-red: #ff3b30;
   --wb-surface: rgb(255 255 255 / 96%);
   --wb-surface-strong: #ffffff;
@@ -1517,9 +1517,9 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
 }
 
 :root[data-theme='dark'] {
-  --wb-iris: #8A94FF;
-  --wb-iris-soft: #1B1E33;
-  --wb-iris-deep: #6F7CF5;
+  --wb-iris: #009AFF;
+  --wb-iris-soft: #0A2238;
+  --wb-iris-deep: #007ACC;
   --wb-page: #000000;
   --wb-page-bg: #000000;
   --wb-ink: #f5f5f7;
@@ -1527,9 +1527,9 @@ html.native-content-zoom { touch-action: pan-x pan-y; }
   --wb-muted: #a1a1aa;
   --wb-faint: #8e8e93;
   --wb-line: rgb(255 255 255 / 12%);
-  --wb-accent: #8A94FF;
-  --wb-button: #4F5FF2;
-  --wb-button-hover: #4454E6;
+  --wb-accent: #009AFF;
+  --wb-button: #009AFF;
+  --wb-button-hover: #33ADFF;
   --wb-red: #ff453a;
   --wb-surface: #141416;
   --wb-surface-strong: #1c1c1e;
